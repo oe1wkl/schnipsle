@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0P1F5XGY1TW9WH7P8
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-11-28T16:00:00+01:00
 ---
 
 # Schnipsle manual
@@ -43,6 +43,6 @@ How to keep notes in Schnipsle: plain Markdown files in a folder of your own, or
 - [Example: Packing list](example-packing-list.md)
 - [Example: A walk by the lake](example-a-walk-by-the-lake.md)
 
-Each part is a note of its own, in the folder `schnipsle-manual` of your vault. Try things out on them and change them as you like; **Help › Manual** on the Mac, or **⚙︎ › Open the manual** on the iPhone, brings you back to this page.
+Each part is a note of its own, in the folder `schnipsle-manual` of your vault. Try things out on them and change them as you like; **Help › Manual** on the Mac, or **⚙︎ › Open the manual** on the iPhone, brings you back to this page. To print the manual, or read it as an e-book, export this page as a book ([Export](export.md)).
 
 #schnipsle_manual #book

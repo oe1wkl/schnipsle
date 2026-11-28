@@ -1,9 +1,9 @@
 # ADR-0049: Book notes: a title page and an order for exported notes
 
-- Status: Accepted
+- Status: Accepted; built on 2026-11-28; headings left empty on the title page (rule 4) and contents in every book (rule 5) amended by [ADR-0052](0052-how-a-book-is-exported.md)
 - Date: 2026-11-25
 - Deciders: Willi Kraml
-- Related: F-06, F-12, ADR-0021, ADR-0025, ADR-0029, ADR-0037, ADR-0048
+- Related: F-06, F-12, ADR-0021, ADR-0025, ADR-0029, ADR-0037, ADR-0048, ADR-0052
 
 ## Context
 

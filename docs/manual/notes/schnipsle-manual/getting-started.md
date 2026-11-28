@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW075NMA896ANR8RF8C
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-11-28T16:00:00+01:00
 ---
 
 # Getting started
@@ -36,11 +36,13 @@ The text is Markdown: `# Heading`, `**bold**`, `*italic*`, `- lists`, `- [ ] tas
 
 To follow a link, such as the ones to the other parts of this manual, tap it on the iPhone, or ⌘-click it on the Mac. To change a link on the iPhone, tap beside it first: in the line with the cursor, a tap on a link edits it.
 
+A note that links to other notes can be exported as a book: the note becomes the title page, and the notes it links to follow in the order of the links. Export the manual's title page this way, and you get the whole manual as one document. See [Export](export.md).
+
 ## Tags
 
 A word with `#` in front is a tag: `#recipes`, `#travel`. A `/` puts a tag inside another: `#travel/italy` is found under `#travel` too. Tags can go anywhere in the text; many people put them on the last line, as this manual does.
 
-The tags of the vault are listed as folders. A tag folder holds every note with that tag, and its subfolders hold the notes that also have a second tag. The tag `#schnipsle_manual` gathers this manual. More in [Tags and smart folders](tags-and-smart-folders.md).
+The tags of the vault are listed as folders. A tag folder holds every note with that tag, and its subfolders hold the notes that also have a second tag. The tag `#schnipsle_manual` gathers this manual, and `#book` the notes meant to be exported as a book, such as the manual's title page. More in [Tags and smart folders](tags-and-smart-folders.md).
 
 ## Search
 

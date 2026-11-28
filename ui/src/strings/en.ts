@@ -696,11 +696,20 @@ export const en = {
         `Link to a note in another file; only its text stays: ${target}`,
       scoreNotEngraved: (target: string) =>
         `Score shown as its ABC source, as it could not be engraved: ${target}`,
+      bookNoteInTrash: (target: string) =>
+        `Link to a note in the trash, left out of the book; only its text stays: ${target}`,
+      bookNoteNotThere: (target: string) =>
+        `Link to a note that is not there, left out of the book: ${target}`,
+      bookTitleNotUnique: (target: string) =>
+        `Link to a title several notes have, left out of the book: ${target}`,
     },
     numbered: (n: number, shown: string, more: number) =>
       `${count(n, "file", "files")} got a number, as ${forms(n, "its name was", "their names were")} ` +
       `already taken: ${shown}${more > 0 ? ` and ${String(more)} more` : ""}.`,
     thisNote: (title: string) => `This note: ${title}`,
+    asBook: (title: string, n: number) =>
+      `This note as a book: ${title}, then the ${count(n, "note", "notes")} it links to`,
+    bookContents: "Start with a table of contents (a book always has one)",
     noNote: "This note (none is open)",
     listIsTrash: "The notes in the list (it shows the trash now)",
     allNotes: (n: number) => `All notes in the list (${count(n, "note", "notes")})`,

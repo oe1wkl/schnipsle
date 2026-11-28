@@ -1231,6 +1231,7 @@ pub fn run() {
             exporting::pick_export,
             exporting::export_notes,
             exporting::export_scores,
+            exporting::book_of,
             exporting::reveal_export,
             exporting::share_export,
             importing::pick_import,

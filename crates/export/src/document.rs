@@ -16,6 +16,7 @@ use comrak::nodes::{
 };
 use comrak::{Arena, parse_document};
 use schnipsle_core::attachments::LinkTarget;
+use schnipsle_core::book::{LeftOut, LeftOutReason};
 use schnipsle_core::dates::parse_rfc3339;
 use schnipsle_core::front_matter;
 use schnipsle_core::names::slug;
@@ -35,17 +36,39 @@ pub(crate) struct Source {
     pub path: String,
     pub title: String,
     pub text: String,
+    /// The book note of a book, the first of its notes (ADR-0049): its title
+    /// page in one document, an ordinary note in a file of its own.
+    pub title_page: bool,
 }
 
-/// Reads the notes; one that cannot be read goes into the report.
-pub(crate) fn read_notes(vault: &Vault, paths: &[String], report: &mut Report) -> Vec<Source> {
+/// The paths of the notes of `input`, and for a book the links its book note
+/// cannot hold (ADR-0049 rule 3).
+pub(crate) fn paths_of(vault: &Vault, input: &Input) -> (Vec<String>, Vec<LeftOut>) {
+    let Some(first) = input.notes.first().filter(|_| input.book) else {
+        return (input.notes.clone(), Vec::new());
+    };
+    match vault.book(first) {
+        Ok(book) => (
+            std::iter::once(first.clone()).chain(book.notes).collect(),
+            book.left_out,
+        ),
+        // Reading it fails again, and the report says so.
+        Err(_) => (vec![first.clone()], Vec::new()),
+    }
+}
+
+/// Reads the notes; one that cannot be read goes into the report, and so do the
+/// links of a book note to notes its book cannot hold.
+pub(crate) fn read_notes(vault: &Vault, input: &Input, report: &mut Report) -> Vec<Source> {
+    let (paths, left_out) = paths_of(vault, input);
     let mut notes = Vec::with_capacity(paths.len());
-    for path in paths {
+    for path in &paths {
         match vault.read_note_text(path) {
             Ok(note) => notes.push(Source {
                 path: note.path,
                 title: note.title,
                 text: note.text,
+                title_page: false,
             }),
             Err(_) => report.problems.push(Problem {
                 path: path.clone(),
@@ -55,7 +78,69 @@ pub(crate) fn read_notes(vault: &Vault, paths: &[String], report: &mut Report) -
             }),
         }
     }
+    if input.book
+        && let Some(book) = notes.first_mut()
+        && Some(&book.path) == paths.first()
+    {
+        book.title_page = true;
+        for LeftOut { target, reason } in left_out {
+            report.problems.push(Problem {
+                path: book.path.clone(),
+                title: book.title.clone(),
+                kind: match reason {
+                    LeftOutReason::InTrash => ProblemKind::BookNoteInTrash,
+                    LeftOutReason::NotThere => ProblemKind::BookNoteNotThere,
+                    LeftOutReason::SameTitle => ProblemKind::BookTitleNotUnique,
+                },
+                target,
+            });
+        }
+    }
     notes
+}
+
+/// Adds what preparing the notes found to the report. A link of a book note
+/// that its book left out is named once, with why (ADR-0049 rule 3).
+pub(crate) fn add_problems(report: &mut Report, collected: &mut Collected) {
+    let book: HashSet<(String, String)> = report
+        .problems
+        .iter()
+        .filter(|p| {
+            matches!(
+                p.kind,
+                ProblemKind::BookNoteInTrash
+                    | ProblemKind::BookNoteNotThere
+                    | ProblemKind::BookTitleNotUnique
+            )
+        })
+        .map(|p| (p.path.clone(), p.target.clone()))
+        .collect();
+    report
+        .problems
+        .extend(collected.problems.drain(..).filter(|p| {
+            p.kind != ProblemKind::NoteNotExported
+                || !book.contains(&(p.path.clone(), p.target.clone()))
+        }));
+}
+
+/// Whether `notes` are a book: the first is its title page.
+pub(crate) fn is_book(notes: &[Source]) -> bool {
+    notes.first().is_some_and(|note| note.title_page)
+}
+
+/// What the files of `notes`, one per note, are named after: their titles, and
+/// for a book with their place in it in front, so a list of files shows them in
+/// order: `00 Songbook`, `01 Morning`, … (ADR-0049 rule 8).
+pub(crate) fn file_titles(notes: &[Source]) -> Vec<String> {
+    if !is_book(notes) {
+        return notes.iter().map(|note| note.title.clone()).collect();
+    }
+    let width = (notes.len() - 1).to_string().len().max(2);
+    notes
+        .iter()
+        .enumerate()
+        .map(|(place, note)| format!("{place:0width$} {}", note.title))
+        .collect()
 }
 
 /// What goes into the export of notes.
@@ -83,14 +168,17 @@ pub(crate) struct Rules<'r> {
 }
 
 /// Whether one document of `notes` starts with a table of contents: asked for,
-/// and more than one note (ADR-0029).
+/// and more than one note (ADR-0029). A book always has one, after its title
+/// page, if it holds any notes (ADR-0049 rule 5).
 pub(crate) fn has_contents(options: Options, notes: &[Source]) -> bool {
-    options.contents
-        && notes.len() > 1
-        && !matches!(
-            options.layout,
-            crate::Layout::FilePerNote | crate::Layout::Zip
-        )
+    let one_document = !matches!(
+        options.layout,
+        crate::Layout::FilePerNote | crate::Layout::Zip
+    );
+    if is_book(notes) {
+        return one_document && notes.len() > 1;
+    }
+    options.contents && notes.len() > 1 && one_document
 }
 
 /// Whether the pages of a format with pages are numbered: asked for, and always
@@ -136,13 +224,15 @@ pub(crate) fn rules_of_one_document<'r>(
 }
 
 /// The title of one document of `notes`, and the note if it is the only one: a
-/// document of several has no dates of its own.
+/// document of several has no dates of its own. A book has the title of its
+/// book note (ADR-0049 rule 6).
 pub(crate) fn title_of_one_document<'n>(
     notes: &'n [Source],
     input: &Input,
 ) -> (String, Option<&'n Source>) {
     match notes {
         [note] => (note.title.clone(), Some(note)),
+        [book, ..] if book.title_page => (book.title.clone(), None),
         _ => (
             input
                 .name
@@ -212,6 +302,9 @@ pub(crate) fn prepare<'a>(
     {
         line.detach();
     }
+    if rules.sections && note.title_page {
+        leave_out_book_links(root, note, rules);
+    }
     let mut preparer = Preparer {
         arena,
         note,
@@ -224,6 +317,122 @@ pub(crate) fn prepare<'a>(
         start_with_title(arena, root, &note.title);
     }
     root
+}
+
+/// On the title page of a book, the paragraphs and list items that hold
+/// nothing but links to notes of the book, with spaces and punctuation, are
+/// left out: the table of contents takes their place (ADR-0049 rule 4). So is
+/// a heading left with nothing under it, such as one over a list of links
+/// (ADR-0052). The first block, which holds the title, always stays.
+fn leave_out_book_links<'a>(root: &'a AstNode<'a>, note: &Source, rules: &Rules<'_>) {
+    let book = BookLinks { note, rules };
+    let blocks: Vec<&'a AstNode<'a>> = root.children().collect();
+    let mut gone = vec![false; blocks.len()];
+    for (index, block) in blocks.iter().enumerate().skip(1) {
+        gone[index] = match &block.data().value {
+            NodeValue::Paragraph => book.only_links(block),
+            NodeValue::List(_) => book.leave_out_items(block),
+            _ => false,
+        };
+    }
+    for index in (1..blocks.len()).rev() {
+        let NodeValue::Heading(heading) = &blocks[index].data().value else {
+            continue;
+        };
+        let level = heading.level;
+        let section: Vec<usize> = (index + 1..blocks.len())
+            .take_while(|&j| {
+                !matches!(&blocks[j].data().value, NodeValue::Heading(other) if other.level <= level)
+            })
+            .collect();
+        gone[index] = !section.is_empty() && section.iter().all(|&j| gone[j]);
+    }
+    for (block, gone) in blocks.into_iter().zip(gone) {
+        if gone {
+            block.detach();
+        }
+    }
+}
+
+/// Which links of a book note go to notes of the book.
+struct BookLinks<'s, 'r> {
+    note: &'s Source,
+    rules: &'s Rules<'r>,
+}
+
+impl BookLinks<'_, '_> {
+    /// Whether the note at `path` is one of the book: exported with it, and not
+    /// the book note itself.
+    fn holds(&self, path: &str) -> bool {
+        path != self.note.path && self.rules.hrefs.contains_key(path)
+    }
+
+    fn goes_to_book<'a>(&self, node: &'a AstNode<'a>) -> bool {
+        match &node.data().value {
+            NodeValue::Link(link) => matches!(
+                self.rules.vault.link_target(&self.note.path, &link.url),
+                Ok(LinkTarget::Note(path)) if self.holds(&path)
+            ),
+            NodeValue::WikiLink(link) => self
+                .rules
+                .titles
+                .get(&normalize(link.url.trim()))
+                .is_some_and(|path| self.holds(path)),
+            _ => false,
+        }
+    }
+
+    /// Whether the inlines of `node` are links to notes of the book, at least
+    /// one, with nothing but spaces and punctuation around them.
+    fn only_links<'a>(&self, node: &'a AstNode<'a>) -> bool {
+        let mut links = 0;
+        self.inlines_are_links(node, &mut links) && links > 0
+    }
+
+    fn inlines_are_links<'a>(&self, node: &'a AstNode<'a>, links: &mut usize) -> bool {
+        node.children().all(|child| match &child.data().value {
+            NodeValue::Link(_) | NodeValue::WikiLink(_) => {
+                *links += 1;
+                self.goes_to_book(child)
+            }
+            NodeValue::Text(text) => text.chars().all(is_space_or_punctuation),
+            NodeValue::SoftBreak | NodeValue::LineBreak => true,
+            NodeValue::Emph(_) | NodeValue::Strong(_) | NodeValue::Strikethrough(_) => {
+                self.inlines_are_links(child, links)
+            }
+            _ => false,
+        })
+    }
+
+    /// Takes the items of `list` that hold nothing but such links out of it;
+    /// whether it had items and none is left.
+    fn leave_out_items<'a>(&self, list: &'a AstNode<'a>) -> bool {
+        let items: Vec<&'a AstNode<'a>> = list.children().collect();
+        let mut left = items.len();
+        for item in items {
+            if self.item_is_links(item) {
+                item.detach();
+                left -= 1;
+            }
+        }
+        list.first_child().is_none() && left == 0
+    }
+
+    fn item_is_links<'a>(&self, item: &'a AstNode<'a>) -> bool {
+        item.first_child().is_some()
+            && item.children().all(|block| match &block.data().value {
+                NodeValue::Paragraph => self.only_links(block),
+                NodeValue::List(_) => {
+                    block.first_child().is_some()
+                        && block.children().all(|inner| self.item_is_links(inner))
+                }
+                _ => false,
+            })
+    }
+}
+
+fn is_space_or_punctuation(c: char) -> bool {
+    c.is_whitespace() || c.is_ascii_punctuation() || matches!(c, '–' | '—' | '·' | '•' | '…')
 }
 
 /// The last block of the note if it is a paragraph of nothing but tags and
@@ -810,6 +1019,64 @@ mod tests {
 
     /// As [`prepared`], with engraved scores, and with `raw`, raw HTML and
     /// `data:` URLs of SVG written out.
+    /// The title page of `book` with the notes `a.md` and `b.md`, as HTML.
+    fn title_page(book: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::create(dir.path()).unwrap();
+        vault.create_note("book.md", book).unwrap();
+        vault.create_note("a.md", "# Alpha\n").unwrap();
+        vault.create_note("b.md", "# Beta\n").unwrap();
+        let notes: Vec<Source> = ["book.md", "a.md", "b.md"]
+            .iter()
+            .enumerate()
+            .map(|(index, path)| {
+                let note = vault.read_note_text(path).unwrap();
+                Source {
+                    path: note.path,
+                    title: note.title,
+                    text: note.text,
+                    title_page: index == 0,
+                }
+            })
+            .collect();
+        let (_, rules) = rules_of_one_document(
+            &vault,
+            &notes,
+            crate::Options {
+                layout: crate::Layout::SingleFile,
+                keep_tag_line: false,
+                abc_source: false,
+                paper: crate::Paper::A4,
+                contents: false,
+                page_numbers: false,
+            },
+            false,
+            false,
+            Music::default(),
+        );
+        let mut collected = Collected::default();
+        let arena = Arena::new();
+        let root = prepare(&arena, &notes[0], "book", &rules, &mut collected);
+        let mut out = String::new();
+        comrak::format_html(root, &parse_options(), &mut out).unwrap();
+        out
+    }
+
+    /// Lists and paragraphs of nothing but links to notes of the book go, and
+    /// so do headings that held only them; the first block stays, and so do a
+    /// link to the book note itself, links among words, and a heading that was
+    /// empty already.
+    #[test]
+    fn a_title_page_leaves_out_what_the_contents_say() {
+        let html = title_page(
+            "# [Book](a.md)\n\nBy *us*, with [Alpha](a.md) inside.\n\n**[Alpha](a.md)** · [[Beta]]\n\n## Parts\n\n- [Alpha](a.md)\n  - [[Beta]]\n- [ ] [Beta](b.md)\n\n## Kept\n\n- [Beta](b.md) and more\n- [Web](https://example.org)\n\n## Empty\n\n## Last\n\n[Me](book.md)\n",
+        );
+        assert_eq!(
+            html,
+            "<h1><a href=\"#note-alpha\">Book</a></h1>\n<p>By <em>us</em>, with <a href=\"#note-alpha\">Alpha</a> inside.</p>\n<h2>Kept</h2>\n<ul>\n<li><a href=\"#note-beta\">Beta</a> and more</li>\n<li><a href=\"https://example.org\">Web</a></li>\n</ul>\n<h2>Empty</h2>\n<h2>Last</h2>\n<p><a href=\"#note-booka.md\">Me</a></p>\n"
+        );
+    }
+
     fn prepared_with(
         markdown: &str,
         copy_attachments: bool,
@@ -826,6 +1093,7 @@ mod tests {
             path: note.path,
             title: note.title,
             text: note.text,
+            title_page: false,
         };
         let rules = Rules {
             vault: &vault,

@@ -1,6 +1,6 @@
 # ADR-0029: Table of contents and page numbers
 
-- Status: Accepted
+- Status: Accepted; the contents of a book, after its title page, whose page shows no number (rule 2), amended by [ADR-0049](0049-book-notes.md) and [ADR-0052](0052-how-a-book-is-exported.md)
 - Date: 2026-11-06
 - Deciders: Willi Kraml
 - Related: F-06, F-13, ADR-0010, ADR-0021, ADR-0022, ADR-0024, ADR-0025

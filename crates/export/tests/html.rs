@@ -45,6 +45,17 @@ fn all_notes() -> Input {
         notes: NOTES.iter().map(|p| (*p).to_owned()).collect(),
         name: Some("Samples".to_owned()),
         scores: scores(),
+        book: false,
+    }
+}
+
+/// The field day book, exported as a book (ADR-0049).
+fn book() -> Input {
+    Input {
+        notes: vec!["field-day-book.md".to_owned()],
+        name: None,
+        scores: Vec::new(),
+        book: true,
     }
 }
 
@@ -114,6 +125,7 @@ fn golden_files() {
             notes: vec![note.to_owned()],
             name: None,
             scores: scores(),
+            book: false,
         };
         let to = dir.path().join("out.html");
         let report = exporter
@@ -150,6 +162,35 @@ fn golden_files() {
             .unwrap();
         golden(&to, prefix, &report, &mut actual);
     }
+
+    // The book as one document.
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("book.html");
+    let report = exporter
+        .export(&vault, &book(), &options(Layout::SingleFile), &to)
+        .unwrap();
+    actual.insert("book/book.html".to_owned(), fs::read(&to).unwrap());
+    let mut json = serde_json::to_vec_pretty(&report).unwrap();
+    json.push(b'\n');
+    actual.insert("book/report.json".to_owned(), json);
+
+    // The book as a file per note, named by their place in it.
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("out");
+    let report = exporter
+        .export(&vault, &book(), &options(Layout::FilePerNote), &to)
+        .unwrap();
+    let mut names: Vec<&str> = report
+        .files
+        .iter()
+        .map(String::as_str)
+        .filter(|f| Path::new(f).extension().is_some_and(|e| e == "html"))
+        .collect();
+    names.push("");
+    actual.insert(
+        "book/file-per-note-book.txt".to_owned(),
+        names.join("\n").into_bytes(),
+    );
 
     check(&actual);
 }
@@ -199,6 +240,7 @@ fn a_zip_archive_holds_the_folder_export() {
         notes: vec!["not-there.md".to_owned()],
         name: None,
         scores: Vec::new(),
+        book: false,
     };
     schnipsle_export::export_to(&HtmlExporter, &vault, &input, &options(Layout::Zip), &none)
         .unwrap();
@@ -243,6 +285,7 @@ fn one(note: &str) -> Input {
         notes: vec![note.to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     }
 }
 
@@ -351,6 +394,7 @@ fn notes_with_the_same_title_have_their_own_anchors_and_footnotes() {
         notes: vec!["a.md".to_owned(), "b.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     HtmlExporter
         .export(&vault, &input, &options(Layout::SingleFile), &to)

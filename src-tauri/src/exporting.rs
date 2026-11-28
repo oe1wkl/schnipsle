@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+use schnipsle_core::book::Book;
 use schnipsle_export::{
     Format, HtmlExporter, Input, Layout, OdtExporter, Options, PandocExporter, Report, ScoreBlock,
     export_to,
@@ -202,6 +203,14 @@ pub async fn reveal_export(path: String) -> CmdResult<()> {
     {
         crate::open_with_system(path.parent().unwrap_or(path))
     }
+}
+
+/// The book of the note at `path`, for the dialog to offer exporting it as a
+/// book (ADR-0049 rule 1): the notes it links to, in order, and the links it
+/// leaves out.
+#[tauri::command]
+pub async fn book_of(state: State<'_, AppState>, path: String) -> CmdResult<Book> {
+    with_vault(&state, |vault| Ok(vault.book(&path)?))
 }
 
 /// The `abc` blocks of the notes of `input`, for the dialog to engrave before

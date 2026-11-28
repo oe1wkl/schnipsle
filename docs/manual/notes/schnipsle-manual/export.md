@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-11-28T16:00:00+01:00
 ---
 
 # Export
@@ -16,6 +16,18 @@ An export turns notes into documents for people who do not use Schnipsle: a web 
 The dialog first asks which notes: the open note, or all notes in the list. The list can show a tag folder, a smart folder or a search, so to export all your recipes, pick their tag folder first. Notes in the trash are left out.
 
 The open note is saved before it is exported.
+
+## A note as a book
+
+A note that links to other notes can be exported as a book: the note is the title page, followed by a table of contents and the notes it links to, in the order of their links. In the dialog, choose **This note as a book**, which says how many notes the book holds. This manual's title page, [Schnipsle manual](schnipsle-manual.md), is such a note: export it as a book, and the whole manual becomes one document to print, or an e-book.
+
+- **The title page** shows the note centred, on a page of its own without a page number. Lines and list items that hold nothing but links to the book's notes are left out, as the table of contents takes their place, and so is a heading that held nothing else. The rest stays, such as a subtitle, a picture, the author or a date.
+- **The order** is that of the links: each note comes once, where it is first linked. Links inside the notes add no notes to the book, and links to the web or to attachments are not part of it.
+- **The table of contents** always follows the title page, and the pages are numbered.
+- **One file per note** names the files in the order of the book: `00 Schnipsle manual`, `01 Getting started`, and so on.
+- **Left out** are links to notes in the trash, to notes that are not there, and to a title that several notes have. The report names them.
+
+Any note can be a book; nothing marks it as one. A tag such as `#book` keeps your book notes together in a tag folder, as this manual's title page shows.
 
 ## Formats
 
@@ -64,6 +76,7 @@ After an export, Schnipsle lists what is different in the export from the notes,
 - a picture on the web, shown as a link (except in HTML);
 - an attachment that is not a picture, of which only its link's text is in the document, except in HTML with copies of attachments;
 - a link to a note that is not in the export, which becomes plain text;
+- a link of a book note that the book leaves out, and why;
 - a score that could not be engraved, which is shown as its ABC source.
 
 On the Mac, **Show in Finder** shows the export. The report can share it, too.

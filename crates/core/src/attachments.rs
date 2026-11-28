@@ -175,7 +175,7 @@ impl Vault {
 
     /// The path, relative to the vault root, that the relative `link` in the
     /// note at `note_path` points to; see [`Vault::read_linked_file`].
-    fn linked_path(&self, note_path: &str, link: &str) -> Result<String> {
+    pub(crate) fn linked_path(&self, note_path: &str, link: &str) -> Result<String> {
         let invalid = || VaultError::InvalidPath(link.to_owned());
         self.resolve(note_path)?;
         let link = unbracket(link);

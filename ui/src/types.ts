@@ -320,7 +320,15 @@ export type ExportProblemKind =
   | "attachmentNotIncluded"
   | "noteNotExported"
   | "noteInOtherFile"
-  | "scoreNotEngraved";
+  | "scoreNotEngraved"
+  | "bookNoteInTrash"
+  | "bookNoteNotThere"
+  | "bookTitleNotUnique";
+/** The notes of a book note, in the order of its links (schnipsle-core `Book`, ADR-0049). */
+export interface Book {
+  notes: string[];
+  leftOut: { target: string; reason: "inTrash" | "notThere" | "sameTitle" }[];
+}
 /** One thing an export could not carry over (schnipsle-export `Problem`). */
 export interface ExportProblem {
   path: string;

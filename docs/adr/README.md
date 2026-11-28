@@ -65,3 +65,4 @@ This folder records every significant architectural decision of the project, one
 | [0049](0049-book-notes.md) | Book notes: a title page and an order for exported notes | Accepted | 2026-11-25 |
 | [0050](0050-the-default-vault-on-a-second-device-and-on-the-mac.md) | The default vault on a second device and on the Mac | Accepted | 2026-11-26 |
 | [0051](0051-the-manual-links-its-notes-by-relative-links.md) | The manual links its notes by relative links, and is built into the app | Accepted | 2026-11-27 |
+| [0052](0052-how-a-book-is-exported.md) | How a book is exported: its contents always, and headings left empty go | Accepted | 2026-11-28 |

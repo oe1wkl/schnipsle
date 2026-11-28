@@ -156,6 +156,17 @@ fn all_notes() -> Input {
         notes: NOTES.iter().map(|p| (*p).to_owned()).collect(),
         name: Some("Samples".to_owned()),
         scores: scores(),
+        book: false,
+    }
+}
+
+/// The field day book, exported as a book (ADR-0049).
+fn book() -> Input {
+    Input {
+        notes: vec!["field-day-book.md".to_owned()],
+        name: None,
+        scores: Vec::new(),
+        book: true,
     }
 }
 
@@ -246,6 +257,27 @@ fn golden_files() {
     }
     actual.insert("file-per-note/report.json".to_owned(), pretty(&report));
 
+    // The book as one document: the title page is laid out for the paper.
+    let printer = FakePrinter::default();
+    let dir = tempfile::tempdir().unwrap();
+    let report = PdfExporter::new(&printer)
+        .export(
+            &vault,
+            &book(),
+            &options(Layout::SingleFile),
+            &dir.path().join("book.pdf"),
+        )
+        .unwrap();
+    assert_eq!(report.files, ["book.pdf"]);
+    let jobs = printer.jobs.borrow();
+    add_job(
+        &mut actual,
+        "book/book",
+        &jobs[0],
+        &printer.anchors.borrow()[0],
+    );
+    actual.insert("book/report.json".to_owned(), pretty(&report));
+
     check(&actual);
 }
 
@@ -302,6 +334,7 @@ fn nothing_loads_from_the_web_and_attachments_stay_behind() {
         notes: vec!["Radio/antenna-tuner.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     let report = PdfExporter::new(&printer)
         .export(
@@ -391,6 +424,7 @@ fn a_single_note_gets_its_dates_and_several_keep_the_time_of_printing() {
         notes: vec!["welcome.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     exporter
         .export(&vault(), &input, &options(Layout::SingleFile), &to)
@@ -456,6 +490,7 @@ fn links_not_found_are_counted_in_the_report() {
         notes: vec!["welcome.md".to_owned()],
         name: None,
         scores: Vec::new(),
+        book: false,
     };
     let report = PdfExporter::new(LinklessPrinter { missing: "club" })
         .export(&vault(), &input, &options(Layout::SingleFile), &to)

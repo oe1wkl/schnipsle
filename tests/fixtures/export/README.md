@@ -10,9 +10,10 @@
 | `notes/Recipes/bread-rolls.md` | Bread rolls | A JPEG picture (5); a table with left, right and centre alignment and an empty cell, a fenced and an indented code block (10); final tag line `#Recipes #baking` (4) |
 | `notes/Songs/abendlied.md` | Abendlied | A `chordpro` block with `nosource`, exported as its song sheet (ADR-0034); an `abc` block, exported as the score in `scores/kanon.svg` (ADR-0033); a `mermaid` block, inline and block math, exported as their source (8) |
 | `notes/raw-html.md` | Raw HTML | Allowed elements (`b`, `kbd`, `sub`, `span` without its `style`), a `script`, an `iframe` and a `div` with an event handler (9) |
+| `notes/field-day-book.md` | Field Day book | A book note (ADR-0049): links to Welcome in a sentence, which stays, then lists of links to the packing list, the antenna tuner (twice, once as `[[Antenna tuner]]`) and the bread rolls, a picture, a list item with words after its link, which stays, a link to the note in the trash and a wiki link to a note that is not there, which are left out of the book and reported; final tag line `#book` (4) |
 | `.notesapp/trash/…007.md` | Thrown away | In the trash, never exported (11) |
 
-Several notes: the tests use the order of this table. As one document every section starts with its title: `packing-list.md`, which has no level-1 heading, gets `# Packing list for Field Day`; the others start with their own (3).
+Several notes: the tests use the order of this table, without the book note, which only the book tests export. As one document every section starts with its title: `packing-list.md`, which has no level-1 heading, gets `# Packing list for Field Day`; the others start with their own (3).
 
 Reports expected for all six notes (12): the missing picture `attachments/00/0000…0000.png` and the wiki link to "Logbook 2025" in `antenna-tuner.md`; for formats other than a folder export, the PDF attachment not included; for PDF and ODT, the picture on the web shown as a link; for a PDF or EPUB per note, links to the other files as text (ADR-0023, ADR-0025).
 
@@ -27,5 +28,7 @@ Reports expected for all six notes (12): the missing picture `attachments/00/000
 `scores/kanon.svg` is the kanon of `abendlied.md` as abcjs 6.7.2 engraves it for an export (staff width 600, no padding, black), not yet cleaned: the exporter tests pass it as the app does (ADR-0033), so the golden files show the cleaned score inline in HTML and PDF and as a picture in ODT, DOCX and EPUB. Song sheets and scores in more cases are tested in `crates/export/src/songs.rs`, `music.rs` and `document.rs`.
 
 `pictures/turned.jpg` is a small invented JPEG stored 24 × 40 pixels with orientation 6, so it shows as 40 × 24: `crates/export/tests/pictures.rs` checks that ODT gets it upright and HTML keeps it as it is (ADR-0028).
+
+`<format>/expected/book/` holds the field day book exported as a book (ADR-0049) as one document: the title page without its lists of links to notes of the book and without the heading "Before we go", which held nothing else, then the contents and Welcome, the packing list, the antenna tuner and the bread rolls in the order of their first link. Its report names the link to the note in the trash (`bookNoteInTrash`) and the one to "Logbook 2025" (`bookNoteNotThere`) once each. `file-per-note-book.txt` lists the names of a book's files, `00 Field Day book` to `04 Bread rolls`.
 
 A table of contents and page numbers (ADR-0029) are checked without golden files: in `odt.rs` and `pandoc.rs` for all six notes, and with `--ignored` in the real DOCX and EPUB, and in `crates/apple/tests/pdf.rs`, which prints all six with both and reads the numbers back (`SCHNIPSLE_PDF_KEEP` names a folder that keeps the PDF).

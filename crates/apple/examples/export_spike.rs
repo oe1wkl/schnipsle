@@ -73,6 +73,7 @@ mod spike {
             notes,
             name: Some("Scores".to_owned()),
             scores,
+            book: false,
         };
         let mtm = MainThreadMarker::new().expect("main thread");
         let app = NSApplication::sharedApplication(mtm);

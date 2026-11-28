@@ -64,6 +64,8 @@ pub(crate) struct Content {
     bookmark: Option<String>,
     /// The next level-1 heading starts a new page.
     page_break: bool,
+    /// Writing the title page of a book: headings are its centred lines.
+    title_page: bool,
     /// Footnotes referred to from within a footnote, to add to it.
     nested: Vec<String>,
     /// Starts the next paragraph: the mark of a footnote added to another.
@@ -83,6 +85,7 @@ impl Content {
             frames: 0,
             bookmark: None,
             page_break: false,
+            title_page: false,
             nested: Vec::new(),
             mark: None,
         }
@@ -90,9 +93,17 @@ impl Content {
 
     /// Writes a table of contents: the title of each note, by its anchor, and the
     /// page it starts on, which the office program fills in (ADR-0029).
-    pub fn contents(&mut self, entries: &[(&str, &str)]) {
-        self.body
-            .push_str("<text:p text:style-name=\"Contents_20_Heading\">Contents</text:p>\n");
+    /// After the title page of a book, it starts a new page.
+    pub fn contents(&mut self, entries: &[(&str, &str)], after_title_page: bool) {
+        let style = if after_title_page {
+            "Book_20_Contents_20_Heading"
+        } else {
+            "Contents_20_Heading"
+        };
+        let _ = writeln!(
+            self.body,
+            "<text:p text:style-name=\"{style}\">Contents</text:p>"
+        );
         for (title, anchor) in entries {
             let anchor = escape(anchor);
             let _ = writeln!(
@@ -103,11 +114,27 @@ impl Content {
         }
     }
 
+    /// Writes the book note of a book as its title page (ADR-0049 rules 4 and 7):
+    /// on a page of its own without a number, every line centred, its first
+    /// heading the largest. Links to `anchor` go to its start.
+    pub fn title_page<'a>(&mut self, root: &'a AstNode<'a>, anchor: &str) {
+        self.bookmark = Some(anchor.to_owned());
+        self.open_paragraph("Title_20_Page_20_Start");
+        self.body.push_str("</text:p>\n");
+        self.title_page = true;
+        self.write_note(root, "Book_20_Text");
+        self.title_page = false;
+    }
+
     /// Writes a note. Links to `anchor` go to its start; with `page_break` its
     /// level-1 heading starts a new page.
     pub fn note<'a>(&mut self, root: &'a AstNode<'a>, anchor: &str, page_break: bool) {
         self.bookmark = Some(anchor.to_owned());
         self.page_break = page_break;
+        self.write_note(root, "Text_20_body");
+    }
+
+    fn write_note<'a>(&mut self, root: &'a AstNode<'a>, paragraph: &'static str) {
         let definitions: HashMap<String, &'a AstNode<'a>> = root
             .children()
             .filter_map(|child| match &child.data().value {
@@ -116,7 +143,7 @@ impl Content {
             })
             .collect();
         let place = Place {
-            paragraph: "Text_20_body",
+            paragraph,
             quotes: 0,
             in_list: false,
             in_note: false,
@@ -201,6 +228,17 @@ impl Content {
         place: Place,
         notes: &HashMap<String, &'a AstNode<'a>>,
     ) {
+        if self.title_page {
+            let style = if level == 1 {
+                "Book_20_Title"
+            } else {
+                "Book_20_Subtitle"
+            };
+            self.open_paragraph(style);
+            self.inlines(node, place, notes);
+            self.body.push_str("</text:p>\n");
+            return;
+        }
         let style = if level == 1 && std::mem::take(&mut self.page_break) {
             "Note_20_Start".to_owned()
         } else {
@@ -226,7 +264,9 @@ impl Content {
         let style = if ordered { "Numbering" } else { "Bullets" };
         let _ = writeln!(self.body, "<text:list text:style-name=\"{style}\">");
         let inner = Place {
-            paragraph: if place.quotes == 0 && !place.in_note {
+            paragraph: if self.title_page {
+                "Book_20_List"
+            } else if place.quotes == 0 && !place.in_note {
                 "List_20_Contents"
             } else {
                 place.paragraph

@@ -18,13 +18,14 @@ fn read(path: &str) -> String {
 }
 
 /// The notes in the order of the README's table, with their titles.
-const NOTES: [(&str, &str); 6] = [
+const NOTES: [(&str, &str); 7] = [
     ("welcome.md", "Welcome"),
     ("packing-list.md", "Packing list for Field Day"),
     ("Radio/antenna-tuner.md", "Antenna tuner"),
     ("Recipes/bread-rolls.md", "Bread rolls"),
     ("Songs/abendlied.md", "Abendlied"),
     ("raw-html.md", "Raw HTML"),
+    ("field-day-book.md", "Field Day book"),
 ];
 
 #[test]
@@ -76,6 +77,7 @@ fn final_tag_lines() {
             Some("#Recipes #baking".to_owned()),
             None,
             None,
+            Some("#book".to_owned()),
         ]
     );
     // Tags in the text, which stay text in an export.

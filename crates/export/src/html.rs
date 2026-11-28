@@ -20,7 +20,7 @@ use crate::anchors::{self, Anchor};
 use crate::document::{self, Collected, Rules, Source};
 use crate::music::{Music, Output};
 use crate::output::{self, Names};
-use crate::{Exporter, Format, Input, Layout, Options, Problem, ProblemKind, Report};
+use crate::{Exporter, Format, Input, Layout, Options, Paper, Problem, ProblemKind, Report};
 
 const THEME: &str = include_str!("theme.css");
 
@@ -80,7 +80,7 @@ impl Exporter for HtmlExporter {
 
     fn export(&self, vault: &Vault, input: &Input, options: &Options, to: &Path) -> Result<Report> {
         let mut report = Report::default();
-        let notes = document::read_notes(vault, &input.notes, &mut report);
+        let notes = document::read_notes(vault, input, &mut report);
         if notes.is_empty() {
             return Ok(report);
         }
@@ -109,7 +109,7 @@ impl Exporter for HtmlExporter {
                 )?;
             }
         }
-        report.problems.append(&mut collected.problems);
+        document::add_problems(&mut report, &mut collected);
         report.numbered.append(&mut collected.numbered);
         copy_attachments(vault, to, &collected, &mut report)?;
         Ok(report)
@@ -172,21 +172,31 @@ pub(crate) fn one_page<'n>(
         Music::of(&input.scores, Output::Html, options.abc_source),
     );
     let contents = document::has_contents(options, notes);
+    let book = document::is_book(notes) && rules.sections;
     let mut body = String::new();
     let mut found = Vec::new();
+    let mut sections = notes.iter().zip(&anchors);
+    if book && let Some((note, anchor)) = sections.next() {
+        // The title page, then a rule on screen, a new page in print (ADR-0049 rule 7).
+        let (html, mut more) = section(note, anchor, &rules, collected)?;
+        body.push_str(&html.replacen("<section ", "<section class=\"title-page\" ", 1));
+        body.push_str("<hr class=\"title-page-end\">\n");
+        found.append(&mut more);
+    }
     if contents {
-        body.push_str(&contents_of(notes, &anchors));
-        found.extend(notes.iter().zip(&anchors).map(|(note, anchor)| {
+        let listed: Vec<(&Source, &String)> = sections.clone().collect();
+        body.push_str(&contents_of(&listed));
+        found.extend(listed.iter().map(|(note, anchor)| {
             anchors::contents_entry(&note.title, &document::href_of(anchor))
         }));
     }
-    for (note, anchor) in notes.iter().zip(&anchors) {
+    for (note, anchor) in sections {
         let (html, mut more) = section(note, anchor, &rules, collected)?;
         body.push_str(&html);
         found.append(&mut more);
     }
     let (title, note) = document::title_of_one_document(notes, input);
-    let page = page(&title, note, &body, contents);
+    let page = page(&title, note, &body, contents, book.then_some(options.paper));
     Ok(OnePage {
         title,
         note,
@@ -207,9 +217,9 @@ fn file_per_note(
 ) -> Result<()> {
     fs::create_dir_all(to)?;
     let mut names = Names::new(to);
-    let files: Vec<String> = notes
+    let files: Vec<String> = document::file_titles(notes)
         .iter()
-        .map(|note| names.free(&note.title, "html"))
+        .map(|title| names.free(title, "html"))
         .collect();
     collected.numbered.append(&mut names.numbered);
     let rules = Rules {
@@ -244,15 +254,15 @@ pub(crate) fn page_of_note(
 ) -> Result<(String, Vec<Anchor>)> {
     let anchor = format!("note-{}", slug(&note.title));
     let (body, anchors) = section(note, &anchor, rules, collected)?;
-    Ok((page(&note.title, Some(note), &body, false), anchors))
+    Ok((page(&note.title, Some(note), &body, false, None), anchors))
 }
 
 /// The table of contents: the title of each note, linking to it. A second link
 /// of one space marks where the entry ends, for the page number a PDF gets
 /// there ([`crate::pdf_pages`]).
-fn contents_of(notes: &[Source], anchors: &[String]) -> String {
+fn contents_of(entries: &[(&Source, &String)]) -> String {
     let mut out = String::from("<nav class=\"contents\">\n<h1>Contents</h1>\n<ol>\n");
-    for (note, anchor) in notes.iter().zip(anchors) {
+    for (note, anchor) in entries {
         let href = escape(&document::href_of(anchor));
         let _ = writeln!(
             out,
@@ -290,7 +300,14 @@ fn render<'a>(root: &'a AstNode<'a>, out: &mut String) -> Result<()> {
 }
 
 /// The whole page. The dates of `note`, the one it holds, go into its metadata.
-fn page(title: &str, note: Option<&Source>, body: &str, contents: bool) -> String {
+/// A book's title page is laid out for `title_page`, the paper it is printed on.
+fn page(
+    title: &str,
+    note: Option<&Source>,
+    body: &str,
+    contents: bool,
+    title_page: Option<Paper>,
+) -> String {
     let mut out = String::with_capacity(body.len() + THEME.len() + 256);
     out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
@@ -304,18 +321,69 @@ fn page(title: &str, note: Option<&Source>, body: &str, contents: bool) -> Strin
         }
     }
     let css = if contents { CONTENTS_CSS } else { "" };
+    let title_css = title_page.map(title_page_css).unwrap_or_default();
     // Only a page with a song sheet needs its style (ADR-0034).
     let songs = if body.contains("<div class=\"song\">") {
         crate::songs::CSS
     } else {
         ""
     };
-    let _ = writeln!(out, "<style>\n{THEME}{css}{songs}</style>");
+    let _ = writeln!(out, "<style>\n{THEME}{css}{title_css}{songs}</style>");
     let _ = writeln!(
         out,
         "</head>\n<body>\n<main>\n{body}</main>\n</body>\n</html>"
     );
     out
+}
+
+/// The title page of a book (ADR-0049 rules 4 and 7): centred, its first heading
+/// the largest line, with a rule under it on screen. In print it is a page of
+/// its own whose text starts a third down the paper.
+fn title_page_css(paper: Paper) -> String {
+    let height = match paper {
+        Paper::A4 => 297.0,
+        Paper::Letter => 279.4,
+    };
+    let top = height / 3.0 - crate::pdf::MARGIN_MM;
+    format!(
+        "
+section.title-page {{
+  text-align: center;
+}}
+
+section.title-page > h1:first-child {{
+  font-size: 2.4em;
+  margin-bottom: 0.6em;
+}}
+
+section.title-page img {{
+  max-width: 100%;
+}}
+
+section.title-page ul,
+section.title-page ol {{
+  padding-left: 0;
+  list-style-position: inside;
+}}
+
+hr.title-page-end {{
+  margin: 3em 0;
+  border: none;
+  border-top: 1px solid #d2d2d7;
+}}
+
+@media print {{
+  section.title-page {{
+    padding-top: {top:.0}mm;
+    break-after: page;
+  }}
+
+  hr.title-page-end {{
+    display: none;
+  }}
+}}
+"
+    )
 }
 
 fn escape(text: &str) -> String {

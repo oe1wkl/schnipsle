@@ -49,6 +49,18 @@ pre { overflow: visible; }
 </style>
 ";
 
+/// What an EPUB adds for the title page of a book (ADR-0049 rule 7): centred,
+/// a third down its page, its first heading the largest.
+const EPUB_TITLE_PAGE_STYLE: &str = "<style>
+section.title-page { text-align: center; margin-top: 30vh; }
+section.title-page > h1:first-child { font-size: 2em; margin-bottom: 0.6em; }
+section.title-page ul, section.title-page ol { padding-left: 0; list-style-position: inside; }
+</style>
+";
+
+/// The identifier of the contents a book's EPUB has after its title page.
+const EPUB_CONTENTS_ID: &str = "schnipsle-contents";
+
 /// How the pages of a document look.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Pages {
@@ -57,6 +69,8 @@ pub(crate) struct Pages {
     pub numbered: bool,
     /// One document of several notes starts with a table of contents.
     pub contents: bool,
+    /// The document starts with the title page of a book (ADR-0049).
+    pub title_page: bool,
 }
 
 /// The identifier and name of the bookmark at the start of note `index` of a
@@ -83,6 +97,29 @@ fn docx_contents_of<'t>(titles: impl Iterator<Item = &'t str>, paper: Paper) -> 
     }
     let fence = "`".repeat(longest_backtick_run(&xml).max(2) + 1);
     format!("{fence}{{=openxml}}\n{xml}{fence}\n\n")
+}
+
+/// The table of contents of an EPUB of a book, after its title page: the
+/// title of each note, linking to it (ADR-0049 rule 5).
+fn epub_contents_of<'t>(entries: impl Iterator<Item = (&'t str, &'t str)>) -> String {
+    let mut out = format!("# Contents {{#{EPUB_CONTENTS_ID}}}\n\n");
+    for (title, anchor) in entries {
+        let _ = writeln!(out, "- [{}](#{anchor})", markdown_text(title));
+    }
+    out.push('\n');
+    out
+}
+
+/// `text` as Markdown text that says just that.
+fn markdown_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The longest run of backticks in `text`, so a fence around it can be longer.
@@ -127,6 +164,10 @@ pub struct ConversionJob {
     /// One document of several notes starts with a table of contents (ADR-0029),
     /// which Pandoc makes for an e-book; a DOCX has it in its Markdown.
     pub contents: bool,
+    /// The document starts with the title page of a book (ADR-0049), in
+    /// Pandoc's fenced divs, and so does without Pandoc's own title page. A
+    /// book has its table of contents in its Markdown in either format.
+    pub title_page: bool,
 }
 
 /// A finished document, and what the converter said about it.
@@ -209,7 +250,11 @@ impl Converter for Pandoc {
         let mut command = Command::new(&self.path);
         command
             .current_dir(dir.path())
-            .arg(format!("--from={MARKDOWN}"))
+            .arg(if job.title_page {
+                format!("--from={MARKDOWN}+fenced_divs")
+            } else {
+                format!("--from={MARKDOWN}")
+            })
             .arg(format!("--to={}", job.format.extension()))
             .arg(format!("--output={output}"))
             .stdin(Stdio::null())
@@ -217,7 +262,12 @@ impl Converter for Pandoc {
             .stderr(File::create(&errors)?);
         // DOCX shows a title given here on its first page; docx_package sets it instead.
         if job.format == Format::Epub {
-            let style = format!("{EPUB_STYLE}<style>\n{}</style>\n", crate::songs::CSS);
+            let book = if job.title_page {
+                EPUB_TITLE_PAGE_STYLE
+            } else {
+                ""
+            };
+            let style = format!("{EPUB_STYLE}{book}<style>\n{}</style>\n", crate::songs::CSS);
             fs::write(dir.path().join("style.html"), style)?;
             command
                 .arg(format!("--metadata=title:{}", job.title))
@@ -225,7 +275,10 @@ impl Converter for Pandoc {
             if let Some(day) = job.created.as_deref().and_then(|c| c.get(..10)) {
                 command.arg(format!("--metadata=date:{day}"));
             }
-            if job.contents {
+            if job.title_page {
+                command.arg("--epub-title-page=false");
+            }
+            if job.contents && !job.title_page {
                 command
                     .arg("--toc")
                     .arg("--toc-depth=1")
@@ -358,23 +411,41 @@ impl<C: Converter> PandocExporter<C> {
             Music::of(&input.scores, self.output(), options.abc_source),
         );
         rules.upright_pictures = self.format == Format::Docx;
+        let book = document::is_book(notes) && rules.sections;
         let pages = Pages {
             paper: options.paper,
             numbered: document::numbers_pages(options, notes),
             contents: document::has_contents(options, notes),
+            title_page: book,
         };
-        let docx_contents = pages.contents && self.format == Format::Docx;
+        let docx = self.format == Format::Docx;
+        let docx_contents = pages.contents && docx;
         let mut writer = Markdown::default();
+        let mut sections = notes.iter().zip(&anchors);
+        if book && let Some((note, anchor)) = sections.next() {
+            let arena = Arena::new();
+            let root = document::prepare(&arena, note, anchor, &rules, collected);
+            writer.title_page(&arena, root, anchor, self.format, options.paper)?;
+            if docx {
+                writer.text.push_str(DOCX_PAGE_BREAK);
+            }
+        }
         if docx_contents {
-            let titles = notes.iter().map(|note| note.title.as_str());
+            let titles = sections.clone().map(|(note, _)| note.title.as_str());
             writer
                 .text
                 .push_str(&docx_contents_of(titles, options.paper));
+        } else if book && pages.contents {
+            // An e-book's: Pandoc's would come before the title page.
+            let entries = sections
+                .clone()
+                .map(|(note, anchor)| (note.title.as_str(), anchor.as_str()));
+            writer.text.push_str(&epub_contents_of(entries));
         }
-        for (index, (note, anchor)) in notes.iter().zip(&anchors).enumerate() {
+        for (index, (note, anchor)) in sections.enumerate() {
             let arena = Arena::new();
             let root = document::prepare(&arena, note, anchor, &rules, collected);
-            if self.format == Format::Docx && (index > 0 || docx_contents) {
+            if docx && (index > 0 || docx_contents) {
                 writer.text.push_str(DOCX_PAGE_BREAK);
             }
             let anchor = rules.sections.then_some(anchor.as_str());
@@ -410,9 +481,9 @@ impl<C: Converter> PandocExporter<C> {
         fs::create_dir_all(to)?;
         let mut names = Names::new(to);
         let extension = self.format.extension();
-        let files: Vec<String> = notes
+        let files: Vec<String> = document::file_titles(notes)
             .iter()
-            .map(|note| names.free(&note.title, extension))
+            .map(|title| names.free(title, extension))
             .collect();
         collected.numbered.append(&mut names.numbered);
         let links = self.format == Format::Docx;
@@ -450,6 +521,7 @@ impl<C: Converter> PandocExporter<C> {
                 paper: options.paper,
                 numbered: options.page_numbers,
                 contents: false,
+                title_page: false,
             };
             let bytes = self.convert(writer, &note.title, Some(note), pages, collected)?;
             output::write_new(&to.join(&name), &bytes)?;
@@ -481,6 +553,7 @@ impl<C: Converter> PandocExporter<C> {
             modified_ms: date("modified"),
             pictures: writer.pictures,
             contents: pages.contents,
+            title_page: pages.title_page,
         };
         let converted = self.converter.convert(&job).map_err(VaultError::Io)?;
         collected
@@ -507,7 +580,7 @@ impl<C: Converter> Exporter for PandocExporter<C> {
 
     fn export(&self, vault: &Vault, input: &Input, options: &Options, to: &Path) -> Result<Report> {
         let mut report = Report::default();
-        let notes = document::read_notes(vault, &input.notes, &mut report);
+        let notes = document::read_notes(vault, input, &mut report);
         if notes.is_empty() {
             return Ok(report);
         }
@@ -529,7 +602,7 @@ impl<C: Converter> Exporter for PandocExporter<C> {
                 report.files.extend(name);
             }
         }
-        report.problems.append(&mut collected.problems);
+        document::add_problems(&mut report, &mut collected);
         report.numbered.append(&mut collected.numbered);
         report.warnings.append(&mut collected.warnings);
         Ok(report)
@@ -584,6 +657,64 @@ impl Markdown {
             self.text.push('\n');
         }
         Ok(())
+    }
+
+    /// Adds the book note of a book as its title page (ADR-0049 rules 4 and 7),
+    /// in fenced divs: in DOCX each block in a style of its own, centred, its
+    /// headings as the largest lines, after room that starts it a third down
+    /// the page; in EPUB in a section of the class `title-page`. Links to
+    /// `anchor` go to it.
+    fn title_page<'a>(
+        &mut self,
+        arena: &'a Arena<'a>,
+        root: &'a AstNode<'a>,
+        anchor: &str,
+        format: Format,
+        paper: Paper,
+    ) -> Result<()> {
+        let fence = |attributes: &str| {
+            let raw = NodeValue::Raw(format!("\n::: {{{attributes}}}\n"));
+            arena.alloc(raw.into())
+        };
+        let close = || arena.alloc(NodeValue::Raw(":::\n\n".to_owned()).into());
+        if format == Format::Docx {
+            let _ = write!(
+                self.text,
+                "```{{=openxml}}\n<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"{}\" w:lineRule=\"exact\"/></w:pPr></w:p>\n```\n\n",
+                docx_package::title_page_space(paper)
+            );
+            let blocks: Vec<&'a AstNode<'a>> = root
+                .children()
+                .filter(|b| !matches!(b.data().value, NodeValue::FootnoteDefinition(_)))
+                .collect();
+            for (index, block) in blocks.into_iter().enumerate() {
+                let style = match &block.data().value {
+                    NodeValue::Heading(heading) if heading.level == 1 => "Book Title",
+                    NodeValue::Heading(_) => "Book Subtitle",
+                    _ => "Book Text",
+                };
+                if matches!(block.data().value, NodeValue::Heading(_)) {
+                    block.data_mut().value = NodeValue::Paragraph;
+                }
+                let id = if index == 0 {
+                    format!("#{anchor} ")
+                } else {
+                    String::new()
+                };
+                block.insert_before(fence(&format!("{id}custom-style=\"{style}\"")));
+                block.insert_after(close());
+            }
+        } else {
+            root.prepend(fence(&format!("#{anchor} .title-page")));
+            match root
+                .children()
+                .find(|b| matches!(b.data().value, NodeValue::FootnoteDefinition(_)))
+            {
+                Some(first_footnote) => first_footnote.insert_before(close()),
+                None => root.append(close()),
+            }
+        }
+        self.note(arena, root, None, None)
     }
 
     /// Makes a node say to Pandoc what it says in the note.

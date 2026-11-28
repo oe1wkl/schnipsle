@@ -8,13 +8,15 @@
 // app's own and opens the share menu (Mail, Messages, AirDrop, other apps) at
 // once. On iOS every export goes into a folder of the app's own and is shared
 // from the report, to Files, Mail, AirDrop or a printer. The report says what is different in the export, each note
-// openable from it, and can share it again.
+// openable from it, and can share it again. A note that links to other notes can
+// be exported as a book (ADR-0049): its title page, the contents, then those notes.
 import { invoke } from "@tauri-apps/api/core";
 
 import { asError, el } from "./dom";
 import { t } from "./strings";
 import { engraveForExport, type ExportScore } from "./score";
 import type {
+  Book,
   ExportChoices,
   ExportFormat,
   ExportLayout,
@@ -46,6 +48,9 @@ const whatNote = el("export-what-note") as HTMLInputElement;
 const whatList = el("export-what-list") as HTMLInputElement;
 const noteLabel = el("export-note-label");
 const listLabel = el("export-list-label");
+const whatBook = el("export-what-book") as HTMLInputElement;
+const bookRow = el("export-book-row");
+const bookLabel = el("export-book-label");
 const formatSelect = el("export-format") as HTMLSelectElement;
 const layoutOne = el("export-layout-one") as HTMLInputElement;
 const layoutMany = el("export-layout-many") as HTMLInputElement;
@@ -61,6 +66,7 @@ const keepTags = el("export-keep-tags") as HTMLInputElement;
 const abcSource = el("export-abc-source") as HTMLInputElement;
 const contentsRow = el("export-contents-row");
 const contentsBox = el("export-contents") as HTMLInputElement;
+const contentsLabel = el("export-contents-label");
 const pageNumbersRow = el("export-page-numbers-row");
 const pageNumbersBox = el("export-page-numbers") as HTMLInputElement;
 const unsavedText = el("export-unsaved");
@@ -162,6 +168,10 @@ export function createExport(hooks: ExportHooks): {
   let busy = false;
   /** Page numbers as the user chose them; a table of contents turns them on. */
   let pageNumbersChosen = false;
+  /** The book of the open note, if it links to other notes (ADR-0049). */
+  let book: Book | null = null;
+  /** The table of contents as the user chose it; a book always has one. */
+  let contentsChosen = false;
 
   function showError(message: string | null): void {
     errorText.textContent = message ?? "";
@@ -183,8 +193,14 @@ export function createExport(hooks: ExportHooks): {
     return layoutMany.checked ? "filePerNote" : "singleFile";
   }
 
-  /** The notes chosen, by path. */
+  /** The open note as a book is chosen. */
+  function asBook(): boolean {
+    return whatBook.checked && book !== null && selection.note !== null;
+  }
+
+  /** The notes chosen, by path: for a book, its note and then those it links to. */
   function chosenNotes(): string[] {
+    if (asBook() && selection.note && book) return [selection.note.path, ...book.notes];
     if (whatNote.checked) return selection.note ? [selection.note.path] : [];
     return selection.list?.notes ?? [];
   }
@@ -194,14 +210,26 @@ export function createExport(hooks: ExportHooks): {
     return chosenNotes().length > 1 && layout() === "singleFile";
   }
 
-  /** A table of contents, whose page numbers need numbered pages (ADR-0029). */
+  /** A table of contents, whose page numbers need numbered pages (ADR-0029). A
+   * book always has one (ADR-0049 rule 5). */
   function withContents(): boolean {
-    return contentsPossible() && contentsBox.checked;
+    return contentsPossible() && (asBook() || contentsChosen);
   }
 
   /** The note the chosen notes consist of, or the name of the list. */
   function title(): string | null {
-    return whatNote.checked ? (selection.note?.title ?? null) : (selection.list?.name ?? null);
+    return whatList.checked ? (selection.list?.name ?? null) : (selection.note?.title ?? null);
+  }
+
+  /** The book of the open note, or `null` if it links to no other note. */
+  async function bookOfNote(): Promise<Book | null> {
+    if (selection.note === null) return null;
+    try {
+      const found = await invoke<Book>("book_of", { path: selection.note.path });
+      return found.notes.length > 0 ? found : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Brings the form in line with the current selection and choices. */
@@ -218,8 +246,12 @@ export function createExport(hooks: ExportHooks): {
           ? t.export.allNotes(list.notes.length)
           : t.export.listNotes(list.label, list.notes.length, list.inTrash);
     }
+    bookRow.hidden = note === null || book === null;
+    whatBook.disabled = bookRow.hidden;
+    if (note && book) bookLabel.textContent = t.export.asBook(note.title, book.notes.length);
+    if (whatBook.disabled && whatBook.checked) whatNote.checked = true;
     if (whatNote.disabled) whatList.checked = true;
-    if (whatList.disabled) whatNote.checked = true;
+    if (whatList.disabled && !whatBook.checked) whatNote.checked = true;
 
     const several = chosenNotes().length > 1;
     const copies = format() === COPIES_ATTACHMENTS;
@@ -235,6 +267,9 @@ export function createExport(hooks: ExportHooks): {
     const pages = WITH_PAGES.includes(format());
     paperRow.hidden = !pages;
     contentsRow.hidden = !contentsPossible();
+    contentsBox.checked = asBook() || contentsChosen;
+    contentsBox.disabled = busy || asBook();
+    contentsLabel.textContent = asBook() ? t.export.bookContents : t.export.contents;
     pageNumbersRow.hidden = !pages;
     // Checked and fixed while a table of contents needs them.
     pageNumbersBox.checked = withContents() || pageNumbersChosen;
@@ -255,7 +290,7 @@ export function createExport(hooks: ExportHooks): {
       paper: paperSelect.value as ExportPaper,
       keepTagLine: keepTags.checked,
       abcSource: abcSource.checked,
-      contents: contentsBox.checked,
+      contents: contentsChosen,
       pageNumbers: pageNumbersChosen,
     };
     try {
@@ -283,9 +318,11 @@ export function createExport(hooks: ExportHooks): {
     target = null;
     sharing = false;
     selection = { note: null, list: null };
+    book = null;
     busy = false;
     whatNote.checked = start === "note";
     whatList.checked = start === "list";
+    whatBook.checked = false;
     if (!hooks.vaultOpen()) {
       update();
       showError(t.export.noVault);
@@ -299,6 +336,7 @@ export function createExport(hooks: ExportHooks): {
         hooks.selection(),
       ]);
       selection = selected;
+      book = await bookOfNote();
       shared = sharedHere;
       canShare = share;
       // Pandoc is for the desktop only (ADR-0025), so its absence is no news here.
@@ -326,7 +364,7 @@ export function createExport(hooks: ExportHooks): {
       paperSelect.value = settings.paper === "letter" ? "letter" : "a4";
       keepTags.checked = settings.keepTagLine === true;
       abcSource.checked = settings.abcSource === true;
-      contentsBox.checked = settings.contents === true;
+      contentsChosen = settings.contents === true;
       pageNumbersChosen = settings.pageNumbers === true;
       layoutMany.checked = settings.layout === "filePerNote";
       layoutZip.checked = settings.layout === "zip";
@@ -369,14 +407,18 @@ export function createExport(hooks: ExportHooks): {
       });
       if (picked === null) return false;
       sharing = toShare || shared;
-      // The list may have changed while the save dialog was open.
+      // The list or the book may have changed while the save dialog was open.
+      const chosenBook = asBook();
       selection = await hooks.selection();
+      if (chosenBook) book = await bookOfNote();
       const notes = chosenNotes();
-      if (notes.length === 0) {
+      if (notes.length === 0 || (chosenBook && !asBook())) {
         showError(t.export.notesGone);
         return false;
       }
-      const input = { notes, name: whatNote.checked ? null : (selection.list?.name ?? null) };
+      const input = asBook()
+        ? { notes: notes.slice(0, 1), name: null, book: true }
+        : { notes, name: whatList.checked ? (selection.list?.name ?? null) : null };
       // Scores are engraved here, by the editor's code, for the export (ADR-0033).
       const blocks = await invoke<ExportScore[]>("export_scores", { input });
       progressBox.hidden = false;
@@ -515,14 +557,18 @@ export function createExport(hooks: ExportHooks): {
   for (const control of [
     whatNote,
     whatList,
+    whatBook,
     layoutOne,
     layoutMany,
     layoutZip,
     formatSelect,
-    contentsBox,
   ]) {
     control.addEventListener("change", update);
   }
+  contentsBox.addEventListener("change", () => {
+    if (!asBook()) contentsChosen = contentsBox.checked;
+    update();
+  });
   pageNumbersBox.addEventListener("change", () => {
     pageNumbersChosen = pageNumbersBox.checked;
   });

@@ -25,8 +25,11 @@ use crate::{Exporter, Format, Input, Layout, Options, Paper, Report, Warning};
 /// Points per millimetre.
 const MM: f64 = 72.0 / 25.4;
 
+/// The margin on all sides of a page, in millimetres.
+pub(crate) const MARGIN_MM: f64 = 20.0;
+
 /// The margin on all sides of a page, in points.
-const MARGIN: f64 = 20.0 * MM;
+const MARGIN: f64 = MARGIN_MM * MM;
 
 /// A page of HTML to print. Lengths are in points, 1/72 of an inch.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,7 +89,7 @@ impl<P: Printer> PdfExporter<P> {
         title: &str,
         note: Option<&Source>,
         paper: Paper,
-        (footer, contents): (bool, bool),
+        (footer, contents, title_page): (bool, bool, bool),
         collected: &mut Collected,
     ) -> io::Result<Vec<u8>> {
         let (width, height) = match paper {
@@ -127,6 +130,7 @@ impl<P: Printer> PdfExporter<P> {
             margin: MARGIN as f32,
             footer,
             contents,
+            title_page,
         };
         match pdf_pages::number_pages(&pdf, numbering) {
             Ok(numbered) => Ok(numbered),
@@ -155,6 +159,7 @@ impl<P: Printer> PdfExporter<P> {
         let numbers = (
             document::numbers_pages(options, notes),
             document::has_contents(options, notes),
+            document::is_book(notes) && notes.len() > 1,
         );
         let pdf = self.print(
             &one.page,
@@ -204,9 +209,9 @@ impl<P: Printer> PdfExporter<P> {
             music: Music::of(&input.scores, Output::Html, options.abc_source),
         };
         let mut names = Names::new(to);
-        for note in notes {
+        for (note, file_title) in notes.iter().zip(document::file_titles(notes)) {
             let (page, anchors) = html::page_of_note(note, &rules, collected)?;
-            let numbers = (options.page_numbers, false);
+            let numbers = (options.page_numbers, false, false);
             let pdf = self.print(
                 &page,
                 &anchors,
@@ -216,7 +221,7 @@ impl<P: Printer> PdfExporter<P> {
                 numbers,
                 collected,
             )?;
-            let name = names.free(&note.title, "pdf");
+            let name = names.free(&file_title, "pdf");
             output::write_new(&to.join(&name), &pdf)?;
             report.files.push(name);
         }
@@ -239,7 +244,7 @@ impl<P: Printer> Exporter for PdfExporter<P> {
 
     fn export(&self, vault: &Vault, input: &Input, options: &Options, to: &Path) -> Result<Report> {
         let mut report = Report::default();
-        let notes = document::read_notes(vault, &input.notes, &mut report);
+        let notes = document::read_notes(vault, input, &mut report);
         if notes.is_empty() {
             return Ok(report);
         }
@@ -261,7 +266,7 @@ impl<P: Printer> Exporter for PdfExporter<P> {
                 report.files.extend(name);
             }
         }
-        report.problems.append(&mut collected.problems);
+        document::add_problems(&mut report, &mut collected);
         report.numbered.append(&mut collected.numbered);
         report.warnings.append(&mut collected.warnings);
         Ok(report)

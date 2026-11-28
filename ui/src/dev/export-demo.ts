@@ -7,8 +7,10 @@
 // for what a converter said, `?nopandoc` without Pandoc, `?brokenpandoc` with a
 // picked one that does not run, `?unsaved` for an open note with unsaved changes, `?nonote`
 // with no note open, `?noscores` for notes without music, `?ios` as on iOS, where
-// the export is shared afterwards; Share… shares at once as on macOS. The scores engraved
-// for the export are kept in `window.engravedScores`.
+// the export is shared afterwards; Share… shares at once as on macOS, `?nobook` for an
+// open note that links to no other note, so it cannot be exported as a book. The scores
+// engraved for the export are kept in `window.engravedScores`, what the export was asked
+// for in `window.lastExport`.
 import scoreAbc from "../../../tests/fixtures/format/5.6-index/score.abc?raw";
 import type { EngravedScore } from "../score";
 import type { ExportProblem, ExportReport } from "../types";
@@ -31,6 +33,7 @@ const PROBLEMS = [
   problem("Antenna tuner", "antenna-tuner.md", "attachmentNotIncluded", "attachments/cd/kit.pdf"),
   problem("Club history", "club-history.md", "noteNotExported", "founders.md"),
   problem("Morning song", "morning-song.md", "noteNotRead", ""),
+  problem("Antenna tuner", "antenna-tuner.md", "bookNoteNotThere", "logbook.md"),
 ];
 
 /** A score that engraves, two tunes in one block, and one abcjs warns about. */
@@ -79,10 +82,18 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
       }
       return shared ? `${base}/${name}` : `${base}/Export`;
     }
+    case "book_of":
+      return params.has("nobook")
+        ? { notes: [], leftOut: [] }
+        : {
+            notes: ["packing-list.md", "bread-rolls.md", "club-history.md"],
+            leftOut: [{ target: "logbook.md", reason: "notThere" }],
+          };
     case "export_scores":
       return params.has("noscores") ? [] : SCORES;
     case "export_notes": {
       await wait(1200);
+      Object.assign(window, { lastExport: { input: args?.input, options: args?.options } });
       if (params.has("failed")) throw new Error("The disk is full");
       const engraved = (args?.input as { scores?: EngravedScore[] } | undefined)?.scores ?? [];
       Object.assign(window, { engravedScores: engraved });
@@ -97,7 +108,7 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
           ),
         );
       const report: ExportReport = params.has("nothing")
-        ? { files: [], numbered: [], warnings: [], problems: PROBLEMS.slice(4) }
+        ? { files: [], numbered: [], warnings: [], problems: PROBLEMS.slice(4, 5) }
         : {
             files: ["one-2.pdf", "two-2.pdf"],
             numbered: params.has("numbered") ? ["one-2.pdf", "two-2.pdf"] : [],

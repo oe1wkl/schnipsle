@@ -44,7 +44,7 @@ impl Exporter for OdtExporter {
 
     fn export(&self, vault: &Vault, input: &Input, options: &Options, to: &Path) -> Result<Report> {
         let mut report = Report::default();
-        let notes = document::read_notes(vault, &input.notes, &mut report);
+        let notes = document::read_notes(vault, input, &mut report);
         if notes.is_empty() {
             return Ok(report);
         }
@@ -66,7 +66,7 @@ impl Exporter for OdtExporter {
                 report.files.extend(name);
             }
         }
-        report.problems.append(&mut collected.problems);
+        document::add_problems(&mut report, &mut collected);
         report.numbered.append(&mut collected.numbered);
         Ok(report)
     }
@@ -92,24 +92,31 @@ fn one_document(
     );
     rules.upright_pictures = true;
     let contents = document::has_contents(options, notes);
+    let book = document::is_book(notes) && rules.sections;
     let pages = Pages {
         paper: options.paper,
         numbered: document::numbers_pages(options, notes),
         contents,
+        title_page: book,
     };
     let mut content = Content::new(text_size(options.paper));
-    if contents {
-        let entries: Vec<(&str, &str)> = notes
-            .iter()
-            .zip(&anchors)
-            .map(|(note, anchor)| (note.title.as_str(), anchor.as_str()))
-            .collect();
-        content.contents(&entries);
-    }
-    for (index, (note, anchor)) in notes.iter().zip(&anchors).enumerate() {
+    let mut sections = notes.iter().zip(&anchors);
+    if book && let Some((note, anchor)) = sections.next() {
         let arena = Arena::new();
         let root = document::prepare(&arena, note, anchor, &rules, collected);
-        content.note(root, anchor, index > 0 || contents);
+        content.title_page(root, anchor);
+    }
+    if contents {
+        let entries: Vec<(&str, &str)> = sections
+            .clone()
+            .map(|(note, anchor)| (note.title.as_str(), anchor.as_str()))
+            .collect();
+        content.contents(&entries, book);
+    }
+    for (index, (note, anchor)) in sections.enumerate() {
+        let arena = Arena::new();
+        let root = document::prepare(&arena, note, anchor, &rules, collected);
+        content.note(root, anchor, index > 0 || contents || book);
     }
     let (title, note) = document::title_of_one_document(notes, input);
     let odt = package(&content, &title, note, pages)?;
@@ -138,9 +145,9 @@ fn file_per_note(
 ) -> Result<()> {
     fs::create_dir_all(to)?;
     let mut names = Names::new(to);
-    let files: Vec<String> = notes
+    let files: Vec<String> = document::file_titles(notes)
         .iter()
-        .map(|note| names.free(&note.title, "odt"))
+        .map(|title| names.free(title, "odt"))
         .collect();
     collected.numbered.append(&mut names.numbered);
     let rules = Rules {
@@ -163,6 +170,7 @@ fn file_per_note(
         paper: options.paper,
         numbered: options.page_numbers,
         contents: false,
+        title_page: false,
     };
     for (note, name) in notes.iter().zip(files) {
         let anchor = format!("note-{}", slug(&note.title));
@@ -185,6 +193,8 @@ struct Pages {
     numbered: bool,
     /// The document starts with a table of contents.
     contents: bool,
+    /// The document starts with the title page of a book (ADR-0049 rule 7).
+    title_page: bool,
 }
 
 /// Width and height of the paper in cm.
@@ -250,10 +260,38 @@ fn styles_xml(pages: Pages) -> String {
         styles.push('\n');
         styles.push_str(&CONTENTS_STYLES.replace("{TEXT_WIDTH}", &format!("{width:.2}")));
     }
+    let mut layout = page_layout(pages);
+    let mut master = master_page(pages.numbered);
+    if pages.title_page {
+        styles.push('\n');
+        styles.push_str(TITLE_PAGE_STYLES);
+        layout.push('\n');
+        layout.push_str(&title_page_layout(pages.paper));
+        master.push('\n');
+        master.push_str(TITLE_PAGE_MASTER);
+    }
     STYLES
         .replace("{LIST_STYLES}", &styles)
-        .replace("{PAGE_LAYOUT}", &page_layout(pages))
-        .replace("{MASTER_PAGE}", &master_page(pages.numbered))
+        .replace("{PAGE_LAYOUT}", &layout)
+        .replace("{MASTER_PAGE}", &master)
+}
+
+/// The title page of a book (ADR-0049 rules 4, 5 and 7): its first paragraph,
+/// empty, puts it on a page of its own without a number, its lines are
+/// centred, and the first heading is the largest. The contents after it start
+/// on a new page.
+const TITLE_PAGE_STYLES: &str = "<style:style style:name=\"Title_20_Page_20_Start\" style:display-name=\"Title Page Start\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:master-page-name=\"Title_20_Page\" style:class=\"chapter\"><style:paragraph-properties fo:margin-top=\"0cm\" fo:margin-bottom=\"0cm\"/><style:text-properties fo:font-size=\"1pt\"/></style:style>\n<style:style style:name=\"Book_20_Title\" style:display-name=\"Book Title\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"><style:paragraph-properties fo:text-align=\"center\" fo:margin-top=\"0cm\" fo:margin-bottom=\"0.6cm\"/><style:text-properties fo:font-size=\"28pt\" fo:font-weight=\"bold\" style:font-weight-asian=\"bold\" style:font-weight-complex=\"bold\"/></style:style>\n<style:style style:name=\"Book_20_Subtitle\" style:display-name=\"Book Subtitle\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"chapter\"><style:paragraph-properties fo:text-align=\"center\" fo:margin-top=\"0.4cm\" fo:margin-bottom=\"0.3cm\"/><style:text-properties fo:font-size=\"16pt\" fo:font-weight=\"bold\" style:font-weight-asian=\"bold\" style:font-weight-complex=\"bold\"/></style:style>\n<style:style style:name=\"Book_20_Text\" style:display-name=\"Book Text\" style:family=\"paragraph\" style:parent-style-name=\"Text_20_body\" style:class=\"chapter\"><style:paragraph-properties fo:text-align=\"center\"/></style:style>\n<style:style style:name=\"Book_20_List\" style:display-name=\"Book List\" style:family=\"paragraph\" style:parent-style-name=\"List_20_Contents\" style:class=\"chapter\"><style:paragraph-properties fo:text-align=\"center\"/></style:style>\n<style:style style:name=\"Book_20_Contents_20_Heading\" style:display-name=\"Book Contents Heading\" style:family=\"paragraph\" style:parent-style-name=\"Contents_20_Heading\" style:next-style-name=\"Contents_20_1\" style:class=\"index\"><style:paragraph-properties fo:break-before=\"page\"/></style:style>";
+
+/// The master page of a title page: no footer, the text a third down the paper,
+/// and the pages after it as usual.
+const TITLE_PAGE_MASTER: &str = "<style:master-page style:name=\"Title_20_Page\" style:display-name=\"Title Page\" style:page-layout-name=\"Title_20_Page_20_Layout\" style:next-style-name=\"Standard\"/>";
+
+fn title_page_layout(paper: Paper) -> String {
+    let (width, height) = paper_size(paper);
+    let top = height / 3.0;
+    format!(
+        "<style:page-layout style:name=\"Title_20_Page_20_Layout\"><style:page-layout-properties fo:page-width=\"{width}cm\" fo:page-height=\"{height}cm\" style:print-orientation=\"portrait\" fo:margin-top=\"{top:.2}cm\" fo:margin-bottom=\"{MARGIN}cm\" fo:margin-left=\"{MARGIN}cm\" fo:margin-right=\"{MARGIN}cm\"/></style:page-layout>"
+    )
 }
 
 /// A page number, centred and small, at the foot of a page.

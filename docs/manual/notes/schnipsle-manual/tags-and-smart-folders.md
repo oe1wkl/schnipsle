@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-11-28T16:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -42,7 +42,7 @@ So a note tagged `#recipes #quick #vegetarian` is found under `recipes`, under `
 
 **Untagged notes** holds the notes without any tag.
 
-This manual has one example: every part of it has the tag `#schnipsle_manual`, and its title page [Schnipsle manual](schnipsle-manual.md) also has `#book`. So the folder `book` holds the folder `schnipsle_manual`, the book notes that are part of the manual. The examples have tags such as `#schnipsle_manual/recipes`, so they are subtags under `schnipsle_manual`.
+This manual has one example: every part of it has the tag `#schnipsle_manual`, and its title page [Schnipsle manual](schnipsle-manual.md) also has `#book`, as it is a book note: exported as a book, it gives the whole manual as one document ([Export](export.md)). So the folder `book` holds the folder `schnipsle_manual`, the book notes that are part of the manual. The examples have tags such as `#schnipsle_manual/recipes`, so they are subtags under `schnipsle_manual`.
 
 ## Renaming and merging tags
 

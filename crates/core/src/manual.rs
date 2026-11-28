@@ -573,6 +573,28 @@ mod tests {
         assert_eq!(done.kept, 2);
     }
 
+    /// Exported as a book (ADR-0049), the manual's title page holds every other
+    /// note of the manual, in the order its links list them, and leaves none out.
+    #[test]
+    fn the_title_page_is_a_book_of_the_whole_manual() {
+        let (_dir, vault) = vault();
+        let manual = shipped();
+        vault.add_manual(&manual, |_| false).unwrap();
+        let book = vault.book(&book_path()).unwrap();
+        assert!(book.left_out.is_empty(), "{:?}", book.left_out);
+        let mut held = book.notes.clone();
+        held.sort();
+        let mut others: Vec<String> = manual
+            .notes
+            .iter()
+            .map(|n| format!("{FOLDER}/{}", n.name))
+            .filter(|path| *path != book_path())
+            .collect();
+        others.sort();
+        assert_eq!(held, others);
+        assert_eq!(book.notes[0], format!("{FOLDER}/getting-started.md"));
+    }
+
     #[test]
     fn the_book_is_found_where_it_was_moved() {
         let (_dir, vault) = vault();
