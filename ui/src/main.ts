@@ -23,6 +23,7 @@ import type { SongHost } from "./song";
 import type {
   FirstStart,
   ManualAdded,
+  ManualUpdate,
   VaultInfo,
   FolderSetup,
   StrayNotes,
@@ -97,6 +98,8 @@ let saving: Promise<void> = Promise.resolve();
 /** Why the open vault is read-only; `null` if it is writable or none is open. */
 let readOnly: string | null = null;
 let vaultIsOpen = false;
+/** Whether the open vault was checked for a newer manual (ADR-0048 rule 8). */
+let manualChecked = false;
 /** The notes outside notes/ last shown, and those the user said "Not now" to. */
 let straysShown = "";
 let straysDismissed = "";
@@ -294,6 +297,8 @@ function vaultOpened(info: VaultInfo): void {
   ui.setup.hidden = true;
   ui.firstStart.hidden = true;
   ui.manualOffer.hidden = true;
+  ui.manualUpdate.hidden = true;
+  manualChecked = false;
   ui.vaultName.textContent = info.name;
   ui.vaultHint.textContent = info.path;
   readOnly = info.readOnly;
@@ -1438,6 +1443,146 @@ void listen<ManualAdded>("manual-added", (event) => {
   if (event.payload.added.length > 0) manualAdded(event.payload);
 });
 
+// Help › Update the Manual (ADR-0048 rule 8): replaces the manual notes the
+// user has not changed, their old text kept in the history; gives those the
+// user changed the new text beside them, as another version to choose; adds
+// the missing ones. The app says once when it carries a newer manual.
+
+function hasManual(u: ManualUpdate): boolean {
+  return (
+    u.current > 0 ||
+    u.inTrash > 0 ||
+    [u.replaced, u.offered, u.waiting, u.kept, u.notDownloaded, u.changedMeanwhile].some(
+      (paths) => paths.length > 0,
+    )
+  );
+}
+
+function hasWork(u: ManualUpdate): boolean {
+  return u.replaced.length > 0 || u.offered.length > 0 || u.added.length > 0;
+}
+
+/** What an update would do, in sentences. */
+function planText(plan: ManualUpdate): string {
+  const parts: string[] = [];
+  if (plan.replaced.length > 0) parts.push(t.manual.willReplace(plan.replaced.length));
+  if (plan.added.length > 0) parts.push(t.manual.willAdd(plan.added.length));
+  if (plan.offered.length > 0) parts.push(t.manual.willOffer(plan.offered.length));
+  return parts.join(" ");
+}
+
+/** What an update did, or why there was nothing to do, after `head`. */
+function reportText(head: string, u: ManualUpdate): string {
+  const m = t.manual;
+  const parts = [head];
+  if (u.replaced.length > 0) parts.push(m.doneReplaced(u.replaced.length));
+  if (u.added.length > 0) parts.push(m.doneAdded(u.added.length));
+  if (u.offered.length > 0) parts.push(m.doneOffered(u.offered.length));
+  if (u.waiting.length > 0) parts.push(m.waiting(u.waiting.length));
+  if (u.kept.length > 0) parts.push(m.kept(u.kept.length));
+  if (u.inTrash > 0) parts.push(m.inTrash(u.inTrash));
+  if (u.notDownloaded.length > 0) parts.push(m.notDownloaded(u.notDownloaded.length));
+  if (u.changedMeanwhile.length > 0) parts.push(m.changedMeanwhile(u.changedMeanwhile.length));
+  return parts.join(" ");
+}
+
+/** The notes an update concerns, one line each. */
+function updateItems(u: ManualUpdate): string[] {
+  const item = t.manual.item;
+  return [
+    ...u.replaced.map(item.replaced),
+    ...u.added.map(item.added),
+    ...u.offered.map(item.offered),
+    ...u.waiting.map(item.waiting),
+    ...u.kept.map(item.kept),
+    ...u.notDownloaded.map(item.notDownloaded),
+    ...u.changedMeanwhile.map(item.changedMeanwhile),
+  ];
+}
+
+/**
+ * Shows the manual's banner: asking, with the Update button, or reporting.
+ * `focus` moves the keyboard focus to it, which a notice nobody asked for
+ * does not do.
+ */
+function showManualUpdate(text: string, u: ManualUpdate, asking: boolean, focus: boolean): void {
+  ui.manualUpdateText.textContent = text;
+  const items = updateItems(u);
+  ui.manualUpdateItems.replaceChildren(
+    ...items.map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }),
+  );
+  ui.manualUpdateDetails.hidden = items.length === 0;
+  ui.manualUpdateDetails.open = false;
+  ui.manualUpdateYes.hidden = !asking;
+  ui.manualUpdateYes.disabled = false;
+  ui.manualUpdateLater.textContent = asking ? t.common.notNow : t.common.close;
+  ui.manualUpdate.hidden = false;
+  if (focus) (asking ? ui.manualUpdateYes : ui.manualUpdateLater).focus();
+}
+
+/** Help › Update the Manual: says what an update would do, and asks. */
+async function updateManual(): Promise<void> {
+  if (!vaultIsOpen) return;
+  if (readOnly !== null) {
+    setStatus(t.common.readOnly);
+    return;
+  }
+  try {
+    const plan = await invoke<ManualUpdate>("plan_manual_update");
+    if (!hasManual(plan)) {
+      ui.manualOffer.hidden = false;
+      ui.manualAdd.focus();
+    } else if (hasWork(plan)) {
+      showManualUpdate(`${t.manual.askUpdate} ${planText(plan)}`, plan, true, true);
+    } else if (reportText("", plan) === "") {
+      setStatus(t.manual.upToDate);
+    } else {
+      showManualUpdate(reportText(t.manual.upToDate, plan), plan, false, true);
+    }
+  } catch (e) {
+    setStatus(t.manual.notUpdated(asError(e).message));
+  }
+}
+
+/** Once the open vault's index has synced: says if its manual can be updated. */
+async function manualNotice(): Promise<void> {
+  const plan = await invoke<ManualUpdate | null>("manual_update_due");
+  if (plan === null || !ui.manualUpdate.hidden) return;
+  const text = `${t.manual.newVersion} ${t.manual.askUpdate} ${planText(plan)}`;
+  showManualUpdate(text, plan, true, false);
+}
+
+ui.manualUpdateYes.addEventListener("click", () => {
+  ui.manualUpdateYes.disabled = true;
+  void (async () => {
+    if (!(await leaveNote())) {
+      ui.manualUpdateYes.disabled = false;
+      return;
+    }
+    try {
+      const done = await invoke<ManualUpdate>("update_manual");
+      showManualUpdate(reportText(t.manual.updated, done), done, false, true);
+      // The open note is read again: its new text, or the version beside it.
+      const note = current;
+      if (note && [...done.replaced, ...done.offered].includes(note.path)) {
+        load(await invoke<NoteContent>("read_note", { path: note.path }));
+      }
+      queueCheck();
+      void refreshList();
+    } catch (e) {
+      ui.manualUpdate.hidden = true;
+      setStatus(t.manual.notUpdated(asError(e).message));
+    }
+  })();
+});
+ui.manualUpdateLater.addEventListener("click", () => {
+  ui.manualUpdate.hidden = true;
+});
+
 ui.setupCreate.addEventListener("click", () => {
   ui.setupCreate.disabled = true;
   void leaveNote()
@@ -1595,6 +1740,7 @@ ui.exportList.addEventListener("click", () => void exporter.open("list"));
 const settingsView = createSettings({
   vaultState: () => (vaultIsOpen ? { open: true, readOnly } : { open: false }),
   openManual: () => void openManual(),
+  updateManual: () => void updateManual(),
   chordNamesChanged: () => {
     // Read the open note again, so its song sheets show the new names.
     void leaveNote().then(async (left) => {
@@ -1623,6 +1769,7 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "export") void exporter.open();
   else if (event.payload === "settings") void settingsView.open();
   else if (event.payload === "manual") void openManual();
+  else if (event.payload === "update-manual") void updateManual();
 });
 
 /** Runs a check after any save in progress, so a save's own echo is not mistaken for a change. */
@@ -1638,6 +1785,11 @@ void listen<VaultChanges>("vault-changed", (event) => {
 void listen("index-synced", () => {
   void sidebar.refresh();
   if (sidebar.filter().kind !== "all") void refreshList();
+  if (!manualChecked && readOnly === null) {
+    manualChecked = true;
+    // Not said now is said at the next start.
+    manualNotice().catch(() => undefined);
+  }
 });
 
 ui.showTags.addEventListener("click", () => {

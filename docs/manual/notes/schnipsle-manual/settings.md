@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0JJPMEYKV1014546V
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-11-28T12:00:00+01:00
 ---
 
 # Settings
@@ -29,6 +29,14 @@ These settings are saved on this Mac only.
 ## Manual
 
 **Open the manual** opens the title page of this manual, [Schnipsle manual](schnipsle-manual.md), as **Help › Manual** does on the Mac. In a vault without the manual, Schnipsle offers to add it: its notes go into the folder `schnipsle-manual`, and your own notes stay as they are. Notes of the manual you deleted are in the trash and are not added again.
+
+**Update the manual**, or **Help › Update the Manual…** on the Mac, brings the manual's notes in this vault up to the version that came with this Schnipsle. When a new version of Schnipsle has a newer manual, it offers this once. Before it changes anything, it says what it will do:
+
+- A note of the manual you have not changed is replaced. Its old text stays in its [history](history-and-trash.md).
+- A note you changed stays as it is. The new text is put beside it as another version, and when you open the note, Schnipsle shows the two, as it does for a copy made by iCloud ([Sync with iCloud](sync-with-icloud.md)): **Keep this version** keeps yours, **Use other version** takes the new one, and **Keep both as separate notes** keeps both.
+- Notes that are missing are added. Notes in the trash stay there.
+
+Afterwards Schnipsle lists what it did; **Show the notes** names each one. A pinned note stays pinned.
 
 ## Diagnostics
 

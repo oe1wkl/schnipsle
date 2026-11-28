@@ -170,7 +170,8 @@ fn view(settings: &DeviceSettings) -> DeviceView {
     }
 }
 
-fn file(app: &AppHandle) -> CmdResult<PathBuf> {
+/// The device's settings file, in the app's configuration folder.
+pub(crate) fn file(app: &AppHandle) -> CmdResult<PathBuf> {
     Ok(app
         .path()
         .app_config_dir()

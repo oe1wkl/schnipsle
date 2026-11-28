@@ -191,6 +191,9 @@ const settings = createSettings({
   chordNamesChanged: () => {
     console.info("chord names changed: the open note would be read again");
   },
+  updateManual: () => {
+    console.info("the manual would be updated");
+  },
   openManual: () => {
     console.info("the manual's book note would open");
   },

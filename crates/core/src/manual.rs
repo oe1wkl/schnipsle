@@ -10,8 +10,10 @@
 //! A manual note is added only if it is missing: no note in the vault has its
 //! `id`, none in the trash has it, and neither its file nor its iCloud
 //! placeholder is in that folder. So a note the user moved, changed or
-//! deleted is never added again.
+//! deleted is never added again. Help › Update the Manual brings a vault's
+//! manual notes up to this version ([`Vault::update_manual`], ADR-0048 rule 8).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -20,7 +22,7 @@ use serde::Serialize;
 use crate::front_matter;
 use crate::layout::NOTES_DIR;
 use crate::stamp::is_ulid;
-use crate::vault::{Result, Vault, VaultError, placeholder_of};
+use crate::vault::{Result, Vault, VaultError, placeholder_of, sha256_hex};
 
 /// The folder of the manual's notes, inside `notes/`.
 pub const FOLDER: &str = "schnipsle-manual";
@@ -37,6 +39,10 @@ pub const BOOK_FILE: &str = "schnipsle-manual.md";
 
 /// The folder of attachments, below the vault root (format.md §6).
 const ATTACHMENTS_DIR: &str = "attachments";
+
+/// The list of every version of each manual note the app has carried, at
+/// the root of the manual's vault: lines of `id`, SHA-256 and file name.
+pub const VERSIONS_FILE: &str = "versions.txt";
 
 /// A note of the manual, as the app carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +63,9 @@ pub struct Manual {
     /// The pictures, as paths below the vault root (`attachments/3f/3f9a….png`)
     /// with their bytes.
     pub attachments: Vec<(String, Vec<u8>)>,
+    /// The SHA-256 of every version of each note the app has carried, this
+    /// one included, by `id` ([`VERSIONS_FILE`]).
+    pub versions: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// What [`Vault::add_manual`] did.
@@ -72,19 +81,22 @@ pub struct ManualAdded {
 impl Manual {
     /// The manual from its files, given as paths relative to the manual
     /// vault's root (`notes/schnipsle-manual/music.md`,
-    /// `attachments/3f/3f9a….png`). Other files, such as a `README.md` or
-    /// `.notesapp/`, are left out.
+    /// `attachments/3f/3f9a….png`, [`VERSIONS_FILE`]). Other files, such as a
+    /// `README.md` or `.notesapp/`, are left out.
     ///
     /// # Errors
-    /// [`VaultError::InvalidPath`] for a note without a valid `id`, or two
-    /// notes with the same `id`.
+    /// [`VaultError::InvalidPath`] for a note without a valid `id`, two
+    /// notes with the same `id`, or a line of [`VERSIONS_FILE`] that is not
+    /// an `id` and a SHA-256.
     pub fn from_files<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Result<Self> {
         let notes_prefix = format!("{NOTES_DIR}/{FOLDER}/");
         let attachments_prefix = format!("{ATTACHMENTS_DIR}/");
         let mut manual = Self::default();
         for (path, bytes) in files {
             let path = path.replace('\\', "/");
-            if let Some(name) = path.strip_prefix(&notes_prefix) {
+            if path == VERSIONS_FILE {
+                manual.versions = parse_versions(&String::from_utf8_lossy(bytes))?;
+            } else if let Some(name) = path.strip_prefix(&notes_prefix) {
                 if name.contains('/')
                     || name.starts_with('.')
                     || !name.to_ascii_lowercase().ends_with(".md")
@@ -120,6 +132,9 @@ impl Manual {
     /// I/O errors, and those of [`Manual::from_files`].
     pub fn load(root: &Path) -> Result<Self> {
         let mut files = Vec::new();
+        if let Ok(bytes) = fs::read(root.join(VERSIONS_FILE)) {
+            files.push((VERSIONS_FILE.to_owned(), bytes));
+        }
         let notes = root.join(NOTES_DIR).join(FOLDER);
         for entry in fs::read_dir(&notes)? {
             let entry = entry?;
@@ -153,6 +168,53 @@ impl Manual {
         }
         Self::from_files(files.iter().map(|(p, b)| (p.as_str(), b.as_slice())))
     }
+
+    /// Whether `hash` is that of a version of the note with `id` the app has
+    /// carried, this one included.
+    #[must_use]
+    pub fn is_version(&self, id: &str, hash: &str) -> bool {
+        self.versions
+            .get(&id.to_ascii_uppercase())
+            .is_some_and(|hashes| hashes.contains(hash))
+    }
+
+    /// Tells this manual from others: a hash of its notes' names and texts.
+    /// The app says once when it carries a manual with another fingerprint.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        let mut all = String::new();
+        for note in &self.notes {
+            all.push_str(&note.name);
+            all.push(' ');
+            all.push_str(&sha256_hex(note.text.as_bytes()));
+            all.push('\n');
+        }
+        sha256_hex(all.as_bytes())
+    }
+}
+
+/// The lines of [`VERSIONS_FILE`]: `id`, SHA-256 and file name, separated by
+/// spaces; empty lines and lines starting with `#` are left out.
+fn parse_versions(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>> {
+    let mut versions: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let (Some(id), Some(hash)) = (parts.next(), parts.next()) else {
+            return Err(VaultError::InvalidPath(format!("{VERSIONS_FILE}: {line}")));
+        };
+        let hash_ok = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
+        if !is_ulid(id) || !hash_ok {
+            return Err(VaultError::InvalidPath(format!("{VERSIONS_FILE}: {line}")));
+        }
+        versions
+            .entry(id.to_ascii_uppercase())
+            .or_default()
+            .insert(hash.to_ascii_lowercase());
+    }
+    Ok(versions)
 }
 
 /// Where the book note is when nobody moved it, relative to `notes/`.
@@ -175,16 +237,7 @@ impl Vault {
         has_id: impl Fn(&str) -> bool,
     ) -> Result<ManualAdded> {
         self.check_writable()?;
-        for (path, bytes) in &manual.attachments {
-            let target = self.full_path(path);
-            if target.exists() || placeholder_of(&target).exists() {
-                continue;
-            }
-            if let Some(dir) = target.parent() {
-                fs::create_dir_all(dir)?;
-            }
-            self.place_new_file(&target, bytes)?;
-        }
+        self.add_manual_attachments(manual)?;
         let mut done = ManualAdded::default();
         for note in &manual.notes {
             let path = format!("{FOLDER}/{}", note.name);
@@ -204,6 +257,21 @@ impl Vault {
             }
         }
         Ok(done)
+    }
+
+    /// Writes the manual's pictures that the vault lacks.
+    pub(crate) fn add_manual_attachments(&self, manual: &Manual) -> Result<()> {
+        for (path, bytes) in &manual.attachments {
+            let target = self.full_path(path);
+            if target.exists() || placeholder_of(&target).exists() {
+                continue;
+            }
+            if let Some(dir) = target.parent() {
+                fs::create_dir_all(dir)?;
+            }
+            self.place_new_file(&target, bytes)?;
+        }
+        Ok(())
     }
 
     /// The path (relative to `notes/`) of the manual's book note: where the
@@ -352,6 +420,46 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn every_version_of_a_note_is_listed() {
+        let manual = shipped();
+        let missing: Vec<String> = manual
+            .notes
+            .iter()
+            .map(|n| (n, sha256_hex(n.text.as_bytes())))
+            .filter(|(n, hash)| !manual.is_version(&n.id, hash))
+            .map(|(n, hash)| format!("{} {hash} {}", n.id, n.name))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "add these lines to docs/manual/{VERSIONS_FILE}, keeping the others:\n{}",
+            missing.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_bad_line_in_the_versions_is_refused() {
+        for line in [
+            "01M8EAJZW0P1F5XGY1TW9WH7P8",
+            "not-an-id abcd",
+            "01M8EAJZW0P1F5XGY1TW9WH7P8 abcd",
+        ] {
+            let files = [(VERSIONS_FILE, line.as_bytes())];
+            assert!(Manual::from_files(files).is_err(), "{line}");
+        }
+        let files = [(VERSIONS_FILE, b"# only a comment\n\n".as_slice())];
+        assert!(Manual::from_files(files).unwrap().versions.is_empty());
+    }
+
+    #[test]
+    fn the_fingerprint_follows_the_notes() {
+        let mut manual = small_manual();
+        let before = manual.fingerprint();
+        assert_eq!(before, small_manual().fingerprint());
+        manual.notes[0].text.push_str("More.\n");
+        assert_ne!(manual.fingerprint(), before);
     }
 
     #[test]

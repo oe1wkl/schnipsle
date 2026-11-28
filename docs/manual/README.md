@@ -24,3 +24,5 @@ In reading order:
 18. [Example: A walk by the lake](notes/schnipsle-manual/example-a-walk-by-the-lake.md)
 
 Writing a manual note: keep its `id` and `created`, change `modified` with the text, link other parts with relative links (`[Music](music.md)`), and end it with the tag line `#schnipsle_manual`. Pictures go into `attachments/` as format.md §6 says, and example notes carry tags under `#schnipsle_manual` (such as `#schnipsle_manual/recipes`) and are listed under "Examples to try". A test in `crates/core/src/manual.rs` checks all of this.
+
+[`versions.txt`](versions.txt) lists every version of each note the app has carried, so that **Help › Update the Manual** can tell a note nobody changed from one the user changed (ADR-0048 rule 8). When you change a note, the same test prints the line to add; never remove a line.
