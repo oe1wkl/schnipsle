@@ -110,6 +110,51 @@ export const en = {
     added: (notes: number) => `Added ${count(notes, "note", "notes")} of the manual.`,
     noneMissing: "The manual's notes are here already, or in the trash.",
     notAdded: (message: string) => `The manual was not added: ${message}`,
+    // Help › Update the Manual (ADR-0048 rule 8).
+    update: "Update the manual",
+    showNotes: "Show the notes",
+    newVersion: "This version of Schnipsle comes with a newer manual.",
+    askUpdate: "Update the manual's notes in this vault?",
+    willReplace: (notes: number) =>
+      `${count(notes, "note is", "notes are")} replaced; the old text stays in ` +
+      `${forms(notes, "its", "their")} history.`,
+    willAdd: (notes: number) => `${count(notes, "note is", "notes are")} added.`,
+    willOffer: (notes: number) =>
+      `${count(notes, "note", "notes")} you changed ${forms(notes, "stays", "stay")} as ` +
+      `${forms(notes, "it is", "they are")} and ${forms(notes, "gets", "get")} the new text as ` +
+      "another version to choose from.",
+    upToDate: "The manual in this vault is up to date.",
+    updated: "The manual is updated.",
+    doneReplaced: (notes: number) => `${count(notes, "note", "notes")} replaced.`,
+    doneAdded: (notes: number) => `${count(notes, "note", "notes")} added.`,
+    doneOffered: (notes: number) =>
+      `${count(notes, "note", "notes")} you changed got the new text as another version; open ` +
+      `${forms(notes, "it", "them")} to choose.`,
+    waiting: (notes: number) =>
+      `${count(notes, "note", "notes")} you changed ${forms(notes, "has", "have")} the new ` +
+      "text waiting as another version.",
+    kept: (notes: number) =>
+      `${count(notes, "note", "notes")} you changed after the last update ` +
+      `${forms(notes, "stays", "stay")} as ${forms(notes, "it is", "they are")}.`,
+    inTrash: (notes: number) =>
+      `${count(notes, "note is", "notes are")} in the trash and ${forms(notes, "stays", "stay")} ` +
+      "there.",
+    notDownloaded: (notes: number) =>
+      `${count(notes, "note is", "notes are")} not downloaded yet; update again once ` +
+      `${forms(notes, "it is", "they are")}.`,
+    changedMeanwhile: (notes: number) =>
+      `${count(notes, "note", "notes")} changed meanwhile and ${forms(notes, "was", "were")} ` +
+      `left as ${forms(notes, "it was", "they were")}; update again.`,
+    item: {
+      replaced: (path: string) => `Replaced: ${path}`,
+      added: (path: string) => `Added: ${path}`,
+      offered: (path: string) => `New version to choose: ${path}`,
+      waiting: (path: string) => `New version waiting: ${path}`,
+      kept: (path: string) => `Kept: ${path}`,
+      notDownloaded: (path: string) => `Not downloaded: ${path}`,
+      changedMeanwhile: (path: string) => `Changed meanwhile: ${path}`,
+    },
+    notUpdated: (message: string) => `The manual was not updated: ${message}`,
   },
 
   strays: {

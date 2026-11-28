@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The manual the app carries and adds to a vault (ADR-0048 rules 6 and 7,
-//! ADR-0051): at the first start, and from Help › Manual.
+//! The manual the app carries and adds to a vault (ADR-0048 rules 6 to 8,
+//! ADR-0051): at the first start, from Help › Manual, and from Help › Update
+//! the Manual.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use schnipsle_core::manual::{Manual, ManualAdded};
-use schnipsle_core::{Index, Vault};
+use schnipsle_core::manual_update::ManualUpdate;
+use schnipsle_core::{DeviceSettings, Index, Vault};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, State};
 
 use crate::indexing::note_key;
-use crate::{AppState, CmdResult, reindex, with_vault};
+use crate::{AppState, CmdResult, reindex, settings, with_vault};
 
 /// The files of `docs/manual/`, built into the app by `build.rs`.
 mod files {
@@ -110,6 +112,85 @@ pub async fn add_manual(state: State<'_, AppState>) -> CmdResult<Added> {
             book: v.manual_book(),
         })
     })
+}
+
+/// The paths of the notes with each manual note's `id`, as the index of
+/// `vault` knows them; empty if it has no index yet.
+fn paths_by_id(state: &AppState, vault: &Vault, manual: &Manual) -> HashMap<String, Vec<String>> {
+    state
+        .index
+        .read(vault, |index| {
+            manual
+                .notes
+                .iter()
+                .map(|n| (n.id.clone(), index.paths_with_id(&n.id).unwrap_or_default()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What Help › Update the Manual would do in the open vault.
+#[tauri::command]
+pub async fn plan_manual_update(state: State<'_, AppState>) -> CmdResult<ManualUpdate> {
+    with_vault(&state, |v| {
+        let manual = shipped()?;
+        let paths = paths_by_id(&state, v, &manual);
+        Ok(v.plan_manual_update(&manual, |id| paths.get(id).cloned().unwrap_or_default())?)
+    })
+}
+
+/// Help › Update the Manual (ADR-0048 rule 8), after the user agreed.
+#[tauri::command]
+pub async fn update_manual(state: State<'_, AppState>) -> CmdResult<ManualUpdate> {
+    with_vault(&state, |v| {
+        let manual = shipped()?;
+        let paths = paths_by_id(&state, v, &manual);
+        let done = v.update_manual(&manual, |id| paths.get(id).cloned().unwrap_or_default())?;
+        let keys: Vec<String> = done
+            .replaced
+            .iter()
+            .chain(&done.added)
+            .chain(&done.copies)
+            .map(|p| note_key(p))
+            .collect();
+        reindex(&state, v, &keys);
+        Ok(done)
+    })
+}
+
+/// Whether to say that the manual can be updated (ADR-0048 rule 8): once
+/// per manual on this device, and only for a vault that has the manual and
+/// would change. Gives what the update would do, then. Called by the UI once
+/// the open vault's index has synced.
+#[tauri::command]
+pub async fn manual_update_due(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<Option<ManualUpdate>> {
+    let file = settings::file(&app)?;
+    let mut device = DeviceSettings::load(&file).unwrap_or_default();
+    let manual = shipped()?;
+    let fingerprint = manual.fingerprint();
+    if device.manual_noticed() == Some(fingerprint.as_str()) {
+        return Ok(None);
+    }
+    let plan = with_vault(&state, |v| {
+        if v.read_only().is_some() {
+            return Ok(None);
+        }
+        let paths = paths_by_id(&state, v, &manual);
+        Ok(Some(v.plan_manual_update(&manual, |id| {
+            paths.get(id).cloned().unwrap_or_default()
+        })?))
+    })?;
+    let Some(plan) = plan.filter(ManualUpdate::has_manual) else {
+        return Ok(None); // another vault may have the manual
+    };
+    device.set_manual_noticed(&fingerprint);
+    if let Err(e) = device.save(&file) {
+        eprintln!("device settings not saved: {e}");
+    }
+    Ok(plan.has_work().then_some(plan))
 }
 
 #[cfg(test)]

@@ -18,6 +18,8 @@ pub struct MenuText {
     pub settings: &'static str,
     /// Help › Manual (ADR-0048 rule 7).
     pub manual: &'static str,
+    /// Help › Update the Manual (ADR-0048 rule 8).
+    pub update_manual: &'static str,
     /// "Quit", followed by the app's name on macOS.
     pub quit: &'static str,
 }
@@ -34,6 +36,7 @@ const EN: MenuText = MenuText {
     export: "Export…",
     settings: "Settings…",
     manual: "Manual",
+    update_manual: "Update the Manual…",
     quit: "Quit",
 };
 

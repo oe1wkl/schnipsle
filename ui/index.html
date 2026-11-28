@@ -76,6 +76,22 @@
       <button id="manual-later" type="button" data-text="common.notNow"></button>
     </div>
 
+    <div
+      id="manual-update"
+      class="banner"
+      role="alertdialog"
+      aria-labelledby="manual-update-text"
+      hidden
+    >
+      <span id="manual-update-text"></span>
+      <button id="manual-update-yes" type="button" data-text="manual.update"></button>
+      <button id="manual-update-later" type="button" data-text="common.notNow"></button>
+      <details id="manual-update-details">
+        <summary data-text="manual.showNotes"></summary>
+        <ul id="manual-update-items"></ul>
+      </details>
+    </div>
+
     <div id="read-only" class="banner" role="status" hidden>
       <span id="read-only-text"></span>
     </div>
@@ -688,6 +704,7 @@
           <p class="muted" data-text="manual.hint"></p>
           <div class="folder-buttons">
             <button id="settings-manual" type="button" data-text="manual.open"></button>
+            <button id="settings-manual-update" type="button" data-text="manual.update"></button>
           </div>
         </section>
         <section class="settings-section" aria-labelledby="settings-diagnostics-title">

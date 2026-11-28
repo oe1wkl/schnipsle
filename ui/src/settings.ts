@@ -27,6 +27,8 @@ export interface SettingsHooks {
   chordNamesChanged: () => void;
   /** Open the manual (ADR-0048 rule 7), after the dialog has closed. */
   openManual: () => void;
+  /** Update the manual (ADR-0048 rule 8), after the dialog has closed. */
+  updateManual: () => void;
 }
 
 const dialog = el("settings-dialog") as HTMLDialogElement;
@@ -50,6 +52,7 @@ const updates = el("settings-updates") as HTMLInputElement;
 const deviceError = el("settings-device-error");
 const closeButton = el("settings-close") as HTMLButtonElement;
 const manualButton = el("settings-manual") as HTMLButtonElement;
+const manualUpdateButton = el("settings-manual-update") as HTMLButtonElement;
 
 function showError(target: HTMLElement, message: string | null): void {
   target.textContent = message ?? "";
@@ -263,6 +266,10 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
   manualButton.addEventListener("click", () => {
     dialog.close();
     hooks.openManual();
+  });
+  manualUpdateButton.addEventListener("click", () => {
+    dialog.close();
+    hooks.updateManual();
   });
   // Escape: like Done, but not while a removal waits for an answer.
   dialog.addEventListener("cancel", (event) => {

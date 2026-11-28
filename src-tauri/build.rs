@@ -12,7 +12,8 @@ fn main() {
 }
 
 /// Writes `$OUT_DIR/manual.rs`: `FILES`, the notes and pictures of
-/// `docs/manual/` as `(path below the manual's root, bytes)`.
+/// `docs/manual/` and its list of versions (ADR-0048 rule 8), as
+/// `(path below the manual's root, bytes)`.
 fn embed_manual() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let root = Path::new(&manifest).join("../docs/manual");
@@ -20,6 +21,10 @@ fn embed_manual() {
     let mut files = Vec::new();
     for top in ["notes", "attachments"] {
         collect(&root, &root.join(top), &mut files);
+    }
+    let versions = root.join("versions.txt");
+    if versions.is_file() {
+        files.push(("versions.txt".to_owned(), versions));
     }
     files.sort();
     let mut out = String::from("pub static FILES: &[(&str, &[u8])] = &[\n");

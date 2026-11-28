@@ -23,6 +23,7 @@ pub mod leftovers;
 pub mod links;
 pub mod listing;
 pub mod manual;
+pub mod manual_update;
 pub mod names;
 pub mod query;
 pub mod retag;

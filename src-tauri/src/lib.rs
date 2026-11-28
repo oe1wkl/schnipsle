@@ -1032,8 +1032,10 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
     )?;
 
     let manual = MenuItem::with_id(app, "manual", text.manual, true, None::<&str>)?;
+    let update_manual =
+        MenuItem::with_id(app, "update-manual", text.update_manual, true, None::<&str>)?;
     #[cfg(target_os = "macos")]
-    let help = Submenu::with_items(app, text.help, true, &[&manual])?;
+    let help = Submenu::with_items(app, text.help, true, &[&manual, &update_manual])?;
     #[cfg(target_os = "macos")]
     let menu = Menu::with_items(app, &[&app_menu(app, about)?, &file, &edit, &window, &help])?;
     #[cfg(not(target_os = "macos"))]
@@ -1044,6 +1046,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             true,
             &[
                 &manual,
+                &update_manual,
                 &separator()?,
                 &PredefinedMenuItem::about(app, None, Some(about))?,
             ],
@@ -1068,7 +1071,14 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
     let id = event.id().as_ref();
     if matches!(
         id,
-        "new-note" | "open-vault" | "import" | "imports" | "export" | "settings" | "manual"
+        "new-note"
+            | "open-vault"
+            | "import"
+            | "imports"
+            | "export"
+            | "settings"
+            | "manual"
+            | "update-manual"
     ) {
         let _ = app.emit("menu", id);
     } else if id == "quit" && closing::may_close(app) {
@@ -1163,6 +1173,9 @@ pub fn run() {
             open_default_vault,
             manual::open_manual,
             manual::add_manual,
+            manual::plan_manual_update,
+            manual::update_manual,
+            manual::manual_update_due,
             list_notes,
             tag_folders,
             search_notes,

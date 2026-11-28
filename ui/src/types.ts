@@ -54,6 +54,32 @@ export interface ManualAdded {
   /** The book note, if the vault has one now. */
   book: string | null;
 }
+/**
+ * What Help › Update the Manual does, or did (schnipsle-core
+ * `manual_update::ManualUpdate`, ADR-0048 rule 8). Paths are relative to notes/.
+ */
+export interface ManualUpdate {
+  /** Notes with an earlier version's text, replaced; the old text is in their history. */
+  replaced: string[];
+  /** Notes the user changed, which get the new text beside them as another version. */
+  offered: string[];
+  /** The copies with the new text, for `offered`. */
+  copies: string[];
+  /** Notes the user changed whose new text waits beside them already. */
+  waiting: string[];
+  /** Notes the user changed after they had this version's text: kept. */
+  kept: string[];
+  /** Missing notes, added. */
+  added: string[];
+  /** How many manual notes have this version's text already. */
+  current: number;
+  /** How many manual notes are in the trash and stay there. */
+  inTrash: number;
+  /** Notes not downloaded on this device yet. */
+  notDownloaded: string[];
+  /** Notes that changed while they were being updated. */
+  changedMeanwhile: string[];
+}
 /** Result of picking or restoring a folder (src-tauri `Opened`). */
 export type Opened = ({ kind: "vault" } & VaultInfo) | ({ kind: "setup" } & FolderSetup);
 export interface NoteEntry {

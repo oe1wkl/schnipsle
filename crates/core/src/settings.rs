@@ -247,6 +247,7 @@ fn current_hash(file: &Path) -> Result<Option<String>> {
 
 const PANDOC: &str = "pandoc";
 const CHECK_FOR_UPDATES: &str = "checkForUpdates";
+const MANUAL_NOTICED: &str = "manualNoticed";
 
 /// The settings of this device, as JSON in the app's own folder (ADR-0039).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -320,6 +321,21 @@ impl DeviceSettings {
     pub fn set_check_for_updates(&mut self, on: bool) {
         self.values
             .insert(CHECK_FOR_UPDATES.to_owned(), Value::Bool(on));
+    }
+
+    /// The fingerprint of the manual this device last told the user about
+    /// (ADR-0048 rule 8: the app says once that the manual can be updated).
+    #[must_use]
+    pub fn manual_noticed(&self) -> Option<&str> {
+        self.values.get(MANUAL_NOTICED).and_then(Value::as_str)
+    }
+
+    /// Records that the user was told about the manual with `fingerprint`.
+    pub fn set_manual_noticed(&mut self, fingerprint: &str) {
+        self.values.insert(
+            MANUAL_NOTICED.to_owned(),
+            Value::String(fingerprint.to_owned()),
+        );
     }
 }
 
@@ -527,6 +543,18 @@ mod tests {
         );
         assert_eq!(text.get(PANDOC), None);
         assert_eq!(text.get(CHECK_FOR_UPDATES), Some(&Value::Bool(false)));
+    }
+
+    #[test]
+    fn the_manual_noticed_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut settings = DeviceSettings::load(&file).unwrap();
+        assert_eq!(settings.manual_noticed(), None);
+        settings.set_manual_noticed("abc123");
+        settings.save(&file).unwrap();
+        let settings = DeviceSettings::load(&file).unwrap();
+        assert_eq!(settings.manual_noticed(), Some("abc123"));
     }
 
     #[test]
