@@ -230,13 +230,23 @@ mod macos {
         contents: bool,
         ios: Option<mpsc::Sender<Vec<Link>>>,
     ) -> (Vec<u8>, Report) {
-        let vault =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/export/vault");
         let input = Input {
             notes: notes.iter().map(|n| (*n).to_owned()).collect(),
             name: Some("Samples".to_owned()),
             scores: Vec::new(),
+            book: false,
         };
+        export_input(input, contents, ios)
+    }
+
+    /// Exports `input` of the sample vault on a thread and prints here; also the report.
+    fn export_input(
+        input: Input,
+        contents: bool,
+        ios: Option<mpsc::Sender<Vec<Link>>>,
+    ) -> (Vec<u8>, Report) {
+        let vault =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/export/vault");
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("out.pdf");
         let target = to.clone();
@@ -372,6 +382,58 @@ mod macos {
         }
     }
 
+    /// A book starts with its title page, which has no page number, then its
+    /// contents on page 2, whose entries give the pages the notes start on
+    /// (ADR-0049).
+    fn a_book_starts_with_its_title_page() {
+        let input = Input {
+            notes: vec!["field-day-book.md".to_owned()],
+            name: None,
+            scores: Vec::new(),
+            book: true,
+        };
+        let (bytes, _) = export_input(input, false, None);
+        if let Some(keep) = std::env::var_os("SCHNIPSLE_PDF_KEEP") {
+            std::fs::write(PathBuf::from(keep).join("book.pdf"), &bytes).unwrap();
+        }
+        let document = document(&bytes);
+        assert_eq!(title(&document), "Field Day book");
+        // SAFETY: plain getters on a valid document.
+        unsafe {
+            let count = document.pageCount();
+            assert!(count >= 6, "{count}");
+            let text_of = |index: usize| {
+                document
+                    .pageAtIndex(index)
+                    .and_then(|page| page.string())
+                    .map(|text| text.to_string())
+                    .unwrap_or_default()
+            };
+            let title_page = text_of(0);
+            assert!(title_page.contains("Field Day book"), "{title_page}");
+            assert!(title_page.contains("Left behind"), "{title_page}");
+            assert!(!title_page.contains("Before we go"), "{title_page}");
+            assert!(!title_page.contains("Contents"), "{title_page}");
+            let words: Vec<&str> = title_page.split_whitespace().collect();
+            assert!(!words.contains(&"1"), "{title_page}");
+            let contents = text_of(1);
+            assert!(contents.contains("Contents"), "{contents}");
+            let words: Vec<&str> = contents.split_whitespace().collect();
+            // Page 2 at its foot, and the entries' pages 3 to 6.
+            for page in 2..=6 {
+                assert!(words.contains(&page.to_string().as_str()), "{contents}");
+            }
+            for index in 2..count {
+                let words: Vec<String> = text_of(index)
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect();
+                let number = (index + 1).to_string();
+                assert!(words.contains(&number), "page {number}: {words:?}");
+            }
+        }
+    }
+
     fn overlap(a: [f64; 4], b: [f64; 4]) -> bool {
         a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
     }
@@ -430,8 +492,9 @@ mod macos {
         a_note_keeps_its_dates();
         the_samples_start_a_page_per_note();
         contents_and_page_numbers();
+        a_book_starts_with_its_title_page();
         links_put_back_as_on_ios();
-        println!("pdf: 6 checks passed");
+        println!("pdf: 7 checks passed");
     }
 }
 

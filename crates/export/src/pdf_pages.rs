@@ -31,6 +31,9 @@ pub(crate) struct Numbering {
     /// The document starts with a table of contents whose entries get the page
     /// they link to.
     pub contents: bool,
+    /// The first page is the title page of a book: it counts as page 1 but
+    /// shows no number, and the table of contents follows it (ADR-0049 rule 5).
+    pub title_page: bool,
 }
 
 /// A number to draw: its baseline starts at `x`, `y`.
@@ -101,6 +104,9 @@ fn texts(document: &Document, numbering: Numbering) -> BTreeMap<ObjectId, Vec<La
     let mut texts: BTreeMap<ObjectId, Vec<Label>> = BTreeMap::new();
     if numbering.footer {
         for (&number, &page) in &pages {
+            if numbering.title_page && number == 1 {
+                continue;
+            }
             let (width, _) = page_size(document, page);
             let text = number.to_string();
             texts.entry(page).or_default().push(Label {
@@ -114,7 +120,8 @@ fn texts(document: &Document, numbering: Numbering) -> BTreeMap<ObjectId, Vec<La
     }
     if numbering.contents {
         let number_of: HashMap<ObjectId, u32> = pages.iter().map(|(&n, &id)| (id, n)).collect();
-        for (page, rect, target) in contents_entries(document, &pages, &number_of) {
+        let start = if numbering.title_page { 2 } else { 1 };
+        for (page, rect, target) in contents_entries(document, &pages, &number_of, start) {
             let (width, _) = page_size(document, page);
             let height = rect[3] - rect[1];
             let size = (height / 1.2).clamp(8.0, 14.0);
@@ -131,10 +138,11 @@ fn texts(document: &Document, numbering: Numbering) -> BTreeMap<ObjectId, Vec<La
     texts
 }
 
-/// The entries of the table of contents at the start of the document: the page
-/// and rectangle of the end of each one's last line, and the page its link goes
-/// to. The table ends where the first note starts; every note starts on a page
-/// of its own, so the page an entry links to tells it apart from the others.
+/// The entries of the table of contents, which starts on page `start` (after
+/// a book's title page): the page and rectangle of the end of each one's last
+/// line, and the page its link goes to. The table ends where the first note
+/// starts; every note starts on a page of its own, so the page an entry links
+/// to tells it apart from the others.
 ///
 /// `WebKit` gives a link over two lines one rectangle around both, so an entry
 /// ends with a second link of one space ([`crate::html`]): of an entry's
@@ -144,8 +152,9 @@ fn contents_entries(
     document: &Document,
     pages: &BTreeMap<u32, ObjectId>,
     number_of: &HashMap<ObjectId, u32>,
+    start: u32,
 ) -> Vec<(ObjectId, [f32; 4], u32)> {
-    let Some(&first) = pages.get(&1) else {
+    let Some(&first) = pages.get(&start) else {
         return Vec::new();
     };
     let Some(first_note) = links(document, first, number_of)
@@ -157,7 +166,7 @@ fn contents_entries(
     };
     // By the page it links to.
     let mut entries: BTreeMap<u32, (u32, ObjectId, [f32; 4])> = BTreeMap::new();
-    for (&number, &page) in pages.range(..first_note) {
+    for (&number, &page) in pages.range(start..first_note) {
         for (rect, target) in links(document, page, number_of) {
             let later = entries.get(&target).is_none_or(|(at, _, last)| {
                 let lower = rect[3] < last[3] - 1.0;
@@ -337,12 +346,19 @@ mod tests {
     /// link to the pages of two notes. The second runs over two lines, which
     /// `WebKit` gives one rectangle, and ends with the link of one space.
     fn printed() -> Vec<u8> {
+        printed_after(false)
+    }
+
+    /// As [`printed`], after the title page of a book with a link of its own
+    /// to the second note, if `title_page`.
+    fn printed_after(title_page: bool) -> Vec<u8> {
+        let first_page = usize::from(title_page);
         let mut document = Document::with_version("1.3");
         let pages_id = document.new_object_id();
         let resources = document.add_object(dictionary! { "Font" => dictionary! {} });
         let mut kids = Vec::new();
         let mut page_ids = Vec::new();
-        for _ in 0..3 {
+        for _ in 0..3 + first_page {
             let content = document.add_object(Stream::new(Dictionary::new(), b"0 0 m".to_vec()));
             let page = document.add_object(dictionary! {
                 "Type" => "Page",
@@ -368,25 +384,35 @@ mod tests {
                 "Dest" => dest,
             })
         };
-        let first = link(&mut document, page_ids[1], [60.0, 700.0, 200.0, 714.4]);
-        let second_a = link(&mut document, page_ids[2], [60.0, 671.2, 540.0, 700.0]);
-        let second_b = link(&mut document, page_ids[2], [120.0, 671.2, 124.0, 685.6]);
+        let [contents, one, two] = [0, 1, 2].map(|i| page_ids[first_page + i]);
+        let first = link(&mut document, one, [60.0, 700.0, 200.0, 714.4]);
+        let second_a = link(&mut document, two, [60.0, 671.2, 540.0, 700.0]);
+        let second_b = link(&mut document, two, [120.0, 671.2, 124.0, 685.6]);
         let annots = document.add_object(vec![
             Object::Reference(second_b),
             Object::Reference(first),
             Object::Reference(second_a),
         ]);
         document
-            .get_object_mut(page_ids[0])
+            .get_object_mut(contents)
             .and_then(Object::as_dict_mut)
             .unwrap()
             .set("Annots", annots);
+        if title_page {
+            let own = link(&mut document, two, [200.0, 400.0, 300.0, 414.4]);
+            let annots = document.add_object(vec![Object::Reference(own)]);
+            document
+                .get_object_mut(page_ids[0])
+                .and_then(Object::as_dict_mut)
+                .unwrap()
+                .set("Annots", annots);
+        }
         document.objects.insert(
             pages_id,
             Object::Dictionary(dictionary! {
                 "Type" => "Pages",
                 "Kids" => kids,
-                "Count" => 3,
+                "Count" => i64::try_from(3 + first_page).unwrap(),
                 "MediaBox" => vec![0.into(), 0.into(), Object::Real(595.0), Object::Real(842.0)],
             }),
         );
@@ -401,7 +427,24 @@ mod tests {
         margin: 56.7,
         footer: true,
         contents: true,
+        title_page: false,
     };
+
+    #[test]
+    fn a_title_page_has_no_number_and_the_contents_follow_it() {
+        let pdf = printed_after(true);
+        let document = Document::load_mem(&pdf).unwrap();
+        let book = Numbering {
+            title_page: true,
+            ..BOTH
+        };
+        let texts = texts(&document, book);
+        let pages = document.get_pages();
+        assert!(!texts.contains_key(&pages[&1]), "{texts:?}");
+        let contents: Vec<&str> = texts[&pages[&2]].iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(contents, ["2", "3", "4"]);
+        assert_eq!(texts[&pages[&4]].len(), 1);
+    }
 
     #[test]
     fn every_page_and_every_entry_gets_its_number() {

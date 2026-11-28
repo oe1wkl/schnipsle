@@ -17,6 +17,7 @@ use crate::odt_content::escape;
 use crate::pandoc::Pages;
 
 const CORE: &str = "docProps/core.xml";
+const STYLES: &str = "word/styles.xml";
 const DOCUMENT: &str = "word/document.xml";
 const RELATIONSHIPS: &str = "word/_rels/document.xml.rels";
 const CONTENT_TYPES: &str = "[Content_Types].xml";
@@ -36,6 +37,56 @@ const fn page_size(paper: Paper) -> (u32, u32) {
 
 /// 20 mm, as in PDF and ODT.
 const MARGIN: u32 = 1134;
+
+/// How far below the top margin the text of a book's title page starts, so
+/// it starts a third down the paper (ADR-0049 rule 4), in twentieths of a point.
+pub(crate) const fn title_page_space(paper: Paper) -> u32 {
+    page_size(paper).1 / 3 - MARGIN
+}
+
+/// The styles of a book's title page (ADR-0049 rule 4), in place of those
+/// Pandoc makes for its `custom-style` names: centred lines, the first
+/// heading the largest.
+const TITLE_PAGE_STYLES: [(&str, &str); 3] = [
+    (
+        "BookTitle",
+        "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"BookTitle\"><w:name w:val=\"Book Title\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"BookText\"/><w:qFormat/><w:pPr><w:spacing w:before=\"0\" w:after=\"360\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val=\"56\"/><w:szCs w:val=\"56\"/></w:rPr></w:style>",
+    ),
+    (
+        "BookSubtitle",
+        "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"BookSubtitle\"><w:name w:val=\"Book Subtitle\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"BookText\"/><w:qFormat/><w:pPr><w:spacing w:before=\"240\" w:after=\"180\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val=\"32\"/><w:szCs w:val=\"32\"/></w:rPr></w:style>",
+    ),
+    (
+        "BookText",
+        "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"BookText\"><w:name w:val=\"Book Text\"/><w:basedOn w:val=\"BodyText\"/><w:qFormat/><w:pPr><w:jc w:val=\"center\"/></w:pPr></w:style>",
+    ),
+];
+
+/// The lists of a title page, centred as its other lines, in place of Pandoc's
+/// `Compact` there.
+const BOOK_LIST_STYLE: &str = "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"BookList\"><w:name w:val=\"Book List\"/><w:basedOn w:val=\"Compact\"/><w:pPr><w:jc w:val=\"center\"/></w:pPr></w:style>";
+
+/// `xml`, the styles of the package, with [`TITLE_PAGE_STYLES`] in place of
+/// Pandoc's styles of those names, and [`BOOK_LIST_STYLE`].
+fn title_page_styles(xml: &str) -> String {
+    let mut xml = insert_before(xml, "</w:styles>", BOOK_LIST_STYLE);
+    for (id, style) in TITLE_PAGE_STYLES {
+        let Some(at) = xml.find(&format!("w:styleId=\"{id}\"")) else {
+            continue;
+        };
+        let Some(start) = xml[..at].rfind("<w:style ") else {
+            continue;
+        };
+        let Some(end) = xml[at..]
+            .find("</w:style>")
+            .map(|i| at + i + "</w:style>".len())
+        else {
+            continue;
+        };
+        xml.replace_range(start..end, style);
+    }
+    xml
+}
 
 /// The width of the text between the margins, in twentieths of a point.
 pub(crate) const fn text_width(paper: Paper) -> u32 {
@@ -60,7 +111,8 @@ pub(crate) fn finish(
             .map_err(io::Error::other)?
             .into_owned();
         let footer_part = name == RELATIONSHIPS || name == CONTENT_TYPES;
-        if name != CORE && name != DOCUMENT && !(pages.numbered && footer_part) {
+        let styles = pages.title_page && name == STYLES;
+        if name != CORE && name != DOCUMENT && !styles && !(pages.numbered && footer_part) {
             let part = archive.by_index_raw(index).map_err(io::Error::other)?;
             writer.raw_copy_file(part).map_err(io::Error::other)?;
             continue;
@@ -70,6 +122,7 @@ pub(crate) fn finish(
         part.read_to_string(&mut xml)?;
         let xml = match name.as_str() {
             CORE => core(&xml, title, created),
+            STYLES => title_page_styles(&xml),
             RELATIONSHIPS => insert_before(
                 &xml,
                 "</Relationships>",
@@ -157,6 +210,13 @@ fn document(xml: &str, pages: Pages) -> String {
         page,
         "<w:pgSz w:w=\"{width}\" w:h=\"{height}\"/><w:pgMar w:top=\"{MARGIN}\" w:right=\"{MARGIN}\" w:bottom=\"{MARGIN}\" w:left=\"{MARGIN}\" w:header=\"{half}\" w:footer=\"{half}\" w:gutter=\"0\"/>"
     );
+    let centred;
+    let xml = if pages.title_page {
+        centred = centre_title_page_lists(xml);
+        centred.as_str()
+    } else {
+        xml
+    };
     let Some(start) = xml.rfind("<w:sectPr") else {
         return xml.to_owned();
     };
@@ -168,6 +228,10 @@ fn document(xml: &str, pages: Pages) -> String {
     } else {
         String::new()
     };
+    // The first page is a book's title page, with a footer of its own: none.
+    if pages.title_page {
+        page.push_str("<w:titlePg/>");
+    }
     if xml[start..tag_end].ends_with('/') {
         let tag = xml[start..tag_end].trim_end_matches('/').trim_end();
         return format!(
@@ -187,6 +251,23 @@ fn document(xml: &str, pages: Pages) -> String {
     )
 }
 
+/// `xml` with the list paragraphs of the title page, before the first page
+/// break, in [`BOOK_LIST_STYLE`].
+fn centre_title_page_lists(xml: &str) -> String {
+    let end = xml.find("<w:br w:type=\"page\"/>").unwrap_or(0);
+    let (title_page, rest) = xml.split_at(end);
+    let title_page = title_page
+        .replace(
+            "<w:pStyle w:val=\"Compact\" />",
+            "<w:pStyle w:val=\"BookList\"/>",
+        )
+        .replace(
+            "<w:pStyle w:val=\"Compact\"/>",
+            "<w:pStyle w:val=\"BookList\"/>",
+        );
+    format!("{title_page}{rest}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +277,7 @@ mod tests {
             paper,
             numbered: false,
             contents: false,
+            title_page: false,
         }
     }
 

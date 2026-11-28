@@ -75,6 +75,7 @@ fn all_notes() -> Input {
         notes: NOTES.iter().map(|p| (*p).to_owned()).collect(),
         name: Some("Samples".to_owned()),
         scores: scores(),
+        book: false,
     }
 }
 
@@ -83,6 +84,7 @@ fn tricky_notes() -> Input {
         notes: vec!["grüße.md".to_owned(), "other.md".to_owned()],
         name: Some("Tricky".to_owned()),
         scores: scores(),
+        book: false,
     }
 }
 
@@ -147,6 +149,16 @@ fn add_job(actual: &mut BTreeMap<String, Vec<u8>>, name: &str, job: &ConversionJ
     actual.insert(format!("{name}.job.txt"), text.into_bytes());
 }
 
+/// The field day book, exported as a book (ADR-0049).
+fn book() -> Input {
+    Input {
+        notes: vec!["field-day-book.md".to_owned()],
+        name: None,
+        scores: Vec::new(),
+        book: true,
+    }
+}
+
 /// Exports the samples as one document and a file per note.
 fn add_format(actual: &mut BTreeMap<String, Vec<u8>>, format: Format) {
     let vault = vault();
@@ -186,6 +198,18 @@ fn add_format(actual: &mut BTreeMap<String, Vec<u8>>, format: Format) {
         format!("{prefix}/file-per-note/report.json"),
         pretty(&report),
     );
+
+    let fake = FakeConverter::default();
+    let to = dir.path().join(format!("book.{prefix}"));
+    let report = PandocExporter::new(format, &fake)
+        .export(&vault, &book(), &options(Layout::SingleFile), &to)
+        .unwrap();
+    assert_eq!(report.files, [format!("book.{prefix}")]);
+    let jobs = fake.jobs.borrow();
+    assert!(jobs[0].title_page);
+    assert!(jobs[0].contents);
+    add_job(actual, &format!("{prefix}/book/book"), &jobs[0]);
+    actual.insert(format!("{prefix}/book/report.json"), pretty(&report));
 }
 
 #[test]
@@ -276,6 +300,7 @@ fn a_note_is_a_section_only_among_others() {
         notes: vec!["other.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     let job = job_of(&vault, &one, Format::Docx);
     assert!(job.markdown.starts_with("# Andere Überschrift\n"));
@@ -300,6 +325,7 @@ fn pictures_go_by_file_each_once() {
             notes: vec!["Recipes/bread-rolls.md".to_owned()],
             name: None,
             scores: scores(),
+            book: false,
         },
         Format::Docx,
     );
@@ -518,6 +544,7 @@ fn pandoc_writes_docx() {
         notes: vec!["Recipes/bread-rolls.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     let to = out.join("bread.docx");
     let report = exporter
@@ -601,6 +628,7 @@ fn pandoc_writes_epub() {
         notes: vec!["Recipes/bread-rolls.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     let to = out.join("bread.epub");
     let report = exporter
@@ -651,6 +679,7 @@ fn an_svg_stays_in_the_docx_and_a_missing_converter_is_explained() {
         notes: vec!["plan.md".to_owned()],
         name: None,
         scores: scores(),
+        book: false,
     };
     let report = PandocExporter::new(Format::Docx, pandoc())
         .export(&vault, &input, &options(Layout::SingleFile), &to)
@@ -701,5 +730,59 @@ fn pandoc_writes_contents_and_page_numbers() {
     let opf = part(&to, "EPUB/content.opf");
     assert!(opf.contains("<itemref idref=\"nav\""), "{opf}");
     assert!(part(&to, "EPUB/nav.xhtml").contains(">Contents<"));
+    keep(&out);
+}
+
+#[test]
+#[ignore = "needs Pandoc"]
+fn pandoc_writes_a_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    fs::create_dir(&out).unwrap();
+    let numbered = Options {
+        page_numbers: true,
+        ..options(Layout::SingleFile)
+    };
+
+    // DOCX: the title page in its own centred styles, without a page number,
+    // then the contents of the four notes.
+    let to = out.join("book.docx");
+    let report = PandocExporter::new(Format::Docx, pandoc())
+        .export(&vault(), &book(), &numbered, &to)
+        .unwrap();
+    assert_eq!(other_warnings(&report), Vec::<String>::new());
+    let xml = part(&to, "word/document.xml");
+    assert_eq!(xml.matches(" PAGEREF _Schnipsle").count(), 4, "{xml}");
+    assert!(xml.contains("<w:pStyle w:val=\"BookTitle\" />"), "{xml}");
+    assert!(xml.contains("<w:titlePg/>"), "{xml}");
+    let title = xml.find("Field Day book").unwrap();
+    let contents = xml.find(">Contents<").unwrap();
+    assert!(title < contents);
+    assert!(xml.contains("<w:pStyle w:val=\"BookList\"/>"), "{xml}");
+    let styles = part(&to, "word/styles.xml");
+    for id in ["BookTitle", "BookSubtitle", "BookText", "BookList"] {
+        let start = styles.find(&format!("w:styleId=\"{id}\"")).unwrap();
+        let style = &styles[start..start + styles[start..].find("</w:style>").unwrap()];
+        assert!(style.contains("<w:jc w:val=\"center\"/>"), "{style}");
+    }
+
+    // EPUB: the title page is the first page, in place of Pandoc's, and the
+    // contents come after it.
+    let to = out.join("book.epub");
+    let report = PandocExporter::new(Format::Epub, pandoc())
+        .export(&vault(), &book(), &numbered, &to)
+        .unwrap();
+    assert_eq!(other_warnings(&report), Vec::<String>::new());
+    let opf = part(&to, "EPUB/content.opf");
+    assert!(!opf.contains("title_page"), "{opf}");
+    let first = values(&opf, "idref")[0].replace("_xhtml", ".xhtml");
+    let page = part(&to, &format!("EPUB/text/{first}"));
+    assert!(page.contains("title-page"), "{page}");
+    assert!(page.contains("Field Day book"), "{page}");
+    assert!(!page.contains("Packing list for Field Day"), "{page}");
+    let second = values(&opf, "idref")[1].replace("_xhtml", ".xhtml");
+    let contents = part(&to, &format!("EPUB/text/{second}"));
+    assert!(contents.contains(">Contents<"), "{contents}");
+    assert_eq!(contents.matches("<li><a href=").count(), 4, "{contents}");
     keep(&out);
 }

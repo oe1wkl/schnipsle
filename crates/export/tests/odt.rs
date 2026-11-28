@@ -49,6 +49,7 @@ fn all_notes() -> Input {
         notes: NOTES.iter().map(|p| (*p).to_owned()).collect(),
         name: Some("Samples".to_owned()),
         scores: scores(),
+        book: false,
     }
 }
 
@@ -57,6 +58,17 @@ fn one(note: &str) -> Input {
         notes: vec![note.to_owned()],
         name: None,
         scores: scores(),
+        book: false,
+    }
+}
+
+/// The field day book, exported as a book (ADR-0049).
+fn book() -> Input {
+    Input {
+        notes: vec!["field-day-book.md".to_owned()],
+        name: None,
+        scores: Vec::new(),
+        book: true,
     }
 }
 
@@ -93,7 +105,10 @@ fn part(file: &Path, name: &str) -> String {
 fn add_file(actual: &mut BTreeMap<String, Vec<u8>>, prefix: &str, file: &Path) {
     let mut listing = String::new();
     for (name, bytes) in parts(file) {
-        if name == "styles.xml" {
+        if name == "styles.xml" && prefix.starts_with("book/") {
+            // A book's has the styles of its title page.
+            actual.insert(format!("{prefix}/styles.xml"), bytes);
+        } else if name == "styles.xml" {
             actual.insert("styles-a4.xml".to_owned(), bytes);
         } else if Path::new(&name).extension().is_some_and(|e| e == "xml") {
             let name = name.replace("META-INF/", "");
@@ -140,6 +155,14 @@ fn golden_files() {
         );
     }
     actual.insert("file-per-note/report.json".to_owned(), pretty(&report));
+
+    let to = dir.path().join("book.odt");
+    let report = OdtExporter
+        .export(&vault, &book(), &options(Layout::SingleFile), &to)
+        .unwrap();
+    assert_eq!(report.files, ["book.odt"]);
+    add_file(&mut actual, "book/book", &to);
+    actual.insert("book/report.json".to_owned(), pretty(&report));
 
     check(&actual);
 }
@@ -523,6 +546,11 @@ fn libreoffice_converts_every_file() {
         )
         .unwrap();
     odt.push(dialect);
+    let book_file = odt_folder.join("book.odt");
+    OdtExporter
+        .export(&vault, &book(), &options(Layout::SingleFile), &book_file)
+        .unwrap();
+    odt.push(book_file);
 
     let profile = dir.path().join("profile");
     let pdf_folder = dir.path().join("pdf");

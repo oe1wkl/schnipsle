@@ -80,6 +80,11 @@ pub struct Input {
     /// not among them stays source.
     #[serde(default)]
     pub scores: Vec<Score>,
+    /// The first of `notes` is a book note, exported as a book (ADR-0049): as
+    /// the title page, followed by the table of contents and the notes it links
+    /// to, in the order of its links. The other paths of `notes` are not read.
+    #[serde(default)]
+    pub book: bool,
 }
 
 /// The `abc` blocks of the notes of `input` for the app to engrave, each block
@@ -89,7 +94,7 @@ pub struct Input {
 pub fn score_blocks(vault: &Vault, input: &Input) -> Vec<ScoreBlock> {
     let mut seen = std::collections::HashSet::new();
     let mut blocks = Vec::new();
-    for path in &input.notes {
+    for path in &document::paths_of(vault, input).0 {
         let Ok(note) = vault.read_note_text(path) else {
             continue;
         };
@@ -285,6 +290,13 @@ pub enum ProblemKind {
     /// The score could not be engraved, such as when abcjs warned about its
     /// ABC, so its source stays (ADR-0033).
     ScoreNotEngraved,
+    /// A link of a book note to a note in the trash, which is not in the book
+    /// (ADR-0049 rule 3); the text of its link stays.
+    BookNoteInTrash,
+    /// A link of a book note to a note that is not there.
+    BookNoteNotThere,
+    /// A link of a book note to a title more than one note has.
+    BookTitleNotUnique,
 }
 
 /// Writes notes in one format (ADR-0010).
@@ -335,6 +347,10 @@ mod tests {
         assert_eq!(input.notes, ["a.md", "b.md"]);
         assert_eq!(input.name.as_deref(), Some("#tuner"));
         assert!(input.scores.is_empty());
+        assert!(!input.book);
+        let input: Input =
+            serde_json::from_str(r#"{"notes": ["book.md"], "name": null, "book": true}"#).unwrap();
+        assert!(input.book);
         let input: Input = serde_json::from_str(
             r#"{"notes": ["a.md"], "name": null, "scores": [{"source": "K:C\nC|\n", "transpose": -2, "tunes": ["<svg/>"]}]}"#,
         )

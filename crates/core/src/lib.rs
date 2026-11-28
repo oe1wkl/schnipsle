@@ -6,6 +6,7 @@
 
 pub mod abc;
 pub mod attachments;
+pub mod book;
 pub mod chordpro;
 pub mod conflicts;
 pub mod coordination;

@@ -24,6 +24,7 @@ fn one(path: &str) -> Input {
         notes: vec![path.to_owned()],
         name: None,
         scores: Vec::new(),
+        book: false,
     }
 }
 
