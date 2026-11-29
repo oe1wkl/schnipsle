@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Repository foundation: Cargo workspace (`schnipsle-core`, `-import`, `-export`, Tauri 2 shell), TypeScript UI, CI, dependency licence checks, macOS bootstrap script.
-- Architecture decision records ADR-0001 to ADR-0052.
+- Architecture decision records ADR-0001 to ADR-0053.
 - Vault format specification, draft revision 0.17 (notes, front matter, tags, links, attachments, music in ABC, song sheets in ChordPro, history, trash, smart folders, imported notes and the import log).
 - Hashtag extraction in `schnipsle-core` following format.md §5.3, with the specification examples as tests.
 - Vault access in `schnipsle-core`: list notes (with iCloud placeholders), read, atomic write with conflict detection, create (spike, see docs/spikes/ios-vault.md).
@@ -85,6 +85,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Settling a note and its copy with the same `id` (Keep this version, Use other version) keeps the note in the file made first, whichever of the two was opened (ADR-0053). Before, the note moved into the copy's file when the copy was the one opened, as on the iPhone, where both show under the same title, and links to the note led nowhere. Help › Update the Manual no longer puts another copy beside a manual note that has the new text already but a newer `modified`, as settling its versions leaves it.
 - Notes iCloud keeps only in the cloud as dataless files, as newer iCloud Drive versions do on the Mac and in the app's iCloud folder on the iPhone, are treated like the older `.icloud` placeholders (ADR-0050): listed with the cloud mark (with their title if the index has it) instead of being read, which waited for the download or failed offline; opening one asks iCloud for it, now also on the Mac; the index sync and the search for copies leave them unread, and a vault, stray notes or a folder to convert with such files waits for their download.
 - HTML import (htmd 0.6) keeps text as text where Markdown would read it otherwise: `$5 and $10` no longer turns into math, a `~` into strikethrough, a line holding only `-` into a heading underline or `1) one` into a list, and `&amp;` written on a page stays `&amp;`. A plain `&`, as in `Q&A`, is written without a backslash. Pages linking to files whose names hold `&` or other escaped characters get those files as attachments, in Markdown imports too.
 - On the Mac and the iPhone, the times and sizes of the notes are read for a whole folder at once instead of file by file (ADR-0047), for all notes, the index sync and opening a note. On an iPhone 18 Pro with 10,000 notes in iCloud Drive: all notes 273 ms before, 57 ms now until shown (median); the start 583 ms before, 204 ms now; an index sync with nothing changed about 300 ms before, 27 ms now; opening a note 67 ms before, 45 ms now.

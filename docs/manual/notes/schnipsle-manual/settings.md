@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0JJPMEYKV1014546V
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-28T12:00:00+01:00
+modified: 2026-11-29T14:00:00+01:00
 ---
 
 # Settings
@@ -33,7 +33,7 @@ These settings are saved on this Mac only.
 **Update the manual**, or **Help › Update the Manual…** on the Mac, brings the manual's notes in this vault up to the version that came with this Schnipsle. When a new version of Schnipsle has a newer manual, it offers this once. Before it changes anything, it says what it will do:
 
 - A note of the manual you have not changed is replaced. Its old text stays in its [history](history-and-trash.md).
-- A note you changed stays as it is. The new text is put beside it as another version, and when you open the note, Schnipsle shows the two, as it does for a copy made by iCloud ([Sync with iCloud](sync-with-icloud.md)): **Keep this version** keeps yours, **Use other version** takes the new one, and **Keep both as separate notes** keeps both.
+- A note you changed stays as it is. The new text is put beside it as another version: the list shows the note twice, under the same title. Open either of the two, and Schnipsle shows the other one as another version, as it does for a copy made by iCloud ([Sync with iCloud](sync-with-icloud.md)): **Keep this version** keeps the text you see, **Use other version** takes the other one. The note stays in its own file, which links lead to, and the text you did not choose goes into its history. **Keep both as separate notes** keeps both; the new text is then a note of its own, which later updates leave alone.
 - Notes that are missing are added. Notes in the trash stay there.
 
 Afterwards Schnipsle lists what it did; **Show the notes** names each one. A pinned note stays pinned.

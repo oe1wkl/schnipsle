@@ -100,6 +100,16 @@ fn unpinned_hash(text: &str) -> String {
     sha256_hex(front_matter::with_pinned(text, false).as_bytes())
 }
 
+/// Whether `text` is the manual's `new` text, but for `pinned` and the
+/// `modified` time: pinning a note and settling its versions change those.
+fn is_text_of(text: &str, new: &str) -> bool {
+    let unpinned = front_matter::with_pinned(text, false);
+    match front_matter::get(new, "modified") {
+        Some(modified) => front_matter::set(&unpinned, "modified", &modified) == new,
+        None => unpinned == new,
+    }
+}
+
 impl Vault {
     /// What [`Vault::update_manual`] would do, without writing anything.
     /// `find` gives the paths (relative to `notes/`) of the notes that have
@@ -184,7 +194,6 @@ impl Vault {
             }
         }
 
-        let new_hash = sha256_hex(note.text.as_bytes());
         // The note at its place comes first, if it is there.
         let Some(note_there) = found.first() else {
             if let Some(path) = not_downloaded {
@@ -202,24 +211,23 @@ impl Vault {
             };
             return Ok(Step::Add(path));
         };
-        let there_hash = unpinned_hash(&note_there.text);
-        if there_hash == new_hash {
+        if is_text_of(&note_there.text, &note.text) {
             return Ok(Step::Current);
         }
         // A copy elsewhere, or beside the note as the editor finds it.
         let waits = found[1..]
             .iter()
-            .any(|copy| unpinned_hash(&copy.text) == new_hash)
+            .any(|copy| is_text_of(&copy.text, &note.text))
             || self
                 .conflicts(&note_there.path)
-                .is_ok_and(|versions| versions.iter().any(|v| unpinned_hash(&v.text) == new_hash));
+                .is_ok_and(|versions| versions.iter().any(|v| is_text_of(&v.text, &note.text)));
         if waits {
             return Ok(Step::Waiting(note_there.path.clone()));
         }
-        if manual.is_version(&note.id, &there_hash) {
+        if manual.is_version(&note.id, &unpinned_hash(&note_there.text)) {
             return Ok(Step::Replace(found.swap_remove(0)));
         }
-        if self.had_version(&note.id, &new_hash)? {
+        if self.had_version(&note.id, &note.text)? {
             return Ok(Step::Kept(note_there.path.clone()));
         }
         let folder = note_there.path.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -230,12 +238,12 @@ impl Vault {
         })
     }
 
-    /// Whether the history of the note with `id` holds a version whose text,
-    /// unpinned, has `hash`.
-    fn had_version(&self, id: &str, hash: &str) -> Result<bool> {
+    /// Whether the history of the note with `id` holds the manual's `new`
+    /// text, as [`is_text_of`] compares it.
+    fn had_version(&self, id: &str, new: &str) -> Result<bool> {
         for name in self.snapshots(id)? {
             if let Ok(text) = self.read_snapshot(id, &name)
-                && unpinned_hash(&text) == hash
+                && is_text_of(&text, new)
             {
                 return Ok(true);
             }
@@ -429,6 +437,59 @@ mod tests {
         let again = vault.plan_manual_update(&manual(2), no_index).unwrap();
         assert_eq!(again.waiting, [edited]);
         assert!(!again.has_work());
+    }
+
+    /// The copy opened and its text kept: the note stays in the manual's file,
+    /// which links lead to, and the update finds nothing more to do
+    /// (ADR-0053).
+    #[test]
+    fn the_new_text_kept_at_the_copy_stays_in_the_manual_s_file() {
+        let (_dir, vault) = vault();
+        vault.add_manual(&manual(1), |_| false).unwrap();
+        let edited = path("edited.md");
+        edit(&vault, &edited, "Edited 1.", "Mine.");
+        let new = manual(2);
+        vault.update_manual(&new, no_index).unwrap();
+
+        let copy = path("edited-2.md");
+        let at_copy = vault.read_note(&copy).unwrap();
+        let settled = vault
+            .resolve_conflict(&copy, &at_copy.text, &at_copy.hash)
+            .unwrap();
+        assert_eq!(settled.path, edited);
+        assert_eq!(
+            front_matter::body(&settled.text),
+            front_matter::body(&note(EDITED_ID, "Edited", "Edited 2."))
+        );
+        assert!(vault.read_note_text(&copy).is_err(), "the copy is gone");
+
+        let again = vault.plan_manual_update(&new, no_index).unwrap();
+        assert_eq!(again.current, 3);
+        assert!(!again.has_work());
+    }
+
+    /// Settling the versions of a note stamps a new `modified`; a note that
+    /// has the new text otherwise is current and gets no copy.
+    #[test]
+    fn a_note_with_the_new_text_and_another_time_is_current() {
+        let (_dir, vault) = vault();
+        vault.add_manual(&manual(1), |_| false).unwrap();
+        let edited = path("edited.md");
+        let new = manual(2);
+        let new_text = &new.notes.iter().find(|n| n.id == EDITED_ID).unwrap().text;
+        let read = vault.read_note_text(&edited).unwrap();
+        vault.write_note(&edited, new_text, &read.hash).unwrap();
+        assert_ne!(
+            &text_of(&vault, &edited),
+            new_text,
+            "saving stamps the time"
+        );
+
+        let done = vault.update_manual(&new, no_index).unwrap();
+        assert_eq!(done.current, 1);
+        assert_eq!(done.replaced.len(), 2);
+        assert!(done.offered.is_empty() && done.copies.is_empty());
+        assert!(vault.read_note_text(&path("edited-2.md")).is_err());
     }
 
     #[test]
