@@ -13,6 +13,7 @@ import { createHistory, versionLabel } from "./history";
 import { createImageCache, fileName } from "./images";
 import { createImport } from "./import";
 import { createImports } from "./imports";
+import { openLicences } from "./licences";
 import { createSettings } from "./settings";
 import { createRetag } from "./retag";
 import { createSidebar, type ListFilter } from "./sidebar";
@@ -1741,6 +1742,7 @@ const settingsView = createSettings({
   vaultState: () => (vaultIsOpen ? { open: true, readOnly } : { open: false }),
   openManual: () => void openManual(),
   updateManual: () => void updateManual(),
+  openLicences,
   chordNamesChanged: () => {
     // Read the open note again, so its song sheets show the new names.
     void leaveNote().then(async (left) => {
@@ -1770,6 +1772,7 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "settings") void settingsView.open();
   else if (event.payload === "manual") void openManual();
   else if (event.payload === "update-manual") void updateManual();
+  else if (event.payload === "licences") openLicences();
 });
 
 /** Runs a check after any save in progress, so a save's own echo is not mistaken for a change. */

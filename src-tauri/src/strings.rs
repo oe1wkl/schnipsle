@@ -20,6 +20,8 @@ pub struct MenuText {
     pub manual: &'static str,
     /// Help › Update the Manual (ADR-0048 rule 8).
     pub update_manual: &'static str,
+    /// Help › Third-Party Licences (ADR-0054).
+    pub licences: &'static str,
     /// "Quit", followed by the app's name on macOS.
     pub quit: &'static str,
 }
@@ -37,6 +39,7 @@ const EN: MenuText = MenuText {
     settings: "Settings…",
     manual: "Manual",
     update_manual: "Update the Manual…",
+    licences: "Third-Party Licences",
     quit: "Quit",
 };
 

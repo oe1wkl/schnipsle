@@ -29,6 +29,8 @@ export interface SettingsHooks {
   openManual: () => void;
   /** Update the manual (ADR-0048 rule 8), after the dialog has closed. */
   updateManual: () => void;
+  /** Show the third-party licences (ADR-0054), over the dialog. */
+  openLicences: () => void;
 }
 
 const dialog = el("settings-dialog") as HTMLDialogElement;
@@ -53,6 +55,7 @@ const deviceError = el("settings-device-error");
 const closeButton = el("settings-close") as HTMLButtonElement;
 const manualButton = el("settings-manual") as HTMLButtonElement;
 const manualUpdateButton = el("settings-manual-update") as HTMLButtonElement;
+const licencesButton = el("settings-licences") as HTMLButtonElement;
 
 function showError(target: HTMLElement, message: string | null): void {
   target.textContent = message ?? "";
@@ -270,6 +273,9 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
   manualUpdateButton.addEventListener("click", () => {
     dialog.close();
     hooks.updateManual();
+  });
+  licencesButton.addEventListener("click", () => {
+    hooks.openLicences();
   });
   // Escape: like Done, but not while a removal waits for an answer.
   dialog.addEventListener("cancel", (event) => {

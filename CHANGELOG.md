@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Repository foundation: Cargo workspace (`schnipsle-core`, `-import`, `-export`, Tauri 2 shell), TypeScript UI, CI, dependency licence checks, macOS bootstrap script.
-- Architecture decision records ADR-0001 to ADR-0053.
+- Architecture decision records ADR-0001 to ADR-0054.
 - Vault format specification, draft revision 0.17 (notes, front matter, tags, links, attachments, music in ABC, song sheets in ChordPro, history, trash, smart folders, imported notes and the import log).
 - Hashtag extraction in `schnipsle-core` following format.md §5.3, with the specification examples as tests.
 - Vault access in `schnipsle-core`: list notes (with iCloud placeholders), read, atomic write with conflict detection, create (spike, see docs/spikes/ios-vault.md).
@@ -82,6 +82,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Export a note as a book (ADR-0049, ADR-0052): a note that links to other notes, such as the manual's title page "Schnipsle manual", can be exported "as a book" in every format and layout. The note becomes the title page, centred and on a page of its own without a page number. The table of contents follows, then the notes it links to, in the order of their first link. The title page leaves out the lists of links that the contents replace, and its tags, also when the export keeps tag lines. As a file per note, the files are numbered in book order (`00 Schnipsle manual`, `01 Getting started`, …). The report names links to notes in the trash, to notes that are not there and to titles several notes have, which the book leaves out.
 - iPhone: a tap on a link opens it, as ⌘-click does on the Mac (links to web pages and files still cannot be opened there); in the line being edited a tap edits the link as before.
 - Tables in the live preview show the inline formatting of their cells (code, bold, italic, strikethrough, links as their text) and keep their words whole; a table too wide for the screen scrolls sideways instead of breaking words in the middle.
+- The licences of the components Schnipsle is built with (Rust crates, JavaScript packages, the piano sounds) are in the app: Settings › Show the licences, and Help › Third-Party Licences on the Mac (ADR-0054). `pnpm licences` writes the page from the dependencies, and CI checks that it is up to date.
 
 ### Changed
 

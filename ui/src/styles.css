@@ -783,6 +783,18 @@ button.danger {
 .settings-dialog .import {
   overflow-y: auto;
 }
+/* The licence page fills the dialog and scrolls on its own (ADR-0054). */
+.licences-dialog {
+  height: calc(100vh - 48px);
+}
+.licences-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
 .settings-section {
   display: flex;
   flex-direction: column;

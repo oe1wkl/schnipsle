@@ -8,3 +8,4 @@ CHANGELOG.md
 tests/fixtures/
 src-tauri/templates/
 .claude/
+ui/public/third-party-licences.html

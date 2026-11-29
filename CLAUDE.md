@@ -39,12 +39,13 @@ cargo fmt --all
 pnpm check                 # tsc, eslint, prettier --check
 pnpm format                # prettier --write
 cargo deny --all-features --workspace check
+pnpm licences              # third-party licence page, after any dependency change (ADR-0054)
 pnpm tauri dev             # desktop app
 pnpm tauri ios dev         # iOS simulator
 pnpm tauri ios dev --open --host   # real iPhone via Xcode (needs APPLE_DEVELOPMENT_TEAM)
 ```
 
-Before reporting work as done, run tests, clippy, fmt and `pnpm check`; all must pass (CI enforces the same, plus cargo-deny and a macOS app build).
+Before reporting work as done, run tests, clippy, fmt and `pnpm check`; all must pass (CI enforces the same, plus cargo-deny, the licence page and a macOS app build).
 
 ## Rules
 

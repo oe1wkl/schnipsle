@@ -1,0 +1,28 @@
+# cargo-about configuration: https://embarkstudios.github.io/cargo-about/
+# Lists the licences of the Rust crates the app ships (ADR-0054). Run through
+# scripts/third-party-licences.mjs, which writes ui/public/third-party-licences.html.
+
+# Only what is compiled into the app: no build scripts, proc macros or test crates.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+ignore-transitive-dependencies = false
+# The app's own crates are Apache-2.0 and are covered by LICENSE and NOTICE.
+private = { ignore = true }
+# The platforms the app is built for: Apple silicon only (ADR-0045).
+targets = ["aarch64-apple-darwin", "aarch64-apple-ios"]
+# Licences compatible with Apache-2.0 and the App Store (ADR-0005), as in deny.toml.
+accepted = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "MIT-0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "Zlib",
+  "0BSD",
+  "ISC",
+  "CC0-1.0",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "MPL-2.0",
+]

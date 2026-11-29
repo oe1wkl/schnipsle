@@ -1034,8 +1034,14 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
     let manual = MenuItem::with_id(app, "manual", text.manual, true, None::<&str>)?;
     let update_manual =
         MenuItem::with_id(app, "update-manual", text.update_manual, true, None::<&str>)?;
+    let licences = MenuItem::with_id(app, "licences", text.licences, true, None::<&str>)?;
     #[cfg(target_os = "macos")]
-    let help = Submenu::with_items(app, text.help, true, &[&manual, &update_manual])?;
+    let help = Submenu::with_items(
+        app,
+        text.help,
+        true,
+        &[&manual, &update_manual, &separator()?, &licences],
+    )?;
     #[cfg(target_os = "macos")]
     let menu = Menu::with_items(app, &[&app_menu(app, about)?, &file, &edit, &window, &help])?;
     #[cfg(not(target_os = "macos"))]
@@ -1048,6 +1054,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
                 &manual,
                 &update_manual,
                 &separator()?,
+                &licences,
                 &PredefinedMenuItem::about(app, None, Some(about))?,
             ],
         )?;
@@ -1079,6 +1086,7 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "settings"
             | "manual"
             | "update-manual"
+            | "licences"
     ) {
         let _ = app.emit("menu", id);
     } else if id == "quit" && closing::may_close(app) {

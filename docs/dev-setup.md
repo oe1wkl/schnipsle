@@ -46,6 +46,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | CocoaPods | Brewfile | iOS dependencies used by Tauri |
 | lefthook | Brewfile, `lefthook.yml` | pre-commit and commit-message checks |
 | cargo-deny | Brewfile, `deny.toml` | licence and advisory checks |
+| cargo-about | Brewfile, `about.toml` | the list of third-party licences (ADR-0054); CI uses 0.9.3 |
 | Pandoc, Typst | Brewfile | optional desktop exporter (ADR-0010) |
 | gh | Brewfile | GitHub from the command line |
 
@@ -63,6 +64,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints, as in CI |
 | `pnpm check` | TypeScript type check, ESLint, Prettier |
 | `cargo deny check` | Dependency licences and security advisories |
+| `pnpm licences` | Write `ui/public/third-party-licences.html` again; needed after every dependency change, or CI fails (`--check`, ADR-0054). In a fresh checkout run `cargo fetch --locked` first |
 | `scripts/make-icons.sh` | Regenerate all app icons from the SVG masters in `src-tauri/icons/source/` (macOS grid and full-bleed iOS) |
 
 ## 6. iOS
