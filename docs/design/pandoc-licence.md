@@ -2,7 +2,7 @@
 
 - Status: Draft, for the owner's review (and a reviewer's, if wanted)
 - Date: 2026-11-29
-- Related: ADR-0005, ADR-0010, ADR-0025, ADR-0054
+- Related: ADR-0005, ADR-0010, ADR-0025, ADR-0054, ADR-0055
 
 ADR-0005 asks for a short legal check, before the first desktop release, of how Schnipsle calls Pandoc. Pandoc is under the GPL, version 2 or later; Schnipsle is under Apache-2.0 and its iPhone app is sold through the App Store. This memo states the facts of the arrangement, the sources it was compared with, the conclusion, and what must stay true for the conclusion to hold. It is not legal advice; it is written so that a lawyer or the FSF's licensing team can confirm it quickly.
 
@@ -59,7 +59,7 @@ Bundling Pandoc for convenience, or offering to download it, would change the an
 2. Does telling the user how to install Pandoc (`brew install pandoc`) and pointing Settings at it create any duty?
 3. Do the styles, theme and settings that Pandoc's reference DOCX and EPUB style sheet put into each exported document carry enough of those files to be covered by their licence, or are they too small or too functional to be protected?
 
-How to settle what documents carry (point 4 of the conclusion), from the least work up; a decision for the owner:
+How to settle what documents carry (point 4 of the conclusion), from the least work up. The owner chose C on 2026-11-29, to play it safe, with fonts under a free licence that are named, not embedded: ADR-0055 (proposed).
 
 | Option                                            | What it takes                                                                                                                                                                                                                                                                                          | What it leaves                                                                                                                  |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
