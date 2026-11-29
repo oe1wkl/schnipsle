@@ -300,8 +300,8 @@ enum Look {
 const GREY: &str = "6E6E73";
 /// Blue of the chords, as in the HTML theme.
 const BLUE: &str = "0A66D8";
-/// A monospace font every word processor has or replaces by one of the same widths.
-const MONOSPACE: &str = "Courier New";
+/// The monospace font of every format but PDF, named, not embedded (ADR-0055).
+const MONOSPACE: &str = "Noto Sans Mono";
 
 /// The sheet as paragraphs of Word XML, formatted directly so that they need
 /// no styles of the document.

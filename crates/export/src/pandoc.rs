@@ -27,7 +27,9 @@ use crate::document::{self, Collected, Rules, Source};
 use crate::music::{Music, Output};
 use crate::odt_content::escape;
 use crate::output::{self, Names};
-use crate::{Exporter, Format, Input, Layout, Options, Paper, Report, Warning, docx_package};
+use crate::{
+    Exporter, Format, Input, Layout, Options, Paper, Report, Warning, docx_package, docx_reference,
+};
 
 /// What Pandoc reads: plain `CommonMark` and what the tree needs of the rest, so
 /// that no other Markdown of Pandoc's changes what a note says.
@@ -38,25 +40,31 @@ const MARKDOWN: &str = "commonmark+pipe_tables+footnotes+strikeout+attributes+ra
 const DOCX_PAGE_BREAK: &str =
     "```{=openxml}\n<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n```\n\n";
 
-/// What an EPUB adds to Pandoc's stylesheet, after it in every chapter, so that
-/// a reader such as Books can lay out its pages: a note, a chapter of its own,
-/// starts no second page before its title; a picture is never taller than a page;
-/// and a long code block goes on over pages instead of being cut off.
-const EPUB_STYLE: &str = "<style>
-section.level1 > h1 { page-break-before: auto; break-before: auto; margin-top: 0; }
-img { width: auto; height: auto; max-width: 100%; max-height: 90vh; object-fit: contain; }
-pre { overflow: visible; }
-</style>
-";
+/// The style sheet of an EPUB, in place of Pandoc's (ADR-0055).
+const EPUB_STYLE: &str = include_str!("epub.css");
 
-/// What an EPUB adds for the title page of a book (ADR-0049 rule 7): centred,
-/// a third down its page, its first heading the largest.
-const EPUB_TITLE_PAGE_STYLE: &str = "<style>
-section.title-page { text-align: center; margin-top: 30vh; }
-section.title-page > h1:first-child { font-size: 2em; margin-bottom: 0.6em; }
-section.title-page ul, section.title-page ol { padding-left: 0; list-style-position: inside; }
-</style>
-";
+/// Song sheets in an EPUB name the monospace font of the other text, after
+/// [`crate::songs::CSS`], which names those of the reading app.
+const EPUB_SONG_FONTS: &str =
+    ".song-tab,\n.song-unknown {\n  font-family: \"Noto Sans Mono\", ui-monospace, monospace;\n}\n";
+
+/// The whole style sheet of an EPUB.
+fn epub_style_sheet() -> String {
+    format!("{EPUB_STYLE}\n{}\n{EPUB_SONG_FONTS}", crate::songs::CSS)
+}
+
+/// The option that turns off code highlighting, which would add styles of
+/// Pandoc's own to a DOCX (ADR-0055): renamed in Pandoc 3.8.
+fn no_highlighting(version: &str) -> &'static str {
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(0);
+    if (major, minor) >= (3, 8) {
+        "--syntax-highlighting=none"
+    } else {
+        "--no-highlight"
+    }
+}
 
 /// The identifier of the contents a book's EPUB has after its title page.
 const EPUB_CONTENTS_ID: &str = "schnipsle-contents";
@@ -257,21 +265,24 @@ impl Converter for Pandoc {
             })
             .arg(format!("--to={}", job.format.extension()))
             .arg(format!("--output={output}"))
+            .arg(no_highlighting(&self.version))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(File::create(&errors)?);
+        // Our own reference document and style sheet, never Pandoc's (ADR-0055).
+        if job.format == Format::Docx {
+            fs::write(
+                dir.path().join("reference.docx"),
+                docx_reference::reference_docx()?,
+            )?;
+            command.arg("--reference-doc=reference.docx");
+        }
         // DOCX shows a title given here on its first page; docx_package sets it instead.
         if job.format == Format::Epub {
-            let book = if job.title_page {
-                EPUB_TITLE_PAGE_STYLE
-            } else {
-                ""
-            };
-            let style = format!("{EPUB_STYLE}{book}<style>\n{}</style>\n", crate::songs::CSS);
-            fs::write(dir.path().join("style.html"), style)?;
+            fs::write(dir.path().join("style.css"), epub_style_sheet())?;
             command
                 .arg(format!("--metadata=title:{}", job.title))
-                .arg("--include-in-header=style.html");
+                .arg("--css=style.css");
             if let Some(day) = job.created.as_deref().and_then(|c| c.get(..10)) {
                 command.arg(format!("--metadata=date:{day}"));
             }

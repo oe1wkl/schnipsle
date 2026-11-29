@@ -11,6 +11,7 @@
 mod anchors;
 mod document;
 mod docx_package;
+mod docx_reference;
 mod html;
 mod music;
 mod odt;

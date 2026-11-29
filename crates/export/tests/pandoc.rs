@@ -615,12 +615,11 @@ fn pandoc_writes_epub() {
     assert!(first.contains("&lt;b&gt;kept as code"), "{first}");
     assert!(first.contains("href=\"ch002.xhtml#note-andere-"), "{first}");
     assert!(second.contains("href=\"ch001.xhtml#note-gr"), "{second}");
-    // Our rules for the pages of a reader come after Pandoc's stylesheet.
-    let ours = first.find("max-height: 90vh").expect("our stylesheet");
-    assert!(
-        first.find("stylesheet1.css").is_some_and(|at| at < ours),
-        "{first}"
-    );
+    // Our style sheet, with the rules for the pages of a reader (ADR-0055).
+    assert!(first.contains("stylesheet1.css"), "{first}");
+    let css = part(&to, "EPUB/styles/stylesheet1.css");
+    assert!(css.contains("max-height: 90vh"), "{css}");
+    assert!(css.contains("\"Noto Sans\""), "{css}");
 
     // A note's dates and picture.
     let samples = self::vault();
@@ -784,5 +783,84 @@ fn pandoc_writes_a_book() {
     let contents = part(&to, &format!("EPUB/text/{second}"));
     assert!(contents.contains(">Contents<"), "{contents}");
     assert_eq!(contents.matches("<li><a href=").count(), 4, "{contents}");
+    keep(&out);
+}
+
+/// A default file of the Pandoc under test.
+fn pandoc_default(name: &str) -> Vec<u8> {
+    let output = std::process::Command::new(pandoc().path())
+        .arg(format!("--print-default-data-file={name}"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{name}");
+    output.stdout
+}
+
+/// Every part of a zip file, by name.
+fn parts(file: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut zip = ZipArchive::new(fs::File::open(file).unwrap()).unwrap();
+    (0..zip.len())
+        .map(|i| {
+            let mut entry = zip.by_index(i).unwrap();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            (entry.name().unwrap().into_owned(), bytes)
+        })
+        .collect()
+}
+
+/// ADR-0055: a DOCX holds no part of Pandoc's default reference document and
+/// defines every style it uses, and an EPUB has our style sheet, not Pandoc's.
+#[test]
+#[ignore = "needs Pandoc"]
+fn pandoc_uses_none_of_its_default_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    fs::create_dir(&out).unwrap();
+    let defaults = dir.path().join("reference.docx");
+    fs::write(&defaults, pandoc_default("reference.docx")).unwrap();
+    let defaults = parts(&defaults);
+    let tricky = tricky_vault(&dir.path().join("vault"));
+
+    for (vault, input, name) in [
+        (&tricky, tricky_notes(), "tricky.docx"),
+        (&vault(), all_notes(), "all.docx"),
+        (&vault(), book(), "book.docx"),
+    ] {
+        let to = out.join(name);
+        PandocExporter::new(Format::Docx, pandoc())
+            .export(vault, &input, &options(Layout::SingleFile), &to)
+            .unwrap();
+        let docx = parts(&to);
+        for (part, bytes) in &docx {
+            assert!(
+                defaults.get(part) != Some(bytes),
+                "{name}: {part} is Pandoc's default"
+            );
+        }
+        let styles = String::from_utf8(docx["word/styles.xml"].clone()).unwrap();
+        assert!(!styles.contains("Tok\""), "{name}: highlighting styles");
+        let defined: HashSet<_> = values(&styles, "w:styleId").into_iter().collect();
+        for used_in in ["word/document.xml", "word/footnotes.xml"] {
+            let xml = String::from_utf8(docx[used_in].clone()).unwrap();
+            for attribute in ["<w:pStyle w:val", "<w:rStyle w:val", "<w:tblStyle w:val"] {
+                for style in values(&xml, attribute) {
+                    assert!(defined.contains(style), "{name}: {style} in {used_in}");
+                }
+            }
+        }
+        for font in values(&styles, "w:ascii") {
+            assert!(font.starts_with("Noto Sans"), "{name}: {font}");
+        }
+    }
+
+    let css = pandoc_default("epub.css");
+    let to = out.join("all.epub");
+    PandocExporter::new(Format::Epub, pandoc())
+        .export(&vault(), &all_notes(), &options(Layout::SingleFile), &to)
+        .unwrap();
+    for (part, bytes) in parts(&to) {
+        assert!(*bytes != *css, "{part} is Pandoc's epub.css");
+    }
     keep(&out);
 }

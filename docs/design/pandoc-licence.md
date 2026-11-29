@@ -59,7 +59,7 @@ Bundling Pandoc for convenience, or offering to download it, would change the an
 2. Does telling the user how to install Pandoc (`brew install pandoc`) and pointing Settings at it create any duty?
 3. Do the styles, theme and settings that Pandoc's reference DOCX and EPUB style sheet put into each exported document carry enough of those files to be covered by their licence, or are they too small or too functional to be protected?
 
-How to settle what documents carry (point 4 of the conclusion), from the least work up. The owner chose C on 2026-11-29, to play it safe, with fonts under a free licence that are named, not embedded: ADR-0055 (proposed).
+How to settle what documents carry (point 4 of the conclusion), from the least work up. The owner chose C on 2026-11-29, to play it safe, with fonts under a free licence that are named, not embedded: ADR-0055 (accepted 2026-11-29).
 
 | Option                                            | What it takes                                                                                                                                                                                                                                                                                          | What it leaves                                                                                                                  |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,4 +69,4 @@ How to settle what documents carry (point 4 of the conclusion), from the least w
 
 ## 7. Result
 
-To be filled in after the review: who reviewed it, when, and the answer. Then ADR-0025's status line names this memo, and the roadmap's Licences item is ticked.
+Point 4 of the conclusion is settled by ADR-0055, built on 2026-11-29: exported DOCX and EPUB now carry Schnipsle's own reference document and style sheet, and a test in CI checks that no part of Pandoc's defaults gets in. To be filled in after the review: who reviewed points 1 to 3, when, and the answer. Then ADR-0025's status line names this memo, and the roadmap's Licences item is ticked.
