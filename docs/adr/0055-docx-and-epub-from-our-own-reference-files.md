@@ -1,6 +1,6 @@
 # ADR-0055: DOCX and EPUB from our own reference files, naming the Noto fonts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 - Deciders: Willi Kraml
 - Related: F-13, ADR-0005, ADR-0010, ADR-0021, ADR-0025, ADR-0054, `docs/design/pandoc-licence.md`

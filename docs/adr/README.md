@@ -68,4 +68,4 @@ This folder records every significant architectural decision of the project, one
 | [0052](0052-how-a-book-is-exported.md) | How a book is exported: its contents always, and headings left empty go | Accepted | 2026-11-28 |
 | [0053](0053-a-settled-note-stays-in-its-first-file.md) | A settled note stays in its first file, and the manual update ignores `modified` | Accepted | 2026-11-29 |
 | [0054](0054-a-list-of-third-party-licences.md) | A list of third-party licences, made by a script and shown in the app | Accepted | 2026-11-29 |
-| [0055](0055-docx-and-epub-from-our-own-reference-files.md) | DOCX and EPUB from our own reference files, naming the Noto fonts | Proposed | 2026-11-29 |
+| [0055](0055-docx-and-epub-from-our-own-reference-files.md) | DOCX and EPUB from our own reference files, naming the Noto fonts | Accepted | 2026-11-29 |
