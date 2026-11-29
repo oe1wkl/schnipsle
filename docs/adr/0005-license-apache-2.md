@@ -1,6 +1,6 @@
 # ADR-0005: License: Apache-2.0
 
-- Status: Accepted
+- Status: Accepted; the legal check of how Pandoc is called done in [`pandoc-licence.md`](../design/pandoc-licence.md) (2026-11-29)
 - Date: 2026-10-13
 - Deciders: Willi Kraml
 - Related: N-07, ADR-0010

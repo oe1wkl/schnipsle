@@ -1,6 +1,6 @@
 # How Schnipsle uses Pandoc, for the licence check
 
-- Status: Draft, for the owner's review (and a reviewer's, if wanted)
+- Status: Reviewed by the owner on 2026-11-29 (section 7)
 - Date: 2026-11-29
 - Related: ADR-0005, ADR-0010, ADR-0025, ADR-0054, ADR-0055
 
@@ -12,13 +12,13 @@ Does Schnipsle, by running a Pandoc that the user installed, take on any duty un
 
 ## 2. The facts
 
-As of `main` on 2026-11-29 (code in `crates/export/src/pandoc.rs`, `docx_package.rs`; settings in `src-tauri/src/settings.rs`):
+As of `main` on 2026-11-29, after ADR-0055 (code in `crates/export/src/pandoc.rs`, `docx_reference.rs`, `docx_package.rs`; settings in `src-tauri/src/settings.rs`):
 
 1. **Schnipsle does not ship Pandoc.** Neither the Mac app nor the iPhone app contains Pandoc, its source, its libraries or its data files. Nothing in the app downloads or installs Pandoc. The release on GitHub will not carry it either (the third-party licence list, ADR-0054, does not list it because it is not there).
 2. **The user installs Pandoc.** The manual's Export part says Pandoc is "a free program that Schnipsle uses if it is on your Mac; it is not part of Schnipsle", and suggests `brew install pandoc`. Settings shows which Pandoc is used and lets the user choose another file.
 3. **Schnipsle finds it and runs it as a separate program.** It looks for an executable called `pandoc` on `PATH` and in Homebrew's folders, runs it once with `--version`, and runs it again for each export. It starts it with `std::process::Command`: a new process, no linking, no shared memory, no library calls.
-4. **What passes between them is files and command-line arguments.** Schnipsle writes into a temporary folder a Markdown file (CommonMark with a few extensions), the note's pictures, and for EPUB a small HTML/CSS file of its own (Apache-2.0). It passes options such as `--from`, `--to`, `--output`, `--toc`, `--metadata=title:…`, `--include-in-header=style.html`. Pandoc writes a `.docx` or `.epub` file and, on failure, an error text. Schnipsle reads those back.
-5. **Schnipsle hands Pandoc nothing of Pandoc's.** It passes no Pandoc templates, Lua filters, reference documents or data folder of its own; Pandoc uses the defaults it was installed with. For DOCX, Schnipsle then changes the finished package itself (title and page styles in `word/styles.xml`), in its own code.
+4. **What passes between them is files and command-line arguments.** Schnipsle writes into a temporary folder a Markdown file (CommonMark with a few extensions), the note's pictures, for DOCX a reference document of its own and for EPUB a style sheet of its own (both Apache-2.0, ADR-0055). It passes options such as `--from`, `--to`, `--output`, `--toc`, `--metadata=title:…`, `--reference-doc=reference.docx`, `--css=style.css`. Pandoc writes a `.docx` or `.epub` file and, on failure, an error text. Schnipsle reads those back.
+5. **Schnipsle hands Pandoc nothing of Pandoc's.** It passes no Pandoc templates, Lua filters or data folder; its reference DOCX and EPUB style sheet are written from scratch, never derived from Pandoc's (ADR-0055). Pandoc uses its own templates, which are also under BSD 3-clause. For DOCX, Schnipsle then changes the finished package itself (title and page styles in `word/styles.xml`), in its own code.
 6. **The iPhone app never uses Pandoc.** iOS does not let apps start other programs; the iPhone exports HTML, PDF and ODT with Schnipsle's own code (ADR-0010). Pandoc only matters for the Mac app, which is distributed with Developer ID, outside the Mac App Store.
 7. **Without Pandoc nothing breaks.** DOCX and EPUB are simply not offered; every other format works.
 
@@ -33,12 +33,12 @@ As of `main` on 2026-11-29 (code in `crates/export/src/pandoc.rs`, `docx_package
   - `#ClickThrough`: using GPL software requires accepting nothing; duties come with modifying or distributing it.
 - **The owner's research, 2026-11-29**: Pandoc's default reference DOCX and its default EPUB style sheet are both published under the GPL, version 2 (links to add). Unlike the templates, they have no second, permissive licence.
 
-## 4. The conclusion (draft)
+## 4. The conclusion
 
 1. **Schnipsle is not a work based on Pandoc.** The two are separate programs that exchange files and command-line arguments, which the FSF itself counts as communication between separate programs (`#GPLPlugins`). Schnipsle contains no Pandoc code and is not linked with it.
 2. **Schnipsle does not distribute Pandoc**, so none of the GPL's conditions on copying and distributing (sections 1 to 3) apply to it. Running Pandoc is not restricted (section 0), whether the user starts it or Schnipsle does on the user's Mac.
 3. **The App Store is not concerned**: the iPhone app has no Pandoc and does not run it.
-4. **The exported documents are where the GPL reaches.** Every DOCX and EPUB that Pandoc writes carries parts of its default files: the styles, numbering, theme and settings of its reference DOCX, and the EPUB style sheet. Both are under the GPL, version 2, with no permissive alternative (unlike the templates, which are also under BSD 3-clause). By `#WhatCaseIsOutputGPL`, output that copies parts of the program is covered by the program's licence to that extent. So a document exported to Word or EPUB holds GPL material, and whoever passes the document on distributes that material. That is the user, not Schnipsle: Schnipsle neither ships nor distributes the documents. Schnipsle's own DOCX finishing (`docx_package.rs`) adds styles of its own and copies nothing of Pandoc's into Schnipsle's code.
+4. **The exported documents are where the GPL reaches.** Every DOCX and EPUB that Pandoc writes carries parts of its default files: the styles, numbering, theme and settings of its reference DOCX, and the EPUB style sheet. Both are under the GPL, version 2, with no permissive alternative (unlike the templates, which are also under BSD 3-clause). By `#WhatCaseIsOutputGPL`, output that copies parts of the program is covered by the program's licence to that extent. So a document exported to Word or EPUB holds GPL material, and whoever passes the document on distributes that material. That is the user, not Schnipsle: Schnipsle neither ships nor distributes the documents. Schnipsle's own DOCX finishing (`docx_package.rs`) adds styles of its own and copies nothing of Pandoc's into Schnipsle's code. Settled by ADR-0055: Schnipsle now gives Pandoc a reference DOCX and an EPUB style sheet of its own, so exported documents carry none of these files.
 
 So Schnipsle itself may stay under Apache-2.0, and the Mac app may run a Pandoc the user installed, with no change. What remains is a question for Schnipsle's users rather than for Schnipsle: a Word file exported to be "edited further", or an EPUB given to others, should not carry duties the user does not expect. Section 6 lists the ways to settle it.
 
@@ -47,7 +47,7 @@ So Schnipsle itself may stay under Apache-2.0, and the Mac app may run a Pandoc 
 The conclusion holds only while:
 
 - the app and its release never contain, download or install Pandoc, or a copy of any of its files;
-- Schnipsle passes Pandoc no modified Pandoc templates, filters or data files (its own style file, under Apache-2.0, is fine);
+- Schnipsle passes Pandoc no modified Pandoc templates, filters or data files (its own reference DOCX and style sheet, written from scratch under Apache-2.0, are fine);
 - Pandoc is run as a separate program, never linked or loaded as a library;
 - the app's text keeps saying that Pandoc is a separate program the user installs.
 
@@ -69,4 +69,10 @@ How to settle what documents carry (point 4 of the conclusion), from the least w
 
 ## 7. Result
 
-Point 4 of the conclusion is settled by ADR-0055, built on 2026-11-29: exported DOCX and EPUB now carry Schnipsle's own reference document and style sheet, and a test in CI checks that no part of Pandoc's defaults gets in. To be filled in after the review: who reviewed points 1 to 3, when, and the answer. Then ADR-0025's status line names this memo, and the roadmap's Licences item is ticked.
+Reviewed by the owner, Willi Kraml, on 2026-11-29. The answers to section 6:
+
+1. Schnipsle and Pandoc are not one combined work: they run as separate processes and exchange only files and command-line arguments.
+2. Telling users how to install Pandoc, and pointing Settings at it, creates no duty.
+3. The default styles, theme and settings that Pandoc's reference DOCX and EPUB style sheet put into a document are not protected.
+
+So the conclusion of section 4 holds, and the legal check that ADR-0005 asks for before the first desktop release is done, as long as section 5 stays true. Point 4 is settled besides by ADR-0055, built on 2026-11-29: exported DOCX and EPUB carry Schnipsle's own reference document and style sheet, and a test in CI checks that no part of Pandoc's defaults gets in. ADR-0055 stays as the safe course the owner chose, whatever the answer to question 3.
