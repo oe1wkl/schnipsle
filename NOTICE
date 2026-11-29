@@ -2,8 +2,10 @@ Schnipsle
 Copyright 2026 Willi Kraml and the Schnipsle contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
-Third-party components keep their own licences; see the dependency manifests
-(Cargo.lock, pnpm-lock.yaml) and `cargo deny list` for details.
+Third-party components keep their own licences. Their licence texts are in
+ui/public/third-party-licences.html, which the app shows under Settings ›
+Licences and Help › Third-Party Licences, and which is written by
+scripts/third-party-licences.mjs from Cargo.lock and pnpm-lock.yaml.
 
 The piano sounds in ui/public/sounds/ are the acoustic grand piano of the
 Fluid (R3) General MIDI SoundFont by Frank Wen, converted to MP3 by

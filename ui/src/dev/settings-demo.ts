@@ -178,6 +178,7 @@ const page = new DOMParser().parseFromString(
 );
 document.body.replaceChildren(...page.body.childNodes);
 const { createSettings } = await import("../settings");
+const { openLicences } = await import("../licences");
 const settings = createSettings({
   vaultState: () =>
     params.has("novault")
@@ -197,5 +198,6 @@ const settings = createSettings({
   openManual: () => {
     console.info("the manual's book note would open");
   },
+  openLicences,
 });
 await settings.open();

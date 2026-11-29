@@ -115,6 +115,27 @@ jobs:
           # Global flags go in `arguments` (before the subcommand), not in `command`.
           arguments: --all-features --workspace
 
+  licences:
+    name: Third-party licence list (ADR-0054)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      # The version the page was written with: its fallback texts are part of the page.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      # cargo-about runs offline (--frozen) and reads the crates downloaded here.
+      - run: cargo fetch --locked
+      - run: node scripts/third-party-licences.mjs --check
+
   app-macos:
     name: App build (macOS)
     needs: [rust, ui]

@@ -820,6 +820,16 @@ export const en = {
       `${count(notes, "note", "notes")} for good, on every device.`,
   },
 
+  // Settings › Licences, Help › Third-Party Licences (ADR-0054).
+  licences: {
+    title: "Licences",
+    hint:
+      "Schnipsle is open source, under the Apache License 2.0. It is built with the work of " +
+      "others, under their own licences.",
+    open: "Show the licences",
+    dialogTitle: "Third-party licences",
+  },
+
   diagnostics: {
     title: "Diagnostics",
     hint:

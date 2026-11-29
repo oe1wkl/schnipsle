@@ -711,6 +711,13 @@
             <button id="settings-manual-update" type="button" data-text="manual.update"></button>
           </div>
         </section>
+        <section class="settings-section" aria-labelledby="settings-licences-title">
+          <h3 id="settings-licences-title" data-text="licences.title"></h3>
+          <p class="muted" data-text="licences.hint"></p>
+          <div class="folder-buttons">
+            <button id="settings-licences" type="button" data-text="licences.open"></button>
+          </div>
+        </section>
         <section class="settings-section" aria-labelledby="settings-diagnostics-title">
           <h3 id="settings-diagnostics-title" data-text="diagnostics.title"></h3>
           <p class="muted" data-text="diagnostics.hint"></p>
@@ -735,6 +742,24 @@
         <div class="folder-buttons">
           <span class="spacer"></span>
           <button id="settings-close" type="button" data-text="common.done"></button>
+        </div>
+      </div>
+    </dialog>
+    <dialog
+      id="licences-dialog"
+      class="import-dialog licences-dialog"
+      aria-labelledby="licences-dialog-title"
+    >
+      <div class="import">
+        <h2 id="licences-dialog-title" data-text="licences.dialogTitle"></h2>
+        <iframe
+          id="licences-frame"
+          class="licences-frame"
+          data-title="licences.dialogTitle"
+        ></iframe>
+        <div class="folder-buttons">
+          <span class="spacer"></span>
+          <button id="licences-close" type="button" data-text="common.done"></button>
         </div>
       </div>
     </dialog>
