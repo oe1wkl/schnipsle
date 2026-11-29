@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-28T16:00:00+01:00
+modified: 2026-11-29T20:00:00+01:00
 ---
 
 # Export
@@ -40,6 +40,8 @@ Any note can be a book; nothing marks it as one. A tag such as `#book` keeps you
 | EPUB                    | reading as an e-book in Books or on an e-reader; Mac only, needs Pandoc |
 
 Word and EPUB are made by Pandoc, a free program that Schnipsle uses if it is on your Mac; it is not part of Schnipsle. Install it, for example with Homebrew (`brew install pandoc`), and the two formats appear in the dialog. [Settings](settings.md) shows which Pandoc is used, and lets you choose another.
+
+ODT, Word and EPUB name the free Noto fonts, Noto Sans for the text and Noto Sans Mono for code, but do not carry them. Where they are not installed, the program that opens the file shows a font of its own; to see the documents as meant, install Noto Sans and Noto Sans Mono from Google Fonts. PDF carries the fonts it uses.
 
 ## Choices
 
