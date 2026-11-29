@@ -297,7 +297,8 @@ pub(crate) fn prepare<'a>(
         }
     }
     raw_html::clean(arena, root);
-    if !rules.keep_tag_line
+    // A title page never shows its tags (ADR-0049 rule 4).
+    if (!rules.keep_tag_line || note.title_page)
         && let Some(line) = final_tag_line(root)
     {
         line.detach();
@@ -1017,8 +1018,6 @@ mod tests {
         )
     }
 
-    /// As [`prepared`], with engraved scores, and with `raw`, raw HTML and
-    /// `data:` URLs of SVG written out.
     /// The title page of `book` with the notes `a.md` and `b.md`, as HTML.
     fn title_page(book: &str) -> String {
         let dir = tempfile::tempdir().unwrap();
@@ -1044,7 +1043,8 @@ mod tests {
             &notes,
             crate::Options {
                 layout: crate::Layout::SingleFile,
-                keep_tag_line: false,
+                // Kept elsewhere, never on a title page.
+                keep_tag_line: true,
                 abc_source: false,
                 paper: crate::Paper::A4,
                 contents: false,
@@ -1077,6 +1077,16 @@ mod tests {
         );
     }
 
+    /// The final line of tags goes from a title page even when the export
+    /// keeps tag lines (ADR-0049 rule 4).
+    #[test]
+    fn a_title_page_never_shows_its_tags() {
+        let html = title_page("# Book\n\nOur songs.\n\n- [Alpha](a.md)\n\n#book #songs\n");
+        assert_eq!(html, "<h1>Book</h1>\n<p>Our songs.</p>\n");
+    }
+
+    /// As [`prepared`], with engraved scores, and with `raw`, raw HTML and
+    /// `data:` URLs of SVG written out.
     fn prepared_with(
         markdown: &str,
         copy_attachments: bool,
