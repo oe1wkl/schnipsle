@@ -304,13 +304,9 @@ impl Vault {
         if id.is_none() || id != front_matter::get(&copy.text, "id") {
             return Ok(note); // no longer the same note
         }
-        let later_key = |n: &NoteContent| {
-            (
-                front_matter::get(&n.text, "created"),
-                self.resolve(&n.path).map_or(0, |f| created_ms(&f)),
-            )
-        };
-        let later = if later_key(&copy) >= later_key(&note) {
+        let later = if self.created_key(&copy.path, &copy.text)
+            >= self.created_key(&note.path, &note.text)
+        {
             &copy
         } else {
             &note
@@ -320,10 +316,26 @@ impl Vault {
         self.read_note(path)
     }
 
+    /// What orders a note and its copies by age: the `created` of the front
+    /// matter, then when the file was created on this file system, then the
+    /// length of its path, since a copy's name has a number added.
+    fn created_key(&self, path: &str, text: &str) -> (Option<String>, u64, usize) {
+        (
+            front_matter::get(text, "created"),
+            self.resolve(path).map_or(0, |f| created_ms(&f)),
+            path.len(),
+        )
+    }
+
     /// Settles a sync conflict: `text` becomes the note, every other version (the
     /// file as it is now, each conflict version and each copy with the same
     /// `id`) is stored as a snapshot in the note's history, then the stored
     /// versions are marked resolved and the copies removed.
+    ///
+    /// The note stays in the file of the note and its copies created first,
+    /// whichever of them is at `path`: links lead there, and the later files
+    /// are the copies (ADR-0053). Opened at a copy, the note moves to that
+    /// file and the file at `path` goes.
     ///
     /// `expected_hash` is the hash of the note as last read, as for
     /// [`Vault::write_note`]. The note gets `id`, `created` and `modified` in its
@@ -377,10 +389,28 @@ impl Vault {
             }
         }
 
-        let created = front_matter::get(&current_text, "created")
-            .unwrap_or_else(|| rfc3339_utc(created_ms(&full)));
+        // The file created first keeps the note; on a tie, the one at `path`.
+        let mut home = None;
+        let mut home_key = self.created_key(path, &current_text);
+        for copy in &copies {
+            let key = self.created_key(&copy.path, &String::from_utf8_lossy(&copy.bytes));
+            if key < home_key {
+                home = Some(copy);
+                home_key = key;
+            }
+        }
+        let (home_path, home_text, home_hash) = match home {
+            Some(copy) => (
+                copy.path.as_str(),
+                String::from_utf8_lossy(&copy.bytes).into_owned(),
+                sha256_hex(&copy.bytes),
+            ),
+            None => (path, current_text.clone().into_owned(), current_hash),
+        };
+        let created = front_matter::get(&home_text, "created")
+            .unwrap_or_else(|| rfc3339_utc(self.resolve(home_path).map_or(0, |f| created_ms(&f))));
         let stamped = front_matter::stamp(text, &id, &created, &rfc3339_utc(now_ms()));
-        self.write_note(path, &stamped, expected_hash)?;
+        self.write_note(home_path, &stamped, &home_hash)?;
 
         self.coordinated(Access::Write, &full, |file| {
             Ok(self
@@ -388,8 +418,18 @@ impl Vault {
                 .mark_resolved(file, &mut |bytes| stored.contains(&sha256_hex(bytes)))?)
         })?;
         // Copies are in the history now (or their text is the note); remove
-        // each one unless it changed since it was read, then it is reported again.
-        for copy in &copies {
+        // each one unless it changed since it was read, then it is reported
+        // again. Settled into a copy, the file at `path` is one of them.
+        let opened = Copy {
+            path: path.to_owned(),
+            bytes: current,
+            modified_ms: 0,
+        };
+        let others = copies
+            .iter()
+            .chain(home.is_some().then_some(&opened))
+            .filter(|copy| copy.path != home_path);
+        for copy in others {
             let copy_full = self.resolve(&copy.path)?;
             self.coordinated(Access::Delete, &copy_full, |file| {
                 if fs::read(file).is_ok_and(|now| now == copy.bytes) {
@@ -398,7 +438,7 @@ impl Vault {
                 Ok(())
             })?;
         }
-        self.read_note(path)
+        self.read_note(home_path)
     }
 }
 
@@ -720,6 +760,34 @@ mod tests {
         assert_eq!(front_matter::get(&after.text, "id").as_deref(), Some(SAME));
         assert!(!dir.path().join("notes").join("Einkaufsliste 2.md").exists());
         assert_eq!(history_texts(&vault, SAME), [mine]);
+    }
+
+    /// Opened at the copy, either text settles into the note's own file,
+    /// which links lead to, and the copy goes (ADR-0053).
+    #[test]
+    fn a_conflict_settled_at_the_copy_stays_in_the_note_s_file() {
+        for keep_mine in [true, false] {
+            let (dir, vault, mine, copy) = vault_with_copy();
+            let at_copy = vault.read_note("Einkaufsliste 2.md").unwrap();
+            assert_eq!(
+                at_copy.conflicts[0].copy_path.as_deref(),
+                Some("Einkaufsliste.md")
+            );
+            let (text, lost) = if keep_mine {
+                (&at_copy.text, &mine)
+            } else {
+                (&mine, &copy)
+            };
+            let after = vault
+                .resolve_conflict("Einkaufsliste 2.md", text, &at_copy.hash)
+                .unwrap();
+            assert_eq!(after.path, "Einkaufsliste.md");
+            assert_eq!(front_matter::body(&after.text), front_matter::body(text));
+            assert_eq!(front_matter::get(&after.text, "id").as_deref(), Some(SAME));
+            assert!(after.conflicts.is_empty());
+            assert!(!dir.path().join("notes").join("Einkaufsliste 2.md").exists());
+            assert_eq!(&history_texts(&vault, SAME), std::slice::from_ref(lost));
+        }
     }
 
     /// Deletes like `Uncoordinated`, but another device saves the file first.

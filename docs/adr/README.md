@@ -66,3 +66,4 @@ This folder records every significant architectural decision of the project, one
 | [0050](0050-the-default-vault-on-a-second-device-and-on-the-mac.md) | The default vault on a second device and on the Mac | Accepted | 2026-11-26 |
 | [0051](0051-the-manual-links-its-notes-by-relative-links.md) | The manual links its notes by relative links, and is built into the app | Accepted | 2026-11-27 |
 | [0052](0052-how-a-book-is-exported.md) | How a book is exported: its contents always, and headings left empty go | Accepted | 2026-11-28 |
+| [0053](0053-a-settled-note-stays-in-its-first-file.md) | A settled note stays in its first file, and the manual update ignores `modified` | Accepted | 2026-11-29 |

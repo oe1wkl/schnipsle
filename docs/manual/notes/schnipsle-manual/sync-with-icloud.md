@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW027ZQ93MNEXYW1HE9
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-11-29T14:00:00+01:00
 ---
 
 # Sync with iCloud
@@ -48,7 +48,7 @@ If the note was deleted on the other device, **Use other version** puts your tex
 - **Use other version** takes the other device's text;
 - **Show the other version** lets you read it first.
 
-**Copies.** Sometimes iCloud keeps both versions as two files, such as `shopping-list.md` and `shopping-list 2.md`. Schnipsle sees that they are one note (they have the same `id`) and says that the second is a copy with different text. Besides keeping either version, you can **Keep both as separate notes**; the later one then gets an `id` of its own.
+**Copies.** Sometimes iCloud keeps both versions as two files, such as `shopping-list.md` and `shopping-list 2.md`. Schnipsle sees that they are one note (they have the same `id`) and says that the second is a copy with different text. Open either of the two and keep either version: the note stays in the file made first, `shopping-list.md`, which links lead to, and the other file goes. You can also **Keep both as separate notes**; the later one then gets an `id` of its own.
 
 Until you choose, the note stays open, so nothing gets lost by going to another note. On the Mac, Schnipsle asks before it quits with a choice still open.
 
