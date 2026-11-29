@@ -1,6 +1,6 @@
 # ADR-0025: DOCX and EPUB through Pandoc
 
-- Status: Accepted; the reference document and style sheet given to Pandoc, the fonts and code highlighting changed by [ADR-0055](0055-docx-and-epub-from-our-own-reference-files.md)
+- Status: Accepted; the reference document and style sheet given to Pandoc, the fonts and code highlighting changed by [ADR-0055](0055-docx-and-epub-from-our-own-reference-files.md); the legal check of ADR-0005 done in [`pandoc-licence.md`](../design/pandoc-licence.md) (2026-11-29)
 - Date: 2026-11-05
 - Deciders: Willi Kraml
 - Related: F-13, ADR-0005, ADR-0010, ADR-0021, ADR-0023
