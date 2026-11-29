@@ -1,6 +1,6 @@
 # ADR-0054: A list of third-party licences, made by a script and shown in the app
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 - Deciders: Willi Kraml
 - Related: N-07, ADR-0005, ADR-0010, ADR-0045
