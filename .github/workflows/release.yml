@@ -1,0 +1,145 @@
+# A tag vX.Y.Z on main makes a draft GitHub release of the Mac app (ADR-0056):
+# built for Apple silicon (ADR-0045), signed with Developer ID, notarized and
+# stapled, with the signed update archive and latest.json for the updater
+# (ADR-0036). The owner checks the draft and publishes it; installed apps see
+# a release only then. How to release: docs/dev-setup.md, "Releasing".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    name: Mac app (Apple silicon)
+    runs-on: macos-latest
+    # The secrets live in this environment, which only tags v* may use.
+    environment: release
+    permissions:
+      contents: write # to make the draft release
+    env:
+      # Not secret: the certificate's name and team are in every signed app.
+      APPLE_SIGNING_IDENTITY: "Developer ID Application: Willibald Kraml (F44LJ6Y4F9)"
+      APPLE_TEAM_ID: F44LJ6Y4F9
+      TARGET: aarch64-apple-darwin
+      BUNDLE: target/aarch64-apple-darwin/release/bundle
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # to see whether the tag is on main
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: The tag is on main and is the version in the files
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+          node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Release notes from CHANGELOG.md
+        run: node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"
+
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup target add "$TARGET" && rustup show active-toolchain
+      - run: pnpm install --frozen-lockfile
+
+      - name: App Store Connect API key for notarytool
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/keys/AuthKey.p8" >> "$GITHUB_ENV"
+
+      # Tauri imports the certificate into a keychain of its own, signs the app
+      # with the hardened runtime, has it notarized and staples it, then makes
+      # the DMG (signed) and the update archive (signed with the update key).
+      - name: Build, sign and notarize the app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: >-
+          pnpm tauri build --target "$TARGET" --bundles app,dmg
+          --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      # Tauri signs the DMG but does not notarize it.
+      - name: Notarize and staple the DMG
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          dmg="$BUNDLE/dmg/Schnipsle_${VERSION}_aarch64.dmg"
+          xcrun notarytool submit "$dmg" --wait --output-format json \
+            --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" \
+            | tee "$RUNNER_TEMP/notary.json"
+          if [ "$(jq -r .status "$RUNNER_TEMP/notary.json")" != "Accepted" ]; then
+            echo "::error::Apple did not accept the DMG; see notarytool log $(jq -r .id "$RUNNER_TEMP/notary.json")"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+
+      # Tauri only warns when it skips notarization, so check what Gatekeeper
+      # sees, in the app, the DMG and the app inside the update archive.
+      - name: Check signatures, notarization and the update archive
+        run: |
+          app="$BUNDLE/macos/Schnipsle.app"
+          dmg="$BUNDLE/dmg/Schnipsle_${VERSION}_aarch64.dmg"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime'
+          codesign --display --entitlements - --xml "$app" | grep -q "com.apple.security.automation.apple-events"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          mkdir "$RUNNER_TEMP/update"
+          tar -xzf "$BUNDLE/macos/Schnipsle.app.tar.gz" -C "$RUNNER_TEMP/update"
+          xcrun stapler validate "$RUNNER_TEMP/update/Schnipsle.app"
+          base64 -d < "$BUNDLE/macos/Schnipsle.app.tar.gz.sig" | grep -q "version:$VERSION"
+
+      - name: Write latest.json for the updater
+        run: |
+          jq -n \
+            --arg version "$VERSION" \
+            --rawfile notes "$RUNNER_TEMP/notes.md" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --rawfile signature "$BUNDLE/macos/Schnipsle.app.tar.gz.sig" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Schnipsle.app.tar.gz" \
+            '{version: $version, notes: ($notes | rtrimstr("\n")), pub_date: $date,
+              platforms: {"darwin-aarch64": {signature: ($signature | rtrimstr("\n")), url: $url}}}' \
+            > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Schnipsle $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$BUNDLE/dmg/Schnipsle_${VERSION}_aarch64.dmg" \
+            "$BUNDLE/macos/Schnipsle.app.tar.gz" \
+            "$BUNDLE/macos/Schnipsle.app.tar.gz.sig" \
+            "$RUNNER_TEMP/latest.json" \
+            ui/public/third-party-licences.html
+
+      - name: Remove the API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
