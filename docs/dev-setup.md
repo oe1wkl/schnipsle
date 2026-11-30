@@ -65,6 +65,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `pnpm check` | TypeScript type check, ESLint, Prettier |
 | `cargo deny check` | Dependency licences and security advisories |
 | `pnpm licences` | Write `ui/public/third-party-licences.html` again; needed after every dependency change, or CI fails (`--check`, ADR-0054). In a fresh checkout run `cargo fetch --locked` first |
+| `node scripts/release-notes.mjs X.Y.Z` | Print the notes of version X.Y.Z from `CHANGELOG.md`, as the release job takes them (§10) |
 | `scripts/make-icons.sh` | Regenerate all app icons from the SVG masters in `src-tauri/icons/source/` (macOS grid and full-bleed iOS) |
 
 ## 6. iOS
@@ -122,3 +123,54 @@ Then install rustup, Node (per `.nvmrc`) and pnpm, and run `pnpm install && pnpm
 ## 9. Android (later)
 
 Android Studio, the NDK and a JDK are only needed once Android work starts; see the [Tauri prerequisites](https://v2.tauri.app/guides/prerequisites/).
+
+## 10. Releasing the Mac app
+
+A tag `vX.Y.Z` on `main` starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It builds the app for Apple silicon and signs it with Developer ID, has the app and the DMG notarized and stapled, and signs the update archive. It then makes a **draft** GitHub release. Nothing reaches users until the owner publishes that draft (ADR-0056).
+
+### 10.1 Once: certificates, keys and secrets
+
+These are the owner's tasks. Keep a copy of every key outside GitHub, and never commit one.
+
+1. **Developer ID Application certificate.** Only the account holder can make it, at <https://developer.apple.com/account/resources/certificates> (Xcode may show the holder as Admin only). Install it in the login keychain. Then export it with its private key as a `.p12` file with a password, from Keychain Access (in German, "Schlüsselbundverwaltung").
+2. **App Store Connect API key** for `notarytool`. In App Store Connect › Users and Access › Integrations › Team Keys, add a key with the Developer role. Download `AuthKey_<KEY ID>.p8`, which is offered only once. Note the key ID and the issuer ID shown above the list.
+3. **Update key** (ADR-0036). In the repository folder, run `pnpm tauri signer generate -w ~/.tauri/schnipsle-updater.key`. Its public half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. If the private key or its password is lost, the installed apps accept no further update, so keep both safe.
+4. **Environment `release`.** In GitHub › Settings › Environments, make an environment `release`. Under "Deployment branches and tags", choose "Selected branches and tags" and add the tag rule `v*`. Then set its secrets, for example with `gh` from the repository folder:
+
+   | Secret | Value | For example |
+   | --- | --- | --- |
+   | `APPLE_CERTIFICATE` | the `.p12`, in base64 | `base64 -i DeveloperID.p12 \| gh secret set APPLE_CERTIFICATE --env release` |
+   | `APPLE_CERTIFICATE_PASSWORD` | the `.p12`'s password | `gh secret set APPLE_CERTIFICATE_PASSWORD --env release` (asks for it) |
+   | `APPLE_API_KEY` | the key ID | `gh secret set APPLE_API_KEY --env release` |
+   | `APPLE_API_ISSUER` | the issuer ID | `gh secret set APPLE_API_ISSUER --env release` |
+   | `APPLE_API_KEY_P8` | the `.p8` file's text | `gh secret set APPLE_API_KEY_P8 --env release < AuthKey_<KEY ID>.p8` |
+   | `TAURI_SIGNING_PRIVATE_KEY` | the update key file's text | `gh secret set TAURI_SIGNING_PRIVATE_KEY --env release < ~/.tauri/schnipsle-updater.key` |
+   | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | its password | `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release` |
+
+   The signing identity and the team ID (`F44LJ6Y4F9`) are not secret; they are in the workflow.
+
+### 10.2 Each release
+
+1. **Version.** On a branch, set the new version in `Cargo.toml` (`[workspace.package]`), `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/gen/apple/project.yml` and `src-tauri/gen/apple/schnipsle_iOS/Info.plist`. Run `cargo update -w` for `Cargo.lock`. Betas are 0.9.x, and every version is three plain numbers. `pnpm check` fails while the versions differ.
+2. **Notes.** In `CHANGELOG.md`, move the entries under "Unreleased" into a new section `## [X.Y.Z] - YYYY-MM-DD` below it, and leave "Unreleased" empty. Users read this section in the update dialog and on the release. `node scripts/release-notes.mjs X.Y.Z` prints it as the job will take it.
+3. **Merge** the pull request into `main`.
+4. **Tag** the merge on `main` and push the tag:
+
+   ```sh
+   git switch main && git pull
+   git tag -a vX.Y.Z -m "Schnipsle X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+5. **Wait for the job** (Actions › Release). Notarization usually takes a few minutes. The job fails if any of these is true:
+   - the tag is not on `main`, or is not the version in the files;
+   - the CHANGELOG has no section for the version;
+   - Apple refuses the app or the DMG;
+   - Gatekeeper does not accept what was built.
+6. **Check the draft** under Releases. It should hold the DMG, `Schnipsle.app.tar.gz` with its `.sig`, `latest.json` and `third-party-licences.html`.
+   - Download the DMG, open it and drag the app to Applications. It must start without a Gatekeeper warning.
+   - `spctl -a -vv /Applications/Schnipsle.app` must say "Notarized Developer ID".
+   - Read the notes.
+7. **Publish** the draft as a normal release: "Set as the latest release" on, "Set as a pre-release" **off**, betas included. The updater reads `releases/latest/download/latest.json`, which skips pre-releases and drafts. Installed apps find the new version at their next daily check, or at once with Check for Updates….
+
+If the job fails, or the draft is wrong, delete the draft and the tag (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`). Fix it on `main` and tag again. Once a release is published, never replace its files. Release a new version instead.
