@@ -60,7 +60,9 @@ pub use retag::{
     TagRename,
 };
 pub use search::{SearchHit, SnippetPart};
-pub use settings::{Change, Deviation, DeviceSettings, Setting, VaultSettings};
+pub use settings::{
+    Change, Deviation, DeviceSettings, Setting, UPDATE_CHECK_EVERY_MS, VaultSettings,
+};
 pub use settle::OtherUsed;
 pub use smart_folders::{FolderSort, SmartFolder, SmartFolderError, SmartFolders};
 pub use strays::{MovedNotes, StrayNotes};

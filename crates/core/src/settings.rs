@@ -248,6 +248,10 @@ fn current_hash(file: &Path) -> Result<Option<String>> {
 const PANDOC: &str = "pandoc";
 const CHECK_FOR_UPDATES: &str = "checkForUpdates";
 const MANUAL_NOTICED: &str = "manualNoticed";
+const UPDATES_CHECKED: &str = "updatesChecked";
+
+/// How long the app waits between two update checks of its own (ADR-0036).
+pub const UPDATE_CHECK_EVERY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// The settings of this device, as JSON in the app's own folder (ADR-0039).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -321,6 +325,29 @@ impl DeviceSettings {
     pub fn set_check_for_updates(&mut self, on: bool) {
         self.values
             .insert(CHECK_FOR_UPDATES.to_owned(), Value::Bool(on));
+    }
+
+    /// When the app last looked for updates, in ms since the epoch.
+    #[must_use]
+    pub fn updates_checked(&self) -> Option<u64> {
+        self.values.get(UPDATES_CHECKED).and_then(Value::as_u64)
+    }
+
+    /// Notes that the app looked for updates at `now_ms`.
+    pub fn set_updates_checked(&mut self, now_ms: u64) {
+        self.values
+            .insert(UPDATES_CHECKED.to_owned(), Value::from(now_ms));
+    }
+
+    /// Whether the app should look for updates at `now_ms` on its own: only
+    /// while the check is on, and at most once a day (ADR-0036). A last check
+    /// in the future, after the clock was turned back, counts as due.
+    #[must_use]
+    pub fn update_check_due(&self, now_ms: u64) -> bool {
+        self.check_for_updates()
+            && self
+                .updates_checked()
+                .is_none_or(|last| last > now_ms || now_ms - last >= UPDATE_CHECK_EVERY_MS)
     }
 
     /// The fingerprint of the manual this device last told the user about
@@ -543,6 +570,31 @@ mod tests {
         );
         assert_eq!(text.get(PANDOC), None);
         assert_eq!(text.get(CHECK_FOR_UPDATES), Some(&Value::Bool(false)));
+    }
+
+    #[test]
+    fn updates_are_checked_at_most_once_a_day_and_only_while_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let now = 1_800_000_000_000;
+        let mut settings = DeviceSettings::load(&file).unwrap();
+        assert_eq!(settings.updates_checked(), None);
+        assert!(settings.update_check_due(now));
+
+        settings.set_updates_checked(now);
+        settings.save(&file).unwrap();
+        let mut settings = DeviceSettings::load(&file).unwrap();
+        assert_eq!(settings.updates_checked(), Some(now));
+        assert!(!settings.update_check_due(now));
+        assert!(!settings.update_check_due(now + UPDATE_CHECK_EVERY_MS - 1));
+        assert!(settings.update_check_due(now + UPDATE_CHECK_EVERY_MS));
+        assert!(
+            settings.update_check_due(now - 1),
+            "the clock was turned back"
+        );
+
+        settings.set_check_for_updates(false);
+        assert!(!settings.update_check_due(now + 2 * UPDATE_CHECK_EVERY_MS));
     }
 
     #[test]

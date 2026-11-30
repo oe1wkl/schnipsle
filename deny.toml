@@ -30,6 +30,13 @@ allow = [
   "MPL-2.0",
 ]
 
+# Mozilla's root certificates, as data under a permissive licence. Only TLS on
+# targets other than Apple's (rustls-platform-verifier, via reqwest for the
+# updater, ADR-0036) uses them; the Mac and the iPhone ask the system instead.
+[[licenses.exceptions]]
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]
+
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"

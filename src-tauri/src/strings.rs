@@ -22,6 +22,8 @@ pub struct MenuText {
     pub update_manual: &'static str,
     /// Help › Third-Party Licences (ADR-0054).
     pub licences: &'static str,
+    /// Check for Updates… in the app menu (ADR-0036).
+    pub check_updates: &'static str,
     /// "Quit", followed by the app's name on macOS.
     pub quit: &'static str,
 }
@@ -40,6 +42,7 @@ const EN: MenuText = MenuText {
     manual: "Manual",
     update_manual: "Update the Manual…",
     licences: "Third-Party Licences",
+    check_updates: "Check for Updates…",
     quit: "Quit",
 };
 
