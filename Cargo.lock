@@ -3504,7 +3504,7 @@ dependencies = [
 
 [[package]]
 name = "schnipsle"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "open",
  "schnipsle-apple",
@@ -3522,7 +3522,7 @@ dependencies = [
 
 [[package]]
 name = "schnipsle-apple"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "block2",
  "objc2",
@@ -3540,7 +3540,7 @@ dependencies = [
 
 [[package]]
 name = "schnipsle-core"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "comrak",
  "getrandom 0.4.3",
@@ -3558,7 +3558,7 @@ dependencies = [
 
 [[package]]
 name = "schnipsle-export"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "comrak",
@@ -3577,7 +3577,7 @@ dependencies = [
 
 [[package]]
 name = "schnipsle-import"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "htmd",
@@ -4410,7 +4410,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-vault-access"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "serde",
  "tauri",

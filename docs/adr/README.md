@@ -70,3 +70,4 @@ This folder records every significant architectural decision of the project, one
 | [0054](0054-a-list-of-third-party-licences.md) | A list of third-party licences, made by a script and shown in the app | Accepted | 2026-11-29 |
 | [0055](0055-docx-and-epub-from-our-own-reference-files.md) | DOCX and EPUB from our own reference files, naming the Noto fonts | Accepted | 2026-11-29 |
 | [0056](0056-versions-and-releases-of-the-mac-app.md) | Versions and releases of the Mac app | Proposed | 2026-11-30 |
+| [0057](0057-macos-26-as-the-minimum.md) | macOS 26 as the minimum | Accepted | 2026-11-30 |

@@ -1,6 +1,6 @@
 # ADR-0002: Target platforms and priorities
 
-- Status: Accepted
+- Status: Accepted; the minimum macOS version set by [ADR-0057](0057-macos-26-as-the-minimum.md)
 - Date: 2026-10-13
 - Deciders: Willi Kraml
 - Related: N-05

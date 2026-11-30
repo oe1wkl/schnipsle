@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  Entitlements of the macOS app, signed with the hardened runtime (ADR-0036,
+  ADR-0056). The app is not sandboxed: it opens a vault anywhere the user picks
+  and starts Pandoc and osascript (ADR-0010, ADR-0019).
+-->
+<plist version="1.0">
+<dict>
+	<!-- Import from Apple Notes asks Notes for note dates and folders (ADR-0019); see NSAppleEventsUsageDescription in Info.plist. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+</dict>
+</plist>
