@@ -51,8 +51,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.1.0
-        CFBundleVersion: "0.1.0"
+        CFBundleShortVersionString: 0.9.0
+        CFBundleVersion: "0.9.0"
     entitlements:
       path: schnipsle_iOS/schnipsle_iOS.entitlements
     scheme:

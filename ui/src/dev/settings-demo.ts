@@ -93,7 +93,7 @@ function series(kind: string, times: number[], detail: MeasureSeries["recent"][0
 function diagnostics(): Diagnostics {
   const unmeasured = params.has("unmeasured");
   return {
-    version: "0.1.0",
+    version: "0.9.0",
     device: params.has("ios") ? "iPhone18,1" : "Mac16,10",
     system: params.has("ios") ? "ios 27.1" : "macos 27.2",
     memory: unmeasured ? null : { now: 84_300_000, peak: 131_900_000 },
