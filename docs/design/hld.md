@@ -20,7 +20,7 @@ Non-goals for version 1: real-time collaboration, a hosted sync service, WYSIWYG
 
 | Platform           | Priority     |
 | ------------------ | ------------ |
-| macOS              | Must         |
+| macOS (26+)        | Must         |
 | iOS / iPadOS (16+) | Must         |
 | Linux              | Desirable    |
 | Android            | Desirable    |
