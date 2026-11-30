@@ -17,6 +17,8 @@ mod smart_folders;
 mod songs;
 #[cfg(desktop)]
 mod strings;
+#[cfg(desktop)]
+mod updating;
 mod vault_location;
 mod watching;
 
@@ -964,6 +966,7 @@ fn extract_tags(markdown: &str) -> Vec<Tag> {
 /// back, so the open note would not be saved first (ADR-0042 rule 3).
 /// Everything else is a standard system item.
 #[cfg(desktop)]
+#[allow(clippy::too_many_lines, reason = "the whole menu bar, in its order")]
 fn install_menu(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
@@ -1055,6 +1058,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
                 &update_manual,
                 &separator()?,
                 &licences,
+                &MenuItem::with_id(app, "check-updates", text.check_updates, true, None::<&str>)?,
                 &PredefinedMenuItem::about(app, None, Some(about))?,
             ],
         )?;
@@ -1087,6 +1091,7 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "manual"
             | "update-manual"
             | "licences"
+            | "check-updates"
     ) {
         let _ = app.emit("menu", id);
     } else if id == "quit" && closing::may_close(app) {
@@ -1106,7 +1111,8 @@ fn quit_item(app: &tauri::App) -> tauri::Result<tauri::menu::MenuItem<tauri::Wry
     tauri::menu::MenuItem::with_id(app, "quit", label, true, Some("CmdOrCtrl+Q"))
 }
 
-/// The application menu of macOS, with Settings… (ADR-0039).
+/// The application menu of macOS, with Check for Updates… (ADR-0036) and
+/// Settings… (ADR-0039).
 #[cfg(target_os = "macos")]
 fn app_menu(
     app: &tauri::App,
@@ -1120,6 +1126,13 @@ fn app_menu(
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(about))?,
+            &MenuItem::with_id(
+                app,
+                "check-updates",
+                strings::menu().check_updates,
+                true,
+                None::<&str>,
+            )?,
             &separator()?,
             &MenuItem::with_id(
                 app,
@@ -1155,6 +1168,8 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updating::Updates::default())
         .setup(|app| {
             install_menu(app)?;
             #[cfg(target_os = "macos")]
@@ -1253,7 +1268,15 @@ pub fn run() {
             importing::read_apple_notes_metadata,
             measuring::ui_started,
             measuring::ui_measured,
-            measuring::diagnostics
+            measuring::diagnostics,
+            #[cfg(desktop)]
+            updating::updates_if_due,
+            #[cfg(desktop)]
+            updating::check_for_updates,
+            #[cfg(desktop)]
+            updating::install_update,
+            #[cfg(desktop)]
+            updating::restart_after_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building Schnipsle")

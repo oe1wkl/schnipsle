@@ -92,6 +92,12 @@
       </details>
     </div>
 
+    <div id="update-banner" class="banner" role="status" hidden>
+      <span id="update-banner-text"></span>
+      <button id="update-banner-show" type="button" data-text="updates.show"></button>
+      <button id="update-banner-later" type="button" data-text="common.notNow"></button>
+    </div>
+
     <div id="read-only" class="banner" role="status" hidden>
       <span id="read-only-text"></span>
     </div>
@@ -760,6 +766,22 @@
         <div class="folder-buttons">
           <span class="spacer"></span>
           <button id="licences-close" type="button" data-text="common.done"></button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="update-dialog" class="import-dialog update-dialog" aria-labelledby="update-title">
+      <div class="import">
+        <h2 id="update-title"></h2>
+        <p id="update-text"></p>
+        <section id="update-notes-section" aria-labelledby="update-notes-title" hidden>
+          <h3 id="update-notes-title" data-text="updates.notes"></h3>
+          <div id="update-notes" class="update-notes" tabindex="0"></div>
+        </section>
+        <progress id="update-progress" max="1" data-label="updates.downloading" hidden></progress>
+        <div class="folder-buttons">
+          <span class="spacer"></span>
+          <button id="update-later" type="button" data-text="updates.later"></button>
+          <button id="update-go" type="button"></button>
         </div>
       </div>
     </dialog>

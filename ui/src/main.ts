@@ -14,6 +14,7 @@ import { createImageCache, fileName } from "./images";
 import { createImport } from "./import";
 import { createImports } from "./imports";
 import { openLicences } from "./licences";
+import { checkForUpdates, updatesAfterStart } from "./updates";
 import { createSettings } from "./settings";
 import { createRetag } from "./retag";
 import { createSidebar, type ListFilter } from "./sidebar";
@@ -1773,7 +1774,9 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "manual") void openManual();
   else if (event.payload === "update-manual") void updateManual();
   else if (event.payload === "licences") openLicences();
+  else if (event.payload === "check-updates") checkForUpdates();
 });
+updatesAfterStart();
 
 /** Runs a check after any save in progress, so a save's own echo is not mistaken for a change. */
 function queueCheck(changes?: VaultChanges): void {

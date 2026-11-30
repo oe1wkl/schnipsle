@@ -83,6 +83,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - iPhone: a tap on a link opens it, as ⌘-click does on the Mac (links to web pages and files still cannot be opened there); in the line being edited a tap edits the link as before.
 - Tables in the live preview show the inline formatting of their cells (code, bold, italic, strikethrough, links as their text) and keep their words whole; a table too wide for the screen scrolls sideways instead of breaking words in the middle.
 - The licences of the components Schnipsle is built with (Rust crates, JavaScript packages, the piano sounds) are in the app: Settings › Show the licences, and Help › Third-Party Licences on the Mac (ADR-0054). `pnpm licences` writes the page from the dependencies, and CI checks that it is up to date.
+- Updates on the Mac (ADR-0036): a little after it starts, and at most once a day while Settings › Check for updates once a day is on, Schnipsle asks GitHub whether a newer version exists. A bar says when there is one; **Show** lists what is new. **Check for Updates…** in the Schnipsle menu asks at once. A new version is installed only after **Install**, checked against the project's update key, and runs after **Restart Now**, which saves the open note first.
 
 ### Changed
 

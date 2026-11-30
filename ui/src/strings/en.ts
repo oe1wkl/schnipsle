@@ -48,6 +48,8 @@ export const en = {
     notATag: (name: string) =>
       `#${name} is not a tag: use letters, digits, _, - and / between levels`,
     tagIntoItself: () => "A tag cannot be moved into one of its own subtags",
+    updateCheck: (detail: string) => `Could not look for updates: ${detail}`,
+    updateInstall: (detail: string) => `The update could not be installed: ${detail}`,
   },
 
   app: {
@@ -828,6 +830,29 @@ export const en = {
       "others, under their own licences.",
     open: "Show the licences",
     dialogTitle: "Third-party licences",
+  },
+
+  /** Updates of the Mac app (ADR-0036): the banner after a check, and the dialog. */
+  updates: {
+    available: (version: string) => `Schnipsle ${version} is available.`,
+    show: "Show",
+    title: (version: string) => `Schnipsle ${version}`,
+    youHave: (current: string) =>
+      `You have version ${current}. Install the new version? Schnipsle restarts only when you ` +
+      `say so.`,
+    notes: "What’s new",
+    noNotes: "This version came without notes.",
+    install: "Install",
+    later: "Later",
+    downloading: "Downloading…",
+    installed: (version: string) =>
+      `Version ${version} is installed and runs after a restart. The open note is saved first.`,
+    restart: "Restart Now",
+    checking: "Looking for updates…",
+    upToDateTitle: "No update",
+    upToDate: (current: string) => `Schnipsle ${current} is the newest version.`,
+    failedTitle: "Updates",
+    ok: "OK",
   },
 
   diagnostics: {
