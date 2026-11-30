@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+The first beta of Schnipsle for the Mac. It needs a Mac with Apple silicon and macOS 26 or later. Your notes are plain Markdown files in a folder you choose, organized by hashtags and saved searches instead of folders.
+
+### What it does
+
+- **Notes:** an editor that shows Markdown formatted as you type, with tables, pictures and other attachments, and links you open with ⌘-click. Pin notes to keep them on top.
+- **Tags and search:** every `#tag` in a note becomes a folder in the sidebar, nested and combined with others, and can be renamed or merged across all notes. Search the full text, tags and dates, and save a search as a smart folder.
+- **History and trash:** earlier versions of every note are kept, and you can compare and restore them. Deleted notes go to the trash, from which they can be restored.
+- **Vaults and sync:** at the first start Schnipsle makes a vault "Schnipsle" with the manual in it. Any folder can be a vault, also one in iCloud Drive or another synced folder. When two devices change the same note, a banner lets you choose which version to keep, and the other one goes into the history.
+- **Music:** ABC scores are engraved and played on a piano that works offline. ChordPro song sheets show the chords over the words and can be transposed.
+- **Export:** HTML, PDF and ODT, plus Word and EPUB when Pandoc is installed. Export one note, many notes or a book, and share it from the export dialog.
+- **Import:** from Apple Notes, Simplenote, HTML pages and Markdown files, with a preview of what will happen, and Undo.
+- **Updates:** Schnipsle looks for a new version once a day and installs it only when you say so. Settings › Check for updates once a day turns this off; Check for Updates… in the Schnipsle menu looks at once.
+
+### Good to know
+
+- This is a beta. Keep a backup of notes you cannot lose, as you would with any new app.
+- The notes are ordinary `.md` files, which any text editor can open. Schnipsle keeps its own data (history, trash, settings) in the vault's `.notesapp` folder.
+- The menus and dialogs are in English for now.
+- The iPhone app will follow through TestFlight.
+- Schnipsle needs no account and works offline. The update check is the only thing it asks the internet.
+
+Please report problems and ideas at <https://github.com/oe1wkl/schnipsle/issues>.
+
+## Development before 0.9.0
+
+What was built before the first beta, kept as a record.
+
 ### Added
 
 - Repository foundation: Cargo workspace (`schnipsle-core`, `-import`, `-export`, Tauri 2 shell), TypeScript UI, CI, dependency licence checks, macOS bootstrap script.
