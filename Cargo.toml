@@ -62,3 +62,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Build scripts and proc macros run only while building and never ship, so
+# they are not stripped. Rust 1.97 writes broken proc-macro libraries when it
+# strips them with a macOS deployment target set, which Tauri always sets
+# (26.0, ADR-0057): "can't find crate" or "mis-aligned LINKEDIT string pool".
+[profile.release.build-override]
+strip = false
