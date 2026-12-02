@@ -224,10 +224,10 @@ mod tests {
         let file = dir.path().join("notes/.N.md.tmp-1-1");
         fs::write(&file, "x").unwrap();
         let f = fs::File::options().write(true).open(&file).unwrap();
-        f.set_modified(SystemTime::now() - Duration::from_secs(30 * 60))
+        f.set_modified(SystemTime::now() - Duration::from_mins(30))
             .unwrap();
         assert_eq!(vault.clear_leftovers(now()).unwrap().removed, 0);
-        f.set_modified(SystemTime::now() - Duration::from_secs(2 * 60 * 60))
+        f.set_modified(SystemTime::now() - Duration::from_hours(2))
             .unwrap();
         assert_eq!(vault.clear_leftovers(now()).unwrap().removed, 1);
     }

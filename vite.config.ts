@@ -17,7 +17,8 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: host || false,
-    ...(host ? { hmr: { protocol: "ws", host, port: 1421 } } : {}),
+    // The WebSocket for hot reload; `server.ws` replaces the deprecated `server.hmr` keys.
+    ...(host ? { ws: { protocol: "ws", host, port: 1421 } } : {}),
     watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"] },
   },
 });

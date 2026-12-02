@@ -106,7 +106,7 @@ The UI never touches files. Platform specifics (folder access, file coordination
 | Concern           | Choice                                                               | Decision           |
 | ----------------- | -------------------------------------------------------------------- | ------------------ |
 | App shell         | Tauri ≥ 2.12 (macOS, iOS; Linux/Android later)                       | ADR-0003           |
-| Core              | Rust, edition 2024, MSRV 1.90                                        | ADR-0003           |
+| Core              | Rust, edition 2024, MSRV 1.94                                        | ADR-0003           |
 | Editor            | CodeMirror 6, inline live preview + source toggle                    | ADR-0007           |
 | Markdown parser   | comrak (CommonMark + GFM)                                            | ADR-0003           |
 | Search            | SQLite FTS5 via rusqlite, per-device cache                           | ADR-0009           |

@@ -68,7 +68,7 @@ mod tests {
                 return;
             }
             assert!(
-                start.elapsed() < Duration::from_secs(180),
+                start.elapsed() < Duration::from_mins(3),
                 "timed out: {what}: {last:?}"
             );
             std::thread::sleep(Duration::from_millis(500));

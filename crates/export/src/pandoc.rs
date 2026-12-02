@@ -136,7 +136,7 @@ fn longest_backtick_run(text: &str) -> usize {
 }
 
 /// How long a conversion may take before the export gives up.
-const LIMIT: Duration = Duration::from_secs(300);
+const LIMIT: Duration = Duration::from_mins(5);
 
 /// Where Homebrew puts Pandoc: an app started from Finder has neither on its `PATH`.
 const USUAL_FOLDERS: [&str; 3] = [

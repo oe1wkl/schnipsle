@@ -52,7 +52,7 @@ Before reporting work as done, run tests, clippy, fmt and `pnpm check`; all must
 - **Core first:** logic goes into `schnipsle-core` with unit tests; `src-tauri` only wraps it as commands. The UI never touches files.
 - **Data safety:** writes are atomic and must not overwrite a note changed elsewhere (format.md §10). Never discard user text silently.
 - **Format changes** need an update of `docs/format.md`, an ADR, and fixtures.
-- **Rust:** edition 2024, MSRV 1.90 (toolchain pinned in `rust-toolchain.toml`), clippy pedantic, `unsafe` forbidden except in the Swift bridge crate and `schnipsle-apple` (ADR-0015: `// SAFETY:` on every block, safe public API), every file starts with `// SPDX-License-Identifier: Apache-2.0`.
+- **Rust:** edition 2024, MSRV 1.94 (toolchain pinned in `rust-toolchain.toml`), clippy pedantic, `unsafe` forbidden except in the Swift bridge crate and `schnipsle-apple` (ADR-0015: `// SAFETY:` on every block, safe public API), every file starts with `// SPDX-License-Identifier: Apache-2.0`.
 - **TypeScript:** strict, ESLint strictTypeChecked, Prettier (width 100).
 - **Licences:** no GPL/AGPL/LGPL/SSPL dependencies (App Store, ADR-0005); cargo-deny and `scripts/check-npm-licenses.mjs` check this. Pandoc may only be called as an external program on desktop, never bundled.
 - **Commits:** Conventional Commits (`feat(core): …`), signed off with `git commit -s`; the commit-msg hook checks both. Do not push, open pull requests or merge without being asked.

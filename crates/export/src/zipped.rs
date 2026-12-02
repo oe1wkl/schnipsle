@@ -182,7 +182,7 @@ mod tests {
         fs::write(folder.join("Tuner.html"), "<p>tuner</p>").unwrap();
         fs::write(folder.join("attachments/ab/kit.png"), [137, 80, 78, 71]).unwrap();
         fs::write(folder.join("Antenna.html"), "<p>antenna</p>").unwrap();
-        let time = UNIX_EPOCH + Duration::from_secs(20_773 * 86_400);
+        let time = UNIX_EPOCH + Duration::from_hours(20_773 * 24);
         let bytes = pack(&folder, "Radio", time).unwrap();
         let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
         let names: Vec<String> = (0..archive.len())
