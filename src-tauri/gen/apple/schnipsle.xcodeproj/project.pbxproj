@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B7E1A0C25D3F48E69A1C0D47 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B7E1A0C25D3F48E69A1C0D48 /* PrivacyInfo.xcprivacy */; };
 		23A4BFD337582905B271EABE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EAD12D6B7FF9DA780A6C783B /* Assets.xcassets */; };
 		41E180690C3BE5CF33DBA441 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ABAD09650AC236BA5AC70E55 /* Security.framework */; };
 		49B2996126093C7BC94D6186 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 314D56357B9EACE6EEDFF7A6 /* QuartzCore.framework */; };
@@ -33,6 +34,7 @@
 		4F3DD121E8BDB4D106708E13 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		68F74EB56ECFC04943016678 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		800950A5AB321D3F9990BF1C /* schnipsle_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = schnipsle_iOS.entitlements; sourceTree = "<group>"; };
+		B7E1A0C25D3F48E69A1C0D48 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9C14F89C69B047BB8FC52407 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		9F5B77983B4D6F34B4EE7466 /* main.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.rs; sourceTree = "<group>"; };
 		ABAD09650AC236BA5AC70E55 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
@@ -67,6 +69,7 @@
 			children = (
 				4F3DD121E8BDB4D106708E13 /* Info.plist */,
 				800950A5AB321D3F9990BF1C /* schnipsle_iOS.entitlements */,
+				B7E1A0C25D3F48E69A1C0D48 /* PrivacyInfo.xcprivacy */,
 			);
 			path = schnipsle_iOS;
 			sourceTree = "<group>";
@@ -211,6 +214,7 @@
 				23A4BFD337582905B271EABE /* Assets.xcassets in Resources */,
 				FC27EACEECBDABAFC91EB2C0 /* LaunchScreen.storyboard in Resources */,
 				6679C94A5AD61766CE4A9846 /* assets in Resources */,
+				B7E1A0C25D3F48E69A1C0D47 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

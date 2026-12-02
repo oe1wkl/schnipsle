@@ -8,7 +8,7 @@
 -->
 <plist version="1.0">
 <dict>
-	<!-- Import from Apple Notes asks Notes for note dates and folders (ADR-0019); see NSAppleEventsUsageDescription in Info.plist. -->
+	<!-- Import from Apple Notes asks Notes for note dates and folders (ADR-0019); see NSAppleEventsUsageDescription in Info.macos.plist. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
 </dict>
