@@ -37,7 +37,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "ios")]
             {
                 use tauri::Manager as _;
-                app.manage(ios::init(api)?);
+                app.manage(ios::init(&api)?);
             }
             #[cfg(not(target_os = "ios"))]
             let _ = (app, api);
