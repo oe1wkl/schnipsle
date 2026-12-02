@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-11-30
+## [0.9.0] - 2026-12-02
 
 The first beta of Schnipsle for the Mac. It needs a Mac with Apple silicon and macOS 26 or later. Your notes are plain Markdown files in a folder you choose, organized by hashtags and saved searches instead of folders.
 
