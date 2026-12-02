@@ -1400,6 +1400,10 @@ mod tests {
         let (dir, vault) = vault();
         let file = dir.path().join("notes").join("n.md");
         fs::write(&file, "Body").unwrap();
+        #[expect(
+            clippy::duration_suboptimal_units,
+            reason = "a Unix timestamp reads best in seconds"
+        )]
         let mtime = UNIX_EPOCH + std::time::Duration::from_secs(1_767_225_600); // 2026-01-01
         fs::File::options()
             .write(true)

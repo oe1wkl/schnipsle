@@ -45,7 +45,7 @@ mod spike {
             print_pdf(page, move |r| *slot.borrow_mut() = Some(r));
             let start = Instant::now();
             while result.borrow().is_none() {
-                assert!(start.elapsed() < Duration::from_secs(60), "no result");
+                assert!(start.elapsed() < Duration::from_mins(1), "no result");
                 NSRunLoop::currentRunLoop()
                     .runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.02));
             }

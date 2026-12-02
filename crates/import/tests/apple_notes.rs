@@ -28,6 +28,10 @@ struct Export {
 fn export_copy() -> Export {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Schnipsle-Import");
+    #[expect(
+        clippy::duration_suboptimal_units,
+        reason = "a Unix timestamp reads best in seconds"
+    )]
     let export_time = UNIX_EPOCH + Duration::from_secs(1_793_225_700); // 2026-10-28T22:15:00Z
     for (name, bytes) in files(&sample().join("export")) {
         let file = path.join(name);

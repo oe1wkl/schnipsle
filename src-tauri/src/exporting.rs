@@ -301,7 +301,7 @@ mod printing {
     use tauri::AppHandle;
 
     /// How long a print may take before the export gives up; a page of 36 MB takes about 2 s.
-    const LIMIT: Duration = Duration::from_secs(300);
+    const LIMIT: Duration = Duration::from_mins(5);
 
     /// Prints on the main thread and waits for it on this one.
     pub struct MainThreadPrinter(pub AppHandle);

@@ -438,7 +438,7 @@ fn open_default_in(
 /// Opens the vault at `path` once iCloud has downloaded its `vault.yaml`, or
 /// listed the folder on this device at all; gives up after a minute.
 fn wait_for_vault(app: &tauri::AppHandle, path: &Path) -> CmdResult<Vault> {
-    const WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+    const WAIT: std::time::Duration = std::time::Duration::from_mins(1);
     const ASK_AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
     let start = std::time::Instant::now();
     let mut asked: Option<std::time::Instant> = None;

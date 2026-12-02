@@ -61,7 +61,7 @@ mod macos {
         print_pdf(page, move |r| *slot.borrow_mut() = Some(r));
         let start = Instant::now();
         while result.borrow().is_none() {
-            assert!(start.elapsed() < Duration::from_secs(60), "no result");
+            assert!(start.elapsed() < Duration::from_mins(1), "no result");
             run_loop_for_a_moment();
         }
         result.borrow_mut().take().unwrap()
@@ -267,7 +267,7 @@ mod macos {
         });
         let start = Instant::now();
         while !exporting.is_finished() {
-            assert!(start.elapsed() < Duration::from_secs(60), "no result");
+            assert!(start.elapsed() < Duration::from_mins(1), "no result");
             if let Ok((job, answer)) = jobs.try_recv() {
                 let page = PdfPage {
                     html: job.html,
