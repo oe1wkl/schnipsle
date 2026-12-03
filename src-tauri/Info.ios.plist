@@ -15,6 +15,10 @@
   UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace: the app's local
   Documents folder shows in Files under "On My iPhone", for the default vault
   without iCloud Drive.
+
+  ITSAppUsesNonExemptEncryption false: the app makes no network connections and
+  uses no encryption of its own, so App Store Connect does not ask about export
+  compliance for every build (ADR-0058).
 -->
 <plist version="1.0">
 <dict>
@@ -39,5 +43,7 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

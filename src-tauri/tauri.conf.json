@@ -32,6 +32,7 @@
     "macOS": {
       "entitlements": "Entitlements.plist",
       "hardenedRuntime": true,
+      "infoPlist": "Info.macos.plist",
       "minimumSystemVersion": "26.0"
     },
     "iOS": {

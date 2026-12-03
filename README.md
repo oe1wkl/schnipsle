@@ -22,6 +22,7 @@ Platforms: macOS and iOS first; Linux and Android planned; Windows possible.
 | [Architecture decisions](docs/adr/README.md) | Why the project is built the way it is                     |
 | [Vault format](docs/format.md)               | The on-disk format, including tags, music and chord syntax |
 | [Development setup](docs/dev-setup.md)       | Tools and commands for macOS (and Linux)                   |
+| [Privacy policy](docs/privacy.md)            | What the apps do with your data: nothing is collected      |
 | [Contributing](CONTRIBUTING.md)              | Workflow, conventions, sign-off                            |
 
 ## Quick start for developers

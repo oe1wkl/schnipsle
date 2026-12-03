@@ -12,7 +12,7 @@ use tauri::{
 tauri::ios_plugin_binding!(init_plugin_vault_access);
 
 pub(crate) fn init<R: Runtime>(
-    api: PluginApi<R, ()>,
+    api: &PluginApi<R, ()>,
 ) -> Result<VaultAccess<R>, Box<dyn std::error::Error>> {
     Ok(VaultAccess(
         api.register_ios_plugin(init_plugin_vault_access)?,

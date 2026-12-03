@@ -1153,11 +1153,20 @@ fn app_menu(
     )
 }
 
-/// Builds and runs the application. Also the iOS/Android entry point.
+/// The iOS and Android entry point. The macro adds a public `start_app` without
+/// docs, which only a private module keeps out of the crate's API.
+#[cfg(mobile)]
+mod mobile {
+    #[tauri::mobile_entry_point]
+    fn start() {
+        super::run();
+    }
+}
+
+/// Builds and runs the application.
 ///
 /// # Panics
 /// Panics if the Tauri runtime cannot start (e.g. no `WebView` available).
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::too_many_lines, reason = "most of it is the list of commands")]
 pub fn run() {
     measuring::note_start();

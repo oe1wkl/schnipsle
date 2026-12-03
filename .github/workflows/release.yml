@@ -2,7 +2,9 @@
 # built for Apple silicon (ADR-0045), signed with Developer ID, notarized and
 # stapled, with the signed update archive and latest.json for the updater
 # (ADR-0036). The owner checks the draft and publishes it; installed apps see
-# a release only then. How to release: docs/dev-setup.md, "Releasing".
+# a release only then. The same tag uploads the iPhone app to App Store Connect
+# for TestFlight (ADR-0058); testers get it only when the owner hands it out.
+# How to release: docs/dev-setup.md, "Releasing".
 name: Release
 
 on:
@@ -106,6 +108,7 @@ jobs:
           codesign --verify --strict --deep --verbose=2 "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime'
           codesign --display --entitlements - --xml "$app" | grep -q "com.apple.security.automation.apple-events"
+          plutil -extract NSAppleEventsUsageDescription raw "$app/Contents/Info.plist"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$dmg"
@@ -139,6 +142,93 @@ jobs:
             "$BUNDLE/macos/Schnipsle.app.tar.gz.sig" \
             "$RUNNER_TEMP/latest.json" \
             ui/public/third-party-licences.html
+
+      - name: Remove the API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+  iphone:
+    name: iPhone app to TestFlight
+    runs-on: macos-latest
+    # The secrets live in this environment, which only tags v* may use.
+    environment: release
+    env:
+      # Not secret: the team is in every signed app.
+      APPLE_DEVELOPMENT_TEAM: F44LJ6Y4F9
+      IPA: src-tauri/gen/apple/build/arm64/Schnipsle.ipa
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # to see whether the tag is on main
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: The tag is on main and is the version in the files
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+          node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          # The build number only grows, and a new run (a tag made again) gets a new one.
+          echo "BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      # App Store Connect takes builds only from an Xcode it still supports.
+      - run: xcodebuild -version
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - run: pnpm install --frozen-lockfile
+
+      - name: App Store Connect API key for altool
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$APPLE_API_KEY.p8"
+          echo "API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/keys" >> "$GITHUB_ENV"
+
+      # Tauri imports the Apple Distribution certificate into a keychain of its
+      # own, installs the App Store profile and signs with both.
+      - name: Build and sign the app for the App Store
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+        run: >-
+          pnpm tauri ios build --ci --export-method app-store-connect
+          --config "{\"bundle\":{\"iOS\":{\"bundleVersion\":\"$BUILD\"}}}"
+
+      - name: Check version, build number, privacy manifest and signature
+        run: |
+          mkdir "$RUNNER_TEMP/ipa"
+          unzip -q "$IPA" -d "$RUNNER_TEMP/ipa"
+          app="$RUNNER_TEMP/ipa/Payload/Schnipsle.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$BUILD"
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = "false"
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          codesign --verify --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -q "Authority=Apple Distribution"
+          codesign --display --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
+          grep -q "iCloud.cc.kraml.schnipsle" "$RUNNER_TEMP/entitlements.plist"
+          # A development build would use the iCloud container of the development environment.
+          test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.icloud-container-environment" "$RUNNER_TEMP/entitlements.plist")" = "Production"
+
+      - name: Validate and upload to App Store Connect
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          xcrun altool --validate-app "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+          xcrun altool --upload-package "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+          echo "Uploaded Schnipsle $VERSION ($BUILD); App Store Connect processes it before TestFlight shows it." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the API key
         if: always()

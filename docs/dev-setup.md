@@ -62,6 +62,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `pnpm tauri ios dev --open --host` | Build for your iPhone and open Xcode; see §6 |
 | `cargo test --workspace` | Rust tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Rust lints, as in CI |
+| `cargo clippy --workspace --all-targets --target aarch64-apple-ios -- -D warnings` | The same for the iPhone's code, as in CI |
 | `pnpm check` | TypeScript type check, ESLint, Prettier |
 | `cargo deny check` | Dependency licences and security advisories |
 | `pnpm licences` | Write `ui/public/third-party-licences.html` again; needed after every dependency change, or CI fails (`--check`, ADR-0054). In a fresh checkout run `cargo fetch --locked` first |
@@ -102,6 +103,8 @@ Troubleshooting:
 
 Minimum iOS version: 16 (ADR-0002).
 
+`Info.plist` keys: `src-tauri/Info.ios.plist` goes into the iPhone app, `src-tauri/Info.macos.plist` into the Mac app (ADR-0058). Do not add a `src-tauri/Info.plist`: Tauri would merge it into both. The build writes the iPhone keys into `src-tauri/gen/apple/schnipsle_iOS/Info.plist`, which is committed with them, so a build leaves no change behind.
+
 ## 7. Commit conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/) subjects: `feat(core): …`, `fix(ui): …`, `docs(adr): …`.
@@ -126,7 +129,7 @@ Android Studio, the NDK and a JDK are only needed once Android work starts; see 
 
 ## 10. Releasing the Mac app
 
-A tag `vX.Y.Z` on `main` starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It builds the app for Apple silicon and signs it with Developer ID, has the app and the DMG notarized and stapled, and signs the update archive. It then makes a **draft** GitHub release. Nothing reaches users until the owner publishes that draft (ADR-0056).
+A tag `vX.Y.Z` on `main` starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It builds the app for Apple silicon and signs it with Developer ID, has the app and the DMG notarized and stapled, and signs the update archive. It then makes a **draft** GitHub release. Nothing reaches users until the owner publishes that draft (ADR-0056). The same tag uploads the iPhone app to TestFlight (§11).
 
 ### 10.1 Once: certificates, keys and secrets
 
@@ -174,3 +177,37 @@ These are the owner's tasks. Keep a copy of every key outside GitHub, and never 
 7. **Publish** the draft as a normal release: "Set as the latest release" on, "Set as a pre-release" **off**, betas included. The updater reads `releases/latest/download/latest.json`, which skips pre-releases and drafts. Installed apps find the new version at their next daily check, or at once with Check for Updates….
 
 If the job fails, or the draft is wrong, delete the draft and the tag (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`). Fix it on `main` and tag again. Once a release is published, never replace its files. Release a new version instead.
+
+## 11. Releasing the iPhone app
+
+The tag of §10.2 also starts the job "iPhone app to TestFlight" in the same workflow (ADR-0058). It builds the app for the App Store, signs it with the Apple Distribution certificate, and checks the version, the build number, the privacy manifest and the iCloud container. It then has App Store Connect validate the app and uploads it. The build number is the workflow's run number. Testers get the build only when you add it to a TestFlight group. The store gets it only when you submit it for review.
+
+### 11.1 Once: App ID, certificate, profile and the store record
+
+These are the owner's tasks, on <https://developer.apple.com/account/resources> and in [App Store Connect](https://appstoreconnect.apple.com). Keep a copy of the certificate outside GitHub.
+
+1. **App ID.** Under Identifiers, `cc.kraml.schnipsle` must exist with the capability iCloud (CloudKit not needed), and the container `iCloud.cc.kraml.schnipsle` assigned to it. Xcode made both for development builds; check that they are there.
+2. **Apple Distribution certificate.** Under Certificates, add an "Apple Distribution" certificate. Install it in the login keychain, then export it with its private key as a `.p12` file with a password, from Keychain Access ("Schlüsselbundverwaltung"). It is valid for a year.
+3. **Provisioning profile.** Under Profiles, add a profile of the type "App Store Connect" for the App ID `cc.kraml.schnipsle` and the Apple Distribution certificate. Name it "Schnipsle App Store" and download the `.mobileprovision` file. It expires with the certificate. Make it again whenever the certificate or the App ID's capabilities change.
+4. **The app in App Store Connect.** Under Apps, add a new app: platform iOS, name "Schnipsle", the bundle ID `cc.kraml.schnipsle` and the SKU `schnipsle`. Fill in App Information, App Privacy ("Data Not Collected") and the age rating from the drafts in [`app-store.md`](app-store.md).
+5. **The API key may upload.** The key of §10.1 has the Developer role, which should be allowed to upload builds. If the upload is refused for lack of access, make a key with the App Manager role and replace the secrets `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_P8`.
+6. **Secrets** in the environment `release`, from the repository folder:
+
+   | Secret | Value | For example |
+   | --- | --- | --- |
+   | `IOS_CERTIFICATE` | the Apple Distribution `.p12`, in base64 | `base64 -i AppleDistribution.p12 \| gh secret set IOS_CERTIFICATE --env release` |
+   | `IOS_CERTIFICATE_PASSWORD` | the `.p12`'s password | `gh secret set IOS_CERTIFICATE_PASSWORD --env release` (asks for it) |
+   | `IOS_MOBILE_PROVISION` | the profile, in base64 | `base64 -i Schnipsle_App_Store.mobileprovision \| gh secret set IOS_MOBILE_PROVISION --env release` |
+
+7. **TestFlight.** Under TestFlight, add an internal group (people in your team, up to 100) and turn on automatic distribution if wanted. For testers outside the team, add an external group. Its first build goes through Beta App Review, which needs the beta description, a feedback email and the review notes from [`app-store.md`](app-store.md).
+
+### 11.2 Each release
+
+1. Release as §10.2 says. The tag starts both jobs, and either may fail without the other.
+2. **Wait for processing.** After the upload, App Store Connect processes the build, usually within half an hour, and emails you. It shows under TestFlight as `X.Y.Z (build number)`. The export-compliance question does not come up: `Info.ios.plist` answers it.
+3. **TestFlight.** Add the build to a group, and write "What to Test" from the version's CHANGELOG section.
+4. **The App Store** (from 1.0.0 on, ADR-0056). Under the app's iOS version, add a new version `X.Y.Z` and choose the build. Add the screenshots (iPhone 6.9" and iPad 13", made as [`app-store.md`](app-store.md) says) and "What's New", then submit for review. Choose a manual release, then release the version once the Mac release is published.
+
+If the iPhone job fails after the upload, the build is in App Store Connect anyway. Re-running the job fails, because the build number is used already. A new tag gets a new number. If it fails before the upload, delete the tag and tag again as in §10.2, or run the job again from the Actions page.
+
+The certificate and the profile expire after a year. Make new ones (11.1 steps 2 and 3) and replace the three `IOS_` secrets.
