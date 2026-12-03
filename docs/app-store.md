@@ -2,35 +2,67 @@
 
 Texts for the App Store Connect record of the iPhone and iPad app (ADR-0058). They are drafts for the owner to change. How to set up the record and upload builds: [`dev-setup.md`](dev-setup.md) §11.
 
-## App information
+The sections follow the pages of App Store Connect. The pages under "General" (App Information, Pricing and Availability, App Privacy) and "TestFlight" are needed for the betas. The version page is needed only for the store, from 1.0.0 on (ADR-0056).
+
+## New app
+
+Asked once, when the app is added under Apps.
+
+| Field | Value |
+| --- | --- |
+| Platform | iOS |
+| Name | Schnipsle |
+| Primary language | English (U.S.) |
+| Bundle ID | `cc.kraml.schnipsle` |
+| SKU | `schnipsle` |
+| User access | Full access |
+
+If the name "Schnipsle" is taken in the store, use "Schnipsle Notes". The name under the icon stays "Schnipsle".
+
+## General › App Information
 
 | Field | Value |
 | --- | --- |
 | Name (30 characters) | Schnipsle |
 | Subtitle (30) | Markdown notes, sorted by tags |
-| Bundle ID | `cc.kraml.schnipsle` |
-| SKU | `schnipsle` |
-| Primary language | English (U.S.) |
 | Category | Productivity (secondary: Music) |
 | Content rights | No third-party content |
 | Age rating | Answer "None" or "No" to every question, which gives 4+ |
-| Price | Free |
+
+## General › Pricing and Availability
+
+| Field | Value |
+| --- | --- |
+| Price | Free (USD 0.00) |
+| Availability | All countries or regions |
+
+## General › App Privacy
+
+| Field | Value |
+| --- | --- |
 | Privacy policy URL | <https://github.com/oe1wkl/schnipsle/blob/main/docs/privacy.md> |
+| Data collection | "No, we do not collect data from this app", which shows as "Data Not Collected" |
+
+The app has no account, no analytics and no tracking, and on the iPhone and iPad it makes no network connection. The privacy manifest in the app says the same (`PrivacyInfo.xcprivacy`).
+
+## iOS App › the version page
+
+The page of the version to submit, such as "1.0 Prepare for Submission". Save works without a build or screenshots; submitting needs both.
+
+| Field | Value |
+| --- | --- |
+| Version | The release's version, `X.Y.Z` |
 | Support URL | <https://github.com/oe1wkl/schnipsle/issues> |
 | Marketing URL | <https://github.com/oe1wkl/schnipsle> |
-| Copyright | 2026 Willi Kraml |
+| Copyright | 2026 Willi Kraml (the store adds the ©) |
+| Build | The TestFlight build of the same version |
+| Release | Manually release this version |
 
-If the name "Schnipsle" is taken in the store, use "Schnipsle Notes". The name under the icon stays "Schnipsle".
-
-## App privacy
-
-"Data Not Collected". The app has no account, no analytics and no tracking, and on the iPhone and iPad it makes no network connection. The privacy manifest in the app says the same (`PrivacyInfo.xcprivacy`).
-
-## Promotional text (170)
+### Promotional text (170)
 
 Plain Markdown files, sorted by hashtags and saved searches instead of folders. With history, trash, music notation and export to PDF.
 
-## Description (4000)
+### Description (4000)
 
 Schnipsle keeps every note as a plain Markdown file in a folder you choose, in iCloud Drive or on your device. Your notes stay readable without the app, and any sync service can sync them.
 
@@ -54,15 +86,15 @@ No account, no ads, no tracking. The app collects no data and makes no connectio
 
 Also on the Mac. Open source (Apache 2.0).
 
-## Keywords (100)
+### Keywords (100)
 
 markdown,notes,tags,hashtags,plain text,notebook,journal,abc,chords,songbook,offline,icloud
 
-## What's new
+### What's New in This Version
 
-The version's section of `CHANGELOG.md`, shortened if needed (4000 characters).
+The version's section of `CHANGELOG.md`, shortened if needed (4000 characters). The first version in the store has no such field.
 
-## Screenshots
+### Screenshots
 
 Needed: iPhone 6.9" (1320 × 2868 portrait) and iPad 13" (2064 × 2752 portrait), 3 to 10 each. Take them in the simulator, using only the manual's notes and the example notes (invented text, never a real vault):
 
@@ -73,7 +105,9 @@ Needed: iPhone 6.9" (1320 × 2868 portrait) and iPad 13" (2064 × 2752 portrait)
 5. A note's history, comparing two versions.
 6. The export dialog.
 
-## Notes for App Review
+### App Review Information
+
+Sign-in required: no. Contact: the owner's name, phone and email (not in the repository). Notes:
 
 > Schnipsle is a note editor that stores notes as Markdown files. No sign-in is needed.
 >
@@ -83,10 +117,14 @@ Needed: iPhone 6.9" (1320 × 2868 portrait) and iPad 13" (2064 × 2752 portrait)
 >
 > The app makes no network connections and collects no data.
 
-## TestFlight
+## TestFlight › Test Information
 
 | Field | Value |
 | --- | --- |
 | Beta app description | Schnipsle beta: Markdown notes in plain files, sorted by hashtags. Please report problems with "Send Beta Feedback" or at github.com/oe1wkl/schnipsle/issues. |
 | Feedback email | The owner's address (not in the repository) |
-| What to test | "Everyday note-taking. Please check that no text is ever lost, especially when the same vault is open on two devices." |
+| Marketing URL | <https://github.com/oe1wkl/schnipsle> |
+| Privacy policy URL | <https://github.com/oe1wkl/schnipsle/blob/main/docs/privacy.md> |
+| Beta App Review information | The contact and the notes of "App Review Information" above |
+
+"What to Test" belongs to each build. For the first one: "Everyday note-taking. Please check that no text is ever lost, especially when the same vault is open on two devices."
