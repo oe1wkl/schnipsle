@@ -184,14 +184,16 @@ The tag of §10.2 also starts the job "iPhone app to TestFlight" in the same wor
 
 ### 11.1 Once: App ID, certificate, profile and the store record
 
-These are the owner's tasks, on <https://developer.apple.com/account/resources> and in [App Store Connect](https://appstoreconnect.apple.com). Keep a copy of the certificate outside GitHub.
+These are the owner's tasks: steps 1 to 3 on <https://developer.apple.com/account/resources>, steps 4, 5 and 7 in [App Store Connect](https://appstoreconnect.apple.com), and step 6 in GitHub. Keep a copy of the certificate outside GitHub.
 
 1. **App ID.** Under Identifiers, `cc.kraml.schnipsle` must exist with the capability iCloud (CloudKit not needed), and the container `iCloud.cc.kraml.schnipsle` assigned to it. Xcode made both for development builds; check that they are there.
 2. **Apple Distribution certificate.** Under Certificates, add an "Apple Distribution" certificate. Install it in the login keychain, then export it with its private key as a `.p12` file with a password, from Keychain Access ("Schlüsselbundverwaltung"). It is valid for a year.
 3. **Provisioning profile.** Under Profiles, add a profile of the type "App Store Connect" for the App ID `cc.kraml.schnipsle` and the Apple Distribution certificate. Name it "Schnipsle App Store" and download the `.mobileprovision` file. It expires with the certificate. Make it again whenever the certificate or the App ID's capabilities change.
-4. **The app in App Store Connect.** Under Apps, add a new app: platform iOS, name "Schnipsle", the bundle ID `cc.kraml.schnipsle` and the SKU `schnipsle`. Fill in App Information, App Privacy ("Data Not Collected") and the age rating from the drafts in [`app-store.md`](app-store.md).
-5. **The API key may upload.** The key of §10.1 has the Developer role, which should be allowed to upload builds. If the upload is refused for lack of access, make a key with the App Manager role and replace the secrets `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_P8`.
-6. **Secrets** in the environment `release`, from the repository folder:
+4. **The app in App Store Connect.** Under Apps, add a new app: platform iOS, name "Schnipsle", the bundle ID `cc.kraml.schnipsle` and the SKU `schnipsle`. Fill in App Information (with the age rating), Pricing and Availability, and App Privacy ("Data Not Collected") from the drafts in [`app-store.md`](app-store.md). The support and marketing URLs, the copyright and the store texts are on the version page under iOS App, needed only for the store.
+5. **Check the API key's role.** Nothing to upload here: the release job uploads the iPhone app with the key of §10.1, the one that notarizes the Mac app. Its role is under Users and Access › Integrations › App Store Connect API › Team Keys, in the column Access. Admin and App Manager may upload builds. Developer should be allowed too; the first upload shows whether it is. If that upload is refused for lack of access:
+   1. Add a team key with the access App Manager and download its `.p8` file (only possible once).
+   2. Replace the secrets `APPLE_API_KEY` (the new key ID), `APPLE_API_ISSUER` (the Issuer ID above the list, unchanged) and `APPLE_API_KEY_P8` (the new `.p8`). The Mac release then uses the new key too.
+6. **Secrets in GitHub**, not in App Store Connect. Add them to the environment `release` of §10.1 (step 4), next to the Mac's secrets: on the repository's page under Settings › Environments › `release` › Environment secrets › Add environment secret, or with `gh` from the repository folder. On the web page, paste the base64 text the `base64 -i …` part prints.
 
    | Secret | Value | For example |
    | --- | --- | --- |
@@ -200,6 +202,8 @@ These are the owner's tasks, on <https://developer.apple.com/account/resources> 
    | `IOS_MOBILE_PROVISION` | the profile, in base64 | `base64 -i Schnipsle_App_Store.mobileprovision \| gh secret set IOS_MOBILE_PROVISION --env release` |
 
 7. **TestFlight.** Under TestFlight, add an internal group (people in your team, up to 100) and turn on automatic distribution if wanted. For testers outside the team, add an external group. Its first build goes through Beta App Review, which needs the beta description, a feedback email and the review notes from [`app-store.md`](app-store.md).
+
+Then the first upload: there is no upload by hand. The next release tag (§10.2) builds the iPhone app and uploads it, as §11.2 describes.
 
 ### 11.2 Each release
 
