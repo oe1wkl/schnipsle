@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-03
+
+The first beta of Schnipsle for the iPhone and iPad, through TestFlight. Nothing changes on the Mac: this version keeps the Mac and the iPhone on the same number.
+
+### iPhone and iPad
+
+- **The same notes as on the Mac:** the editor, tags and smart folders, search, history and trash, music, and export to PDF, HTML and ODT, shared or saved to Files. Export to Word and EPUB needs Pandoc and stays on the Mac.
+- **A vault in iCloud Drive:** at the first start Schnipsle makes a vault "Schnipsle" in iCloud Drive, or on the device if iCloud Drive is off, with the manual in it. Open Vault… picks any other folder in Files, such as a vault the Mac uses.
+- **Private:** the app needs no account, collects no data and makes no connection to the internet. New versions come through TestFlight.
+- It needs iOS 16 or later.
+
+### Good to know
+
+- Testers join by an invitation to TestFlight.
+- This is a beta. Keep a backup of notes you cannot lose.
+- Links to web pages and files in notes do not open on the iPhone and iPad yet.
+- Please report problems with "Send Beta Feedback" in TestFlight or at <https://github.com/oe1wkl/schnipsle/issues>.
+
 ## [0.9.0] - 2026-12-02
 
 The first beta of Schnipsle for the Mac. It needs a Mac with Apple silicon and macOS 26 or later. Your notes are plain Markdown files in a folder you choose, organized by hashtags and saved searches instead of folders.

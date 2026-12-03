@@ -12,7 +12,7 @@ members = [
 default-members = ["crates/core", "crates/apple", "crates/import", "crates/export"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.9.1"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
