@@ -184,7 +184,7 @@ The tag of §10.2 also starts the job "iPhone app to TestFlight" in the same wor
 
 ### 11.1 Once: App ID, certificate, profile and the store record
 
-These are the owner's tasks, on <https://developer.apple.com/account/resources> and in [App Store Connect](https://appstoreconnect.apple.com). Keep a copy of the certificate outside GitHub.
+These are the owner's tasks: steps 1 to 3 on <https://developer.apple.com/account/resources>, steps 4, 5 and 7 in [App Store Connect](https://appstoreconnect.apple.com), and step 6 in GitHub. Keep a copy of the certificate outside GitHub.
 
 1. **App ID.** Under Identifiers, `cc.kraml.schnipsle` must exist with the capability iCloud (CloudKit not needed), and the container `iCloud.cc.kraml.schnipsle` assigned to it. Xcode made both for development builds; check that they are there.
 2. **Apple Distribution certificate.** Under Certificates, add an "Apple Distribution" certificate. Install it in the login keychain, then export it with its private key as a `.p12` file with a password, from Keychain Access ("Schlüsselbundverwaltung"). It is valid for a year.
@@ -193,7 +193,7 @@ These are the owner's tasks, on <https://developer.apple.com/account/resources> 
 5. **Check the API key's role.** Nothing to upload here: the release job uploads the iPhone app with the key of §10.1, the one that notarizes the Mac app. Its role is under Users and Access › Integrations › App Store Connect API › Team Keys, in the column Access. Admin and App Manager may upload builds. Developer should be allowed too; the first upload shows whether it is. If that upload is refused for lack of access:
    1. Add a team key with the access App Manager and download its `.p8` file (only possible once).
    2. Replace the secrets `APPLE_API_KEY` (the new key ID), `APPLE_API_ISSUER` (the Issuer ID above the list, unchanged) and `APPLE_API_KEY_P8` (the new `.p8`). The Mac release then uses the new key too.
-6. **Secrets** in the environment `release`, from the repository folder:
+6. **Secrets in GitHub**, not in App Store Connect. Add them to the environment `release` of §10.1 (step 4), next to the Mac's secrets: on the repository's page under Settings › Environments › `release` › Environment secrets › Add environment secret, or with `gh` from the repository folder. On the web page, paste the base64 text the `base64 -i …` part prints.
 
    | Secret | Value | For example |
    | --- | --- | --- |
