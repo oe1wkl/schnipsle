@@ -58,6 +58,13 @@ export const en = {
     openVault: "Open Vault…",
     openVaultTitle: "Open another vault, or make a folder a new one",
     settings: "Settings",
+    /** Where the vault is on the iPhone or iPad, in the words of the Files app. */
+    place: {
+      iCloudDrive: "iCloud Drive",
+      onDevice: (iPad: boolean) => (iPad ? "On My iPad" : "On My iPhone"),
+      /** Between the root and the folders, as Files shows a path. */
+      separator: " › ",
+    },
   },
 
   setup: {
