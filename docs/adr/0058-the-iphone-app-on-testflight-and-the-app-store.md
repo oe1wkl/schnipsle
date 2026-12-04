@@ -1,6 +1,6 @@
 # ADR-0058: The iPhone app on TestFlight and the App Store
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-02
 - Deciders: Willi Kraml
 - Related: N-02, ADR-0002, ADR-0005, ADR-0036, ADR-0046, ADR-0048, ADR-0056
@@ -17,7 +17,7 @@ Some facts bear on how it reaches testers and the store:
   - the system's uptime clock (Rust's `Instant`);
   - `UserDefaults` (the vault-access plugin).
 - **Export compliance.** Without `ITSAppUsesNonExemptEncryption` in `Info.plist`, App Store Connect asks about encryption for every build before testers get it. The iPhone app makes no network connection: it has no updater (ADR-0036), and iCloud Drive syncs outside the app.
-- **Signing.** A build for the App Store is signed with an Apple Distribution certificate and an App Store provisioning profile. The profile must include the app's iCloud container (ADR-0048). Xcode can make both itself ("automatic signing"), but in CI only with an API key of the Admin role. The key the Mac release uses (ADR-0056) has the Developer role. That role should be allowed to upload builds; if it is not, a key with the App Manager role replaces it.
+- **Signing.** A build for the App Store is signed with an Apple Distribution certificate and an App Store provisioning profile. The profile must include the app's iCloud container (ADR-0048). Xcode can make both itself ("automatic signing"), but in CI only with an API key of the Admin role. The key the Mac release uses (ADR-0056) has the Developer role. That role may upload builds: the first upload, 0.9.1, used it. Should that change, a key with the App Manager role replaces it.
 - **Tauri merges `src-tauri/Info.plist` into both apps.** The Notes import's explanation (`NSAppleEventsUsageDescription`, ADR-0019) is meant for the Mac only, but it ends up in the iPhone app too.
 - **The store needs more than a build:** an App Store Connect record, a privacy policy URL, the privacy answers, screenshots for the iPhone and the iPad, and a description.
 
@@ -74,5 +74,5 @@ Some facts bear on how it reaches testers and the store:
   - `docs/dev-setup.md` and the Mac's `Info.plist` name change. Tauri's default file name no longer applies to the Mac.
 - Follow-up work:
   - `docs/dev-setup.md` §11: the owner's setup (App ID, certificate, profile, App Store Connect record, secrets) and the steps of each TestFlight and App Store release.
-  - The owner checks that the API key may upload builds, then makes the store record, the privacy answers and the screenshots.
+  - The owner makes the store record, the privacy answers and the screenshots. The API key's Developer role was enough for the first upload.
   - CI runs clippy for iOS too, so the iPhone-only code is checked on every pull request.
