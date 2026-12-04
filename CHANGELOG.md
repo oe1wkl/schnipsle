@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- The Source button is greyed out while no note is open, like the other buttons under the note.
+
 ## [0.9.1] - 2026-12-03
 
 The first beta of Schnipsle for the iPhone and iPad, through TestFlight. Nothing changes on the Mac: this version keeps the Mac and the iPhone on the same number.
