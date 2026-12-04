@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, xcode-27]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -31,14 +31,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev
+      # The same Xcode as the release (release.yml); docs/dev-setup.md §11.3.
+      - name: Xcode 27.2
+        if: runner.os == 'macOS'
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install && rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Another Xcode builds the dependencies afresh, not from an older SDK's cache.
+          key: ${{ runner.os == 'macOS' && 'xcode-27.2' || '' }}
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The iPhone's code (the vault-access plugin, the entry point) builds only for iOS.
-      # Without IPHONEOS_DEPLOYMENT_TARGET, Tauri builds the plugin's Swift for iOS 13,
-      # older than the app's minimum (ADR-0002); `pnpm tauri ios build` sets it itself.
+      # Without IPHONEOS_DEPLOYMENT_TARGET, Tauri builds the plugin's Swift for iOS 13
+      # (swift-rs raises it to 15 with Xcode 27), older than the app's minimum (ADR-0002);
+      # `pnpm tauri ios build` sets it itself.
       - name: Clippy for iOS
         if: runner.os == 'macOS'
         env:
@@ -147,7 +155,7 @@ jobs:
   app-macos:
     name: App build (macOS)
     needs: [rust, ui]
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -155,9 +163,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - name: Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install && rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: xcode-27.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm tauri build --debug --no-bundle
 

@@ -215,3 +215,11 @@ Then the first upload: there is no upload by hand. The next release tag (§10.2)
 If the iPhone job fails after the upload, the build is in App Store Connect anyway. Re-running the job fails, because the build number is used already. A new tag gets a new number. If it fails before the upload, delete the tag and tag again as in §10.2, or run the job again from the Actions page.
 
 The certificate and the profile expire after a year. Make new ones (11.1 steps 2 and 3) and replace the three `IOS_` secrets.
+
+### 11.3 Xcode in CI
+
+From April 2027, App Store Connect takes iPhone and iPad apps only if they are built with the iOS 27 SDK or later (Xcode 27). `macos-latest` has Xcode 26, so every macOS job, in `release.yml` and in `ci.yml`, runs on GitHub's runner `xcode-27` (macOS 27 on Apple silicon, see [its tool list](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)). The Mac jobs use it too, so the Mac and the iPhone app of a release come from the same Xcode.
+
+The runner has several Xcode 27 versions. Its default may change with any image update, so each job selects one with `sudo xcode-select -s /Applications/Xcode_27.2.app` and logs it with `xcodebuild -version`. Use the version on your own Mac. To move to another one, check the tool list, change every `Xcode_27.2` and the `xcode-27.2` cache keys in `.github/workflows/`, and let a pull request's CI run. For Xcode 28, change the runner label too.
+
+The deployment targets do not change: iOS 16 (ADR-0002) and macOS 26 (`tauri.conf.json`). Xcode 27 refuses iOS targets below 15; swift-rs raises lower ones to 15, which matters only for the iOS Clippy step without `IPHONEOS_DEPLOYMENT_TARGET`.

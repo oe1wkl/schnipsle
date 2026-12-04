@@ -21,7 +21,7 @@ concurrency:
 jobs:
   mac:
     name: Mac app (Apple silicon)
-    runs-on: macos-latest
+    runs-on: xcode-27
     # The secrets live in this environment, which only tags v* may use.
     environment: release
     permissions:
@@ -42,6 +42,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # The same runner and Xcode as the iPhone job below.
+      - name: Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - run: xcodebuild -version
 
       - name: The tag is on main and is the version in the files
         run: |
@@ -149,7 +153,7 @@ jobs:
 
   iphone:
     name: iPhone app to TestFlight
-    runs-on: macos-latest
+    runs-on: xcode-27
     # The secrets live in this environment, which only tags v* may use.
     environment: release
     env:
@@ -179,6 +183,11 @@ jobs:
           echo "BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       # App Store Connect takes builds only from an Xcode it still supports.
+      # The runner label fixes Xcode 27 (the App Store wants the iOS 27 SDK from
+      # April 2027); the minor version is chosen here, so an image update does
+      # not change it silently. docs/dev-setup.md §11.3.
+      - name: Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
       - run: xcodebuild -version
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install && rustup show active-toolchain
@@ -213,6 +222,9 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$VERSION"
           test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$BUILD"
           test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = "false"
+          # From April 2027 the App Store takes only the iOS 27 SDK or later (docs/dev-setup.md §11.3).
+          plutil -extract DTSDKName raw "$app/Info.plist" | grep -Eq '^iphoneos(2[7-9]|[3-9][0-9])\.'
+          test "$(plutil -extract MinimumOSVersion raw "$app/Info.plist")" = "16.0"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           codesign --verify --strict --verbose=2 "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -q "Authority=Apple Distribution"
