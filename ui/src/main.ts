@@ -714,6 +714,7 @@ async function showTrashed(note: TrashedNote): Promise<void> {
   closeEditor();
   trashShown = { key: note.key, path: note.originalPath.replace(/^notes\//, "") };
   editor.load(text);
+  ui.mode.disabled = false;
   setStatus(t.trash.shown(note.title));
   showView("editor");
   void refreshList();
@@ -807,6 +808,7 @@ function closeEditor(): void {
   showPinned();
   ui.addImage.disabled = true;
   ui.addMusic.disabled = true;
+  ui.mode.disabled = true;
   hideConflict();
   showSyncConflicts([]);
   ui.tags.textContent = "";
@@ -903,6 +905,7 @@ function load(content: NoteContent): void {
   ui.pin.disabled = readOnly !== null;
   ui.addImage.disabled = readOnly !== null;
   ui.addMusic.disabled = readOnly !== null;
+  ui.mode.disabled = false;
   showPinned();
   hideConflict();
   showSyncConflicts(content.conflicts);
