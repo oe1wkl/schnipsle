@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### iPhone and iPad
+
+- **Where the vault is, as Files says it:** under the vault's name the app shows "iCloud Drive › Schnipsle › Schnipsle" or "On My iPhone › …" instead of a long system path. A vault in another app's or provider's folder shows its folder name. Messages about a folder inside a vault name that vault's folder, not its path.
+
 ## [0.9.1] - 2026-12-03
 
 The first beta of Schnipsle for the iPhone and iPad, through TestFlight. Nothing changes on the Mac: this version keeps the Mac and the iPhone on the same number.

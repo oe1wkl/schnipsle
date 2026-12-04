@@ -26,6 +26,7 @@ pub mod listing;
 pub mod manual;
 pub mod manual_update;
 pub mod names;
+pub mod place;
 pub mod query;
 pub mod retag;
 pub mod search;

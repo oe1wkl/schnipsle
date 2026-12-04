@@ -287,6 +287,30 @@ pub fn local_folder(app: &AppHandle) -> CmdResult<PathBuf> {
     platform::local_folder(app)
 }
 
+/// Where the vault at `path` is, in the words of the Files app, for the UI
+/// to show instead of a container path (iOS only; `None` elsewhere, where the
+/// path is shown).
+#[cfg(target_os = "ios")]
+pub fn place(app: &AppHandle, path: &Path) -> Option<schnipsle_core::place::Place> {
+    use schnipsle_core::place::{AppFolders, place_of};
+    // The app's Documents folder, as `FileManager` gives it, without asking
+    // the plugin, which must not be called on the main thread.
+    let documents = app.path().home_dir().ok()?.join("Documents");
+    Some(place_of(
+        path,
+        &AppFolders {
+            documents: &documents,
+            container: "iCloud~cc~kraml~schnipsle",
+            name: "Schnipsle",
+        },
+    ))
+}
+
+#[cfg(not(target_os = "ios"))]
+pub fn place(_app: &AppHandle, _path: &Path) -> Option<schnipsle_core::place::Place> {
+    None
+}
+
 /// Requests the download of a cloud placeholder (iOS only).
 pub fn download(app: &AppHandle, path: &Path) -> CmdResult<()> {
     platform::download(app, path)
