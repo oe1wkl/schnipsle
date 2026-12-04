@@ -32,26 +32,32 @@ Open source on GitHub, Apache-2.0 (ADR-0002, ADR-0005).
 
 Priority: M = must (v1), S = should, C = could (later).
 
-| ID   | Requirement                                                                                                     | Prio |
-| ---- | --------------------------------------------------------------------------------------------------------------- | ---- |
-| F-01 | Edit notes in Markdown (CommonMark + GFM) with syntax highlighting and live preview                             | M    |
-| F-02 | Insert images by paste, drag-and-drop or picker; store them as files                                            | M    |
-| F-03 | Import Apple Notes, including images                                                                            | M    |
-| F-04 | Import Simplenote export, including tags                                                                        | M    |
-| F-05 | Import HTML files and plain Markdown folders                                                                    | S    |
-| F-06 | Export a note or a selection to HTML, PDF and ODT                                                               | M    |
-| F-07 | Hashtags create virtual folders; a note with several tags appears in several folders                            | M    |
-| F-08 | Combinations of tags appear as virtual subfolders                                                               | M    |
-| F-09 | Full-text search with tag, date and attribute filters                                                           | M    |
-| F-10 | Save a search as a smart folder                                                                                 | M    |
-| F-11 | Rename or merge a tag across all notes                                                                          | S    |
-| F-12 | Links between notes and a backlinks panel                                                                       | S    |
-| F-13 | DOCX/EPUB export; Evernote, Google Keep, Obsidian/Bear import                                                   | C    |
-| F-14 | Version history per note: browse, compare, restore                                                              | M    |
-| F-15 | Deleted notes go to a trash, stay searchable, restorable with history                                           | M    |
-| F-16 | Music notation in ABC, rendered in editor and exports; titles and lyrics searchable                             | M    |
-| F-17 | Playback of ABC music with tempo and per-voice mute/solo                                                        | S    |
-| F-18 | Song sheets in ChordPro: chords over lyrics, transposition (English and German names), lyrics-only view, search | M    |
+| ID   | Requirement                                                                                                                      | Prio |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| F-01 | Edit notes in Markdown (CommonMark + GFM) with syntax highlighting and live preview                                              | M    |
+| F-02 | Insert images by paste, drag-and-drop or picker; store them as files                                                             | M    |
+| F-03 | Import Apple Notes, including images                                                                                             | M    |
+| F-04 | Import Simplenote export, including tags                                                                                         | M    |
+| F-05 | Import HTML files and plain Markdown folders                                                                                     | S    |
+| F-06 | Export a note or a selection to HTML, PDF and ODT                                                                                | M    |
+| F-07 | Hashtags create virtual folders; a note with several tags appears in several folders                                             | M    |
+| F-08 | Combinations of tags appear as virtual subfolders                                                                                | M    |
+| F-09 | Full-text search with tag, date and attribute filters                                                                            | M    |
+| F-10 | Save a search as a smart folder                                                                                                  | M    |
+| F-11 | Rename or merge a tag across all notes                                                                                           | S    |
+| F-12 | Links between notes and a backlinks panel                                                                                        | S    |
+| F-13 | DOCX/EPUB export; Evernote, Google Keep, Obsidian/Bear import                                                                    | C    |
+| F-14 | Version history per note: browse, compare, restore                                                                               | M    |
+| F-15 | Deleted notes go to a trash, stay searchable, restorable with history                                                            | M    |
+| F-16 | Music notation in ABC, rendered in editor and exports; titles and lyrics searchable                                              | M    |
+| F-17 | Playback of ABC music with tempo and per-voice mute/solo                                                                         | S    |
+| F-18 | Song sheets in ChordPro: chords over lyrics, transposition (English and German names), lyrics-only view, search                  | M    |
+| F-19 | Print a note, a selection or a book note on the Mac and the iPhone, with the pages of the PDF export                             | S    |
+| F-20 | Export notes or the whole vault as an archive that another vault imports with identity, dates and history; it serves as a backup | C    |
+| F-21 | PDFs and other files as notes: shown in the note, their text searchable on every device, many added at once                      | C    |
+| F-22 | Import a Yojimbo library with tags, comments and dates                                                                           | C    |
+| F-23 | Diagrams in Mermaid and Vega-Lite (later D2), rendered in editor and exports                                                     | C    |
+| F-24 | MusicXML scores shown in notes and exports, and played                                                                           | C    |
 
 | ID   | Non-functional requirement                                                   |
 | ---- | ---------------------------------------------------------------------------- |
