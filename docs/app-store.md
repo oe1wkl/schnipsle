@@ -96,14 +96,36 @@ The version's section of `CHANGELOG.md`, shortened if needed (4000 characters). 
 
 ### Screenshots
 
-Needed: iPhone 6.9" (1320 × 2868 portrait) and iPad 13" (2064 × 2752 portrait), 3 to 10 each. Take them in the simulator, using only the manual's notes and the example notes (invented text, never a real vault):
+Needed: iPhone 6.9" (1320 × 2868 portrait) and iPad 13" (2064 × 2752 portrait), 3 to 10 each. The simulators "iPhone 17 Pro Max" and "iPad Pro 13-inch (M5)" give exactly these sizes. Use only the manual's notes, never a real vault.
 
-1. The note list in the "Examples" tag folder.
-2. A recipe note (Pancakes) open.
-3. The Music note with a rendered score.
-4. The tag tree with smart folders.
-5. A note's history, comparing two versions.
-6. The export dialog.
+Before the shots:
+
+1. Remove Schnipsle from the simulator if it was installed before, so the first start makes a new vault "Schnipsle" with the manual.
+2. Set the simulator's language to English (Settings › General › Language & Region). Otherwise the iPad's status bar shows the date in another language.
+3. Set the status bar: `xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3`.
+4. Add a few smart folders with **New smart folder**. Suggestions: "Recipes and travel" (`#schnipsle_manual/recipes OR #schnipsle_manual/travel`), "Open tasks" (`has:task`) and "Changed this week" (`modified:7d`).
+5. Make two small edits to "Example: Pancakes" so its history has versions to compare: "eight" to "ten" pancakes, then "20 minutes" to "30 minutes".
+6. The header shows the vault's full path under its name, and in the simulator that path contains the Mac's user name. Until the header shows a short place instead, hide the line for the shots: add `#vault-hint { display: none; }` to `ui/src/styles.css` and do not commit it.
+
+Take each shot with `xcrun simctl io booted screenshot <file>.png` (or ⌘S in Simulator). Check the size with `sips -g pixelWidth -g pixelHeight <file>.png`.
+
+iPhone:
+
+1. The note list (all notes, scrolled to the top).
+2. "Example: Pancakes" open.
+3. The Music note, scrolled to the engraved score "Kuckuck" with Play and Transpose.
+4. The tag tree: the smart folders, then `#schnipsle_manual` opened to show its subtags.
+5. Pancakes' History, the 20 → 30 version selected, **Compare** with the note now.
+6. The export dialog of Pancakes.
+
+iPad, where the list and the note show side by side:
+
+1. The smart folder "Recipes and travel" selected, `#schnipsle_manual` opened, Pancakes in the note pane.
+2. The Music note at the score.
+3. Pancakes' History, comparing as on the iPhone.
+4. The export dialog.
+
+If `pnpm tauri ios dev` stops with "Xcode Simulator SDK … is not installed" because no simulator runtime matches the Xcode version, leave it running, since it serves the UI. Then build in Xcode, or with `xcodebuild -project src-tauri/gen/apple/schnipsle.xcodeproj -scheme schnipsle_iOS -configuration debug -destination 'id=<simulator id>' build`, against an installed runtime.
 
 ### App Review Information
 
