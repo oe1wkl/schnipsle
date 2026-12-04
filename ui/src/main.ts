@@ -26,6 +26,7 @@ import type {
   FirstStart,
   ManualAdded,
   ManualUpdate,
+  Place,
   VaultInfo,
   FolderSetup,
   StrayNotes,
@@ -295,6 +296,19 @@ const retag = createRetag({
   status: setStatus,
 });
 
+/** "iCloud Drive › Schnipsle › Schnipsle", as the Files app says it. */
+function placeText(place: Place): string {
+  const words = t.app.place;
+  // An iPad says "Mac" in the user agent; only the iPhone says "iPhone".
+  const root =
+    place.root === "iCloudDrive"
+      ? [words.iCloudDrive]
+      : place.root === "onDevice"
+        ? [words.onDevice(!/iPhone|iPod/.test(navigator.userAgent))]
+        : [];
+  return [...root, ...place.folders].join(words.separator);
+}
+
 function vaultOpened(info: VaultInfo): void {
   ui.setup.hidden = true;
   ui.firstStart.hidden = true;
@@ -302,7 +316,7 @@ function vaultOpened(info: VaultInfo): void {
   ui.manualUpdate.hidden = true;
   manualChecked = false;
   ui.vaultName.textContent = info.name;
-  ui.vaultHint.textContent = info.path;
+  ui.vaultHint.textContent = info.place ? placeText(info.place) : info.path;
   readOnly = info.readOnly;
   vaultIsOpen = true;
   straysDismissed = "";

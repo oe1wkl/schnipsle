@@ -80,7 +80,14 @@ impl CommandError {
 impl From<VaultError> for CommandError {
     fn from(e: VaultError) -> Self {
         let message = e.to_string();
-        let shown = |path: &Path| Some(path.display().to_string());
+        // On the iPhone a path is a long container path: the folder's name.
+        let shown = |path: &Path| {
+            Some(if cfg!(target_os = "ios") {
+                folder_name(path)
+            } else {
+                path.display().to_string()
+            })
+        };
         let (kind, current_hash, value) = match e {
             VaultError::Conflict { current_hash, path } => ("conflict", current_hash, Some(path)),
             VaultError::NotDownloaded(path) => ("notDownloaded", None, Some(path)),
@@ -110,6 +117,9 @@ type CmdResult<T> = Result<T, CommandError>;
 struct VaultInfo {
     name: String,
     path: String,
+    /// Where the vault is, in the words of the Files app; shown instead of
+    /// the path, which is a long container path there (iOS only).
+    place: Option<schnipsle_core::place::Place>,
     /// Why the vault is read-only (format.md §2), if it is.
     read_only: Option<String>,
 }
@@ -229,6 +239,7 @@ fn remember(app: &tauri::AppHandle, state: &AppState, vault: Vault) -> CmdResult
             .and_then(|i| i.name.clone())
             .unwrap_or_else(|| folder_name(path)),
         path: path.display().to_string(),
+        place: vault_location::place(app, path),
         read_only: vault.read_only().map(str::to_owned),
     };
     *state.pending.lock().map_err(CommandError::other)? = None;

@@ -2,9 +2,17 @@
 // Data the app shell sends and receives (mirrors of schnipsle-core and
 // src-tauri types, serialized with camelCase names).
 
+/** Where a vault is, as the Files app says it (schnipsle-core `place::Place`). */
+export interface Place {
+  root: "iCloudDrive" | "onDevice" | null;
+  /** Folder names from the root down to the vault's folder. */
+  folders: string[];
+}
 export interface VaultInfo {
   name: string;
   path: string;
+  /** Shown instead of `path` where it is a container path (iPhone, iPad). */
+  place: Place | null;
   /** Why the vault is read-only (format.md §2), if it is. */
   readOnly: string | null;
 }
