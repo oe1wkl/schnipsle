@@ -48,10 +48,12 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
   "CFString",
 ] }
 
-# Finding the texts of links on printed pages (ADR-0037). Already in the lock
+# Finding the texts of links on printed pages (ADR-0037), and printing a PDF
+# on the Mac (ADR-0059; its AppKit part is macOS only). Already in the lock
 # file through the Tauri shell.
 objc2-pdf-kit = { version = "0.3", default-features = false, features = [
   "std",
+  "objc2-app-kit",
   "PDFDocument",
   "PDFPage",
   "PDFSelection",

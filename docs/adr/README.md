@@ -72,3 +72,4 @@ This folder records every significant architectural decision of the project, one
 | [0056](0056-versions-and-releases-of-the-mac-app.md) | Versions and releases of the Mac app | Proposed | 2026-11-30 |
 | [0057](0057-macos-26-as-the-minimum.md) | macOS 26 as the minimum | Accepted | 2026-11-30 |
 | [0058](0058-the-iphone-app-on-testflight-and-the-app-store.md) | The iPhone app on TestFlight and the App Store | Accepted | 2026-12-02 |
+| [0059](0059-printing-notes.md) | Printing notes: the PDF of the export, handed to the system's print panel | Proposed | 2026-12-05 |

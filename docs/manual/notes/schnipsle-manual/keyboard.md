@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-11-27T18:00:00+01:00
+modified: 2026-12-05T12:00:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -32,11 +32,12 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 | ---- | -------------- |
 | ⌘N   | New Note       |
 | ⌘O   | Open Vault…    |
+| ⌘P   | Print…         |
 | ⌘,   | Settings…      |
 | ⌘W   | Close Window   |
 | ⌘Q   | Quit Schnipsle |
 
-Import…, Imports… and Export… are in the File menu.
+Import…, Imports… and Export… are in the File menu, beside Print….
 
 ## VoiceOver
 

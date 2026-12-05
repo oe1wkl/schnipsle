@@ -782,6 +782,14 @@ export const en = {
     },
     showInFinder: "Show in Finder",
     showInFolder: "Show in folder",
+    // Print (ADR-0059): the same dialog, making one PDF for the print panel.
+    printTitle: "Print notes",
+    print: "Print…",
+    printInstead: "Print…",
+    preparing: (n: number) => `Preparing ${count(n, "note", "notes")} for printing…`,
+    printed: "Printed.",
+    notPrinted: "Not printed.",
+    printUnavailable: "Printing is not available on this computer yet.",
   },
 
   settings: {

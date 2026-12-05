@@ -15,6 +15,8 @@ pub struct MenuText {
     pub import: &'static str,
     pub imports: &'static str,
     pub export: &'static str,
+    /// File › Print… (ADR-0059).
+    pub print: &'static str,
     pub settings: &'static str,
     /// Help › Manual (ADR-0048 rule 7).
     pub manual: &'static str,
@@ -38,6 +40,7 @@ const EN: MenuText = MenuText {
     import: "Import…",
     imports: "Imports…",
     export: "Export…",
+    print: "Print…",
     settings: "Settings…",
     manual: "Manual",
     update_manual: "Update the Manual…",

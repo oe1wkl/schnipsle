@@ -10,7 +10,8 @@
 // the export is shared afterwards; Share… shares at once as on macOS, `?nobook` for an
 // open note that links to no other note, so it cannot be exported as a book. The scores
 // engraved for the export are kept in `window.engravedScores`, what the export was asked
-// for in `window.lastExport`.
+// for in `window.lastExport`. `?print` opens it as File › Print… does (ADR-0059);
+// `?cancelprint` cancels in the print panel; what was printed is in `window.lastPrint`.
 import scoreAbc from "../../../tests/fixtures/format/5.6-index/score.abc?raw";
 import type { EngravedScore } from "../score";
 import type { ExportProblem, ExportReport } from "../types";
@@ -69,6 +70,12 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
       await wait(300);
       document.title = `Would share ${String(args?.path)}`;
       return true;
+    case "print_export":
+      // The print panel, as if the user printed or (`?cancelprint`) cancelled.
+      await wait(800);
+      Object.assign(window, { lastPrint: { path: args?.path, title: args?.title } });
+      document.title = `Would print ${String(args?.path)}`;
+      return !params.has("cancelprint");
     case "pick_export": {
       await wait(300);
       const name = typeof args?.title === "string" ? args.title : "Notes";
@@ -169,4 +176,5 @@ const exporter = createExport({
     document.title = `Would open ${path}`;
   },
 });
-await exporter.open();
+// `?print`: File › Print… on the Mac.
+await exporter.open("note", params.has("print") ? "print" : "export");

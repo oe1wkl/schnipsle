@@ -1010,6 +1010,8 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &MenuItem::with_id(app, "imports", text.imports, true, None::<&str>)?,
             &MenuItem::with_id(app, "export", text.export, true, None::<&str>)?,
             &separator()?,
+            &MenuItem::with_id(app, "print", text.print, true, Some("CmdOrCtrl+P"))?,
+            &separator()?,
             #[cfg(not(target_os = "macos"))]
             &MenuItem::with_id(app, "settings", text.settings, true, Some("CmdOrCtrl+,"))?,
             #[cfg(not(target_os = "macos"))]
@@ -1098,6 +1100,7 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "import"
             | "imports"
             | "export"
+            | "print"
             | "settings"
             | "manual"
             | "update-manual"
@@ -1277,6 +1280,7 @@ pub fn run() {
             exporting::book_of,
             exporting::reveal_export,
             exporting::share_export,
+            exporting::print_export,
             importing::pick_import,
             importing::check_import_tags,
             importing::plan_import,

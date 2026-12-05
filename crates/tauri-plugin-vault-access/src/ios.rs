@@ -43,6 +43,12 @@ struct PathArgs<'a> {
 }
 
 #[derive(Serialize)]
+struct PrintArgs<'a> {
+    path: &'a str,
+    title: &'a str,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DefaultFolderArgs {
     until_ready: bool,
@@ -99,6 +105,23 @@ impl<R: Runtime> VaultAccess<R> {
     /// If the sheet cannot be shown or the chosen action failed.
     pub fn share(&self, path: &str) -> Result<bool, tauri::plugin::mobile::PluginInvokeError> {
         let response: ShareResponse = self.0.run_mobile_plugin("share", PathArgs { path })?;
+        Ok(response.completed)
+    }
+
+    /// Shows the print panel (`AirPrint`) for the PDF at `path`, named `title`,
+    /// and waits until it closes (ADR-0059). `Ok(true)` if it printed,
+    /// `Ok(false)` if the user cancelled.
+    ///
+    /// # Errors
+    /// If the file cannot be printed or printing failed.
+    pub fn print(
+        &self,
+        path: &str,
+        title: &str,
+    ) -> Result<bool, tauri::plugin::mobile::PluginInvokeError> {
+        let response: ShareResponse = self
+            .0
+            .run_mobile_plugin("printFile", PrintArgs { path, title })?;
         Ok(response.completed)
     }
 

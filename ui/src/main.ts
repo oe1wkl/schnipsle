@@ -1787,6 +1787,7 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "import") importer.open();
   else if (event.payload === "imports") imports.open();
   else if (event.payload === "export") void exporter.open();
+  else if (event.payload === "print") void exporter.open("note", "print");
   else if (event.payload === "settings") void settingsView.open();
   else if (event.payload === "manual") void openManual();
   else if (event.payload === "update-manual") void updateManual();

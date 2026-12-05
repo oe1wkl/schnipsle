@@ -10,6 +10,9 @@
 // from the report, to Files, Mail, AirDrop or a printer. The report says what is different in the export, each note
 // openable from it, and can share it again. A note that links to other notes can
 // be exported as a book (ADR-0049): its title page, the contents, then those notes.
+// Print (ADR-0059) is the same dialog in a print mode: File › Print… on the Mac,
+// Print… beside Export on iOS. It makes one PDF as a shared export does and hands
+// it to the system's print panel; format and files are not asked.
 import { invoke } from "@tauri-apps/api/core";
 
 import { asError, el } from "./dom";
@@ -43,6 +46,7 @@ const SETTINGS_KEY = "schnipsle.export";
 const NUMBERED_SHOWN = 5;
 
 const dialog = el("export-dialog") as HTMLDialogElement;
+const heading = el("export-title");
 const choose = el("export-choose");
 const whatNote = el("export-what-note") as HTMLInputElement;
 const whatList = el("export-what-list") as HTMLInputElement;
@@ -51,6 +55,7 @@ const listLabel = el("export-list-label");
 const whatBook = el("export-what-book") as HTMLInputElement;
 const bookRow = el("export-book-row");
 const bookLabel = el("export-book-label");
+const formatRow = el("export-format-row");
 const formatSelect = el("export-format") as HTMLSelectElement;
 const layoutOne = el("export-layout-one") as HTMLInputElement;
 const layoutMany = el("export-layout-many") as HTMLInputElement;
@@ -81,6 +86,7 @@ const problems = el("export-problems");
 const errorText = el("export-error");
 const revealButton = el("export-reveal") as HTMLButtonElement;
 const shareButton = el("export-share") as HTMLButtonElement;
+const printButton = el("export-print") as HTMLButtonElement;
 const cancelButton = el("export-cancel") as HTMLButtonElement;
 const startButton = el("export-start") as HTMLButtonElement;
 
@@ -152,8 +158,14 @@ function numberedSentence(names: string[]): string {
 /** What the dialog starts with: the open note, or the notes in the list. */
 export type ExportStart = "note" | "list";
 
+/** Export to a file, or print (ADR-0059). */
+export type ExportMode = "export" | "print";
+
+/** Warnings about links say nothing about paper, which has none. */
+const LINK_WARNINGS: readonly ExportWarning["kind"][] = ["linksMissed", "linksFailed"];
+
 export function createExport(hooks: ExportHooks): {
-  open(start?: ExportStart): Promise<void>;
+  open(start?: ExportStart, mode?: ExportMode): Promise<void>;
 } {
   let selection: ExportSelection = { note: null, list: null };
   /** Where the last export went, for "Show in Finder" or "Share…". */
@@ -172,6 +184,12 @@ export function createExport(hooks: ExportHooks): {
   let book: Book | null = null;
   /** The table of contents as the user chose it; a book always has one. */
   let contentsChosen = false;
+  /** Print mode: one PDF for the print panel, no format or files asked. */
+  let printing = false;
+  /** This computer makes PDFs, so it can print. */
+  let canPrint = false;
+  /** Says Word and EPUB need Pandoc, outside print mode. */
+  let pandocNote = false;
 
   function showError(message: string | null): void {
     errorText.textContent = message ?? "";
@@ -179,12 +197,13 @@ export function createExport(hooks: ExportHooks): {
   }
 
   function format(): ExportFormat {
-    return formatSelect.value as ExportFormat;
+    return printing ? "pdf" : (formatSelect.value as ExportFormat);
   }
 
-  /** A folder gives a single note nothing unless its attachments come along. */
+  /** A folder gives a single note nothing unless its attachments come along;
+   * a print is always one document. */
   function layoutMatters(): boolean {
-    return chosenNotes().length > 1 || format() === COPIES_ATTACHMENTS;
+    return !printing && (chosenNotes().length > 1 || format() === COPIES_ATTACHMENTS);
   }
 
   function layout(): ExportLayout {
@@ -279,13 +298,30 @@ export function createExport(hooks: ExportHooks): {
     const unsaved = note?.unsaved === true && chosen.includes(note.path);
     unsavedText.hidden = !unsaved;
     unsavedText.textContent = unsaved ? t.export.unsaved(note.title) : "";
-    startButton.disabled = busy || chosen.length === 0;
+    startButton.disabled = busy || chosen.length === 0 || (printing && !canPrint);
     shareButton.disabled = busy || chosen.length === 0;
+
+    heading.textContent = printing ? t.export.printTitle : t.export.title;
+    formatRow.hidden = printing;
+    noPandoc.hidden = printing || !pandocNote;
+    if (!choose.hidden) {
+      startButton.textContent = printing
+        ? t.export.print
+        : shared
+          ? t.export.startHere
+          : t.export.start;
+      // On macOS Share… exports and shares in one go; on iOS Export does.
+      shareButton.hidden = printing || !canShare || shared;
+      // On iOS Print… sits beside Export; the Mac has File › Print….
+      printButton.hidden = printing || !shared || !canPrint;
+      printButton.disabled = busy || chosen.length === 0;
+    }
   }
 
   function saveSettings(): void {
     const settings: Settings = {
-      format: format(),
+      // The export's choice, which printing does not change.
+      format: formatSelect.value as ExportFormat,
       layout: layoutZip.checked ? "zip" : layoutMany.checked ? "filePerNote" : "singleFile",
       paper: paperSelect.value as ExportPaper,
       keepTagLine: keepTags.checked,
@@ -306,12 +342,13 @@ export function createExport(hooks: ExportHooks): {
     progressBox.hidden = true;
     revealButton.hidden = true;
     shareButton.hidden = true;
+    printButton.hidden = true;
     startButton.hidden = false;
     cancelButton.textContent = t.common.cancel;
     showError(null);
   }
 
-  async function open(start: ExportStart = "note"): Promise<void> {
+  async function open(start: ExportStart = "note", mode: ExportMode = "export"): Promise<void> {
     // Another dialog is open, or this one.
     if (document.querySelector("dialog[open]")) return;
     showForm();
@@ -320,6 +357,7 @@ export function createExport(hooks: ExportHooks): {
     selection = { note: null, list: null };
     book = null;
     busy = false;
+    printing = mode === "print";
     whatNote.checked = start === "note";
     whatList.checked = start === "list";
     whatBook.checked = false;
@@ -339,8 +377,7 @@ export function createExport(hooks: ExportHooks): {
       book = await bookOfNote();
       shared = sharedHere;
       canShare = share;
-      // Pandoc is for the desktop only (ADR-0025), so its absence is no news here.
-      startButton.textContent = shared ? t.export.startHere : t.export.start;
+      canPrint = formats.includes("pdf");
       const settings = loadSettings();
       formatSelect.replaceChildren(
         ...formats.map((value) => {
@@ -355,9 +392,9 @@ export function createExport(hooks: ExportHooks): {
       );
       noPandoc.textContent =
         pandocProblem === null ? t.export.pandocMissing : t.export.pandocFails(pandocProblem);
-      noPandoc.hidden = pandoc !== null || shared;
-      // On macOS Share… exports and shares in one go; on iOS Export does.
-      shareButton.hidden = !canShare || shared;
+      // Pandoc is for the desktop only (ADR-0025), so its absence is no news on iOS.
+      pandocNote = pandoc === null && !shared;
+      if (printing && !canPrint) showError(t.export.printUnavailable);
       if (settings.format && formats.includes(settings.format)) {
         formatSelect.value = settings.format;
       }
@@ -392,21 +429,23 @@ export function createExport(hooks: ExportHooks): {
     else startButton.disabled = true;
   }
 
-  /** Exports, to a place picked or, `toShare`, to the app's own: whether it did. */
+  /** Exports, to a place picked or, `toShare`, to the app's own: whether it did.
+   * In print mode, into the app's own place, then to the print panel. */
   async function start(toShare = false): Promise<boolean> {
     showError(null);
     saveSettings();
     setBusy(true);
+    let done = false;
     try {
       const chosenLayout = layout();
       const picked = await invoke<string | null>("pick_export", {
         format: format(),
         layout: chosenLayout,
         title: title(),
-        share: toShare,
+        share: toShare || printing,
       });
       if (picked === null) return false;
-      sharing = toShare || shared;
+      sharing = toShare || shared || printing;
       // The list or the book may have changed while the save dialog was open.
       const chosenBook = asBook();
       selection = await hooks.selection();
@@ -425,7 +464,9 @@ export function createExport(hooks: ExportHooks): {
       const scores = await engraveForExport(blocks, (done) => {
         progressText.textContent = t.export.engraving(done, blocks.length);
       });
-      progressText.textContent = t.export.exporting(notes.length);
+      progressText.textContent = printing
+        ? t.export.preparing(notes.length)
+        : t.export.exporting(notes.length);
       const result = await invoke<ExportReport>("export_notes", {
         format: format(),
         input: { ...input, scores },
@@ -439,6 +480,25 @@ export function createExport(hooks: ExportHooks): {
         },
         to: picked,
       });
+      if (printing) {
+        if (result.files.length === 0) {
+          showResult(result, picked, chosenLayout);
+          return false;
+        }
+        progressBox.hidden = true;
+        const printed = await invoke<boolean>("print_export", {
+          path: picked,
+          title: title() ?? t.export.printTitle,
+        });
+        const warnings = result.warnings.filter((w) => !LINK_WARNINGS.includes(w.kind));
+        // Nothing different from the notes: the dialog has done its job.
+        if (result.problems.length === 0 && warnings.length === 0) {
+          done = true;
+        } else {
+          showResult({ ...result, warnings }, picked, chosenLayout, printed);
+        }
+        return printed;
+      }
       target = picked;
       showResult(result, picked, chosenLayout);
       return result.files.length > 0;
@@ -450,12 +510,20 @@ export function createExport(hooks: ExportHooks): {
     } finally {
       progressBox.hidden = true;
       setBusy(false);
+      if (done) dialog.close();
     }
   }
 
-  function showResult(result: ExportReport, to: string, chosenLayout: ExportLayout): void {
+  /** The report of an export; `printed` for a print, whether it printed. */
+  function showResult(
+    result: ExportReport,
+    to: string,
+    chosenLayout: ExportLayout,
+    printed: boolean | null = null,
+  ): void {
     choose.hidden = true;
     startButton.hidden = true;
+    printButton.hidden = true;
     cancelButton.textContent = t.common.close;
     report.hidden = false;
     const written = result.files.length;
@@ -463,6 +531,10 @@ export function createExport(hooks: ExportHooks): {
     if (written === 0) {
       target = null;
       summary.textContent = t.export.nothing;
+    } else if (printed !== null) {
+      // The PDF was only the way to the printer: nothing to show or share.
+      target = null;
+      summary.textContent = printed ? t.export.printed : t.export.notPrinted;
     } else if (shared) {
       // The place is the app's own; what counts is the name it is shared under.
       summary.textContent =
@@ -573,6 +645,12 @@ export function createExport(hooks: ExportHooks): {
     pageNumbersChosen = pageNumbersBox.checked;
   });
   startButton.addEventListener("click", () => void start());
+  // iOS: the same choices, printed instead of exported.
+  printButton.addEventListener("click", () => {
+    printing = true;
+    update();
+    startButton.focus();
+  });
   revealButton.addEventListener("click", () => void reveal());
   shareButton.addEventListener("click", () => void share());
   cancelButton.addEventListener("click", close);

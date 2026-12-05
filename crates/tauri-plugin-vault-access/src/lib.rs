@@ -13,7 +13,8 @@
 //!   [`VaultAccess::remember_folder`]: the folder of the default vault at the
 //!   first start (ADR-0048, ADR-0050);
 //! - [`VaultAccess::share`]: hand an exported file to the share sheet, as an
-//!   export on iOS has no save dialog.
+//!   export on iOS has no save dialog;
+//! - [`VaultAccess::print`]: show the print panel for an exported PDF (ADR-0059).
 //!
 //! On other platforms the plugin does nothing; desktop apps use the dialog plugin.
 //! All methods block until iOS answers, so call them from async commands, never
