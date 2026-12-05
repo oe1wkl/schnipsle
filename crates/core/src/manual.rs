@@ -178,6 +178,18 @@ impl Manual {
             .is_some_and(|hashes| hashes.contains(hash))
     }
 
+    /// Whether the manual's text for `note` never changed: [`Self::versions`]
+    /// lists this text's hash for its `id`, and no other. Every version of
+    /// the app then carried this text, so a vault's copy of the note started
+    /// from it, however the user changed it since (ADR-0060).
+    #[must_use]
+    pub fn never_changed(&self, note: &ManualNote) -> bool {
+        let hash = sha256_hex(note.text.as_bytes());
+        self.versions
+            .get(&note.id.to_ascii_uppercase())
+            .is_some_and(|hashes| hashes.len() == 1 && hashes.contains(&hash))
+    }
+
     /// Tells this manual from others: a hash of its notes' names and texts.
     /// The app says once when it carries a manual with another fingerprint.
     #[must_use]
@@ -451,6 +463,29 @@ mod tests {
         }
         let files = [(VERSIONS_FILE, b"# only a comment\n\n".as_slice())];
         assert!(Manual::from_files(files).unwrap().versions.is_empty());
+    }
+
+    #[test]
+    fn a_note_listed_in_one_version_never_changed() {
+        let text = format!("---\nid: {BOOK_ID}\n---\n\n# Book\n");
+        let hash = sha256_hex(text.as_bytes());
+        let other = "a".repeat(64);
+        let path = format!("{NOTES_DIR}/{FOLDER}/{BOOK_FILE}");
+        let never_changed = |versions: &str| {
+            let files = [
+                (path.as_str(), text.as_bytes()),
+                (VERSIONS_FILE, versions.as_bytes()),
+            ];
+            let manual = Manual::from_files(files).unwrap();
+            manual.never_changed(&manual.notes[0])
+        };
+        let lower = BOOK_ID.to_ascii_lowercase();
+        assert!(never_changed(&format!("{lower} {hash} {BOOK_FILE}\n")));
+        assert!(!never_changed(&format!(
+            "{BOOK_ID} {other} {BOOK_FILE}\n{BOOK_ID} {hash} {BOOK_FILE}\n"
+        )));
+        assert!(!never_changed(&format!("{BOOK_ID} {other} {BOOK_FILE}\n")));
+        assert!(!never_changed(""), "nothing listed, nothing known");
     }
 
     #[test]

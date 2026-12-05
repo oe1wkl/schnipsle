@@ -10,10 +10,20 @@
 //!   replaced, its old text stored in its history first;
 //! - its text is the user's: it is kept. The new text is written beside it,
 //!   as a copy with the same `id`, which the app shows as another version to
-//!   choose from (format.md §4, ADR-0042), unless the note's history shows
-//!   that the user changed this version already, or such a copy is there;
+//!   choose from (format.md §4, ADR-0042), unless such a copy is there, or
+//!   the manual has no new text for it: the user changed this version
+//!   (ADR-0060). That is so when the manual's text for the note never
+//!   changed ([`Manual::never_changed`]), or when the note's history holds
+//!   this version's text;
 //! - it is missing: it is added, as [`Vault::add_manual`] does. A note in
 //!   the trash stays there.
+//!
+//! The history alone does not tell which version the user changed: it holds
+//! the user's saves, and the texts the update and other devices replaced,
+//! but not the manual's text the user started from. Of a note whose text
+//! changed between versions of the manual, a vault does not record which
+//! version it had, so the new text is offered whenever the history does not
+//! hold it.
 //!
 //! Whether a note is pinned (`pinned: true`) does not count as a change, and
 //! a replaced note stays pinned. Notes not downloaded on this device yet are
@@ -40,7 +50,8 @@ pub struct ManualUpdate {
     pub copies: Vec<String>,
     /// Notes the user changed whose new text waits beside them already.
     pub waiting: Vec<String>,
-    /// Notes the user changed after they had this version's text: kept.
+    /// Notes the user changed from this version's text: kept, as the manual
+    /// has no new text for them.
     pub kept: Vec<String>,
     /// Notes that were missing, added now.
     pub added: Vec<String>,
@@ -227,7 +238,8 @@ impl Vault {
         if manual.is_version(&note.id, &unpinned_hash(&note_there.text)) {
             return Ok(Step::Replace(found.swap_remove(0)));
         }
-        if self.had_version(&note.id, &note.text)? {
+        // The user changed this version: nothing new to offer.
+        if manual.never_changed(note) || self.had_version(&note.id, &note.text)? {
             return Ok(Step::Kept(note_there.path.clone()));
         }
         let folder = note_there.path.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -332,18 +344,22 @@ mod tests {
     /// A manual of three notes in a given version; every version up to it
     /// is listed.
     fn manual(version: u32) -> Manual {
+        manual_where(version, "")
+    }
+
+    /// As [`manual`], but the note named `same` has its first text in every
+    /// version, so the list has one version of it.
+    fn manual_where(version: u32, same: &str) -> Manual {
         let texts = |v: u32| {
             [
-                (
-                    BOOK_FILE,
-                    note(BOOK_ID, "Schnipsle manual", &format!("Book {v}.")),
-                ),
-                ("tags.md", note(TAGS_ID, "Tags", &format!("Tags {v}."))),
-                (
-                    "edited.md",
-                    note(EDITED_ID, "Edited", &format!("Edited {v}.")),
-                ),
+                (BOOK_FILE, BOOK_ID, "Schnipsle manual", "Book"),
+                ("tags.md", TAGS_ID, "Tags", "Tags"),
+                ("edited.md", EDITED_ID, "Edited", "Edited"),
             ]
+            .map(|(name, id, title, word)| {
+                let v = if name == same { 1 } else { v };
+                (name, note(id, title, &format!("{word} {v}.")))
+            })
         };
         let mut versions = String::from("# test\n");
         for v in 1..=version {
@@ -437,6 +453,64 @@ mod tests {
         let again = vault.plan_manual_update(&manual(2), no_index).unwrap();
         assert_eq!(again.waiting, [edited]);
         assert!(!again.has_work());
+    }
+
+    /// The manual's text of a note the user changed is the same in both
+    /// versions: there is nothing new to offer, though the note's history
+    /// holds only the user's own saves, not the text they started from.
+    #[test]
+    fn a_changed_note_whose_manual_text_did_not_change_is_kept() {
+        let (_dir, vault) = vault();
+        vault
+            .add_manual(&manual_where(1, "edited.md"), |_| false)
+            .unwrap();
+        let edited = path("edited.md");
+        edit(&vault, &edited, "Edited 1.", "Mine.");
+        // After a pause in typing the editor stores the saved text.
+        vault.snapshot_note(&edited, None).unwrap();
+        let mine = text_of(&vault, &edited);
+        let new = manual_where(2, "edited.md");
+
+        let plan = vault.plan_manual_update(&new, no_index).unwrap();
+        assert_eq!(plan.kept, std::slice::from_ref(&edited));
+        assert!(plan.offered.is_empty() && plan.copies.is_empty());
+        assert_eq!(plan.replaced.len(), 2);
+
+        let done = vault.update_manual(&new, no_index).unwrap();
+        assert_eq!(done, plan);
+        assert_eq!(text_of(&vault, &edited), mine, "the user's text stays");
+        assert!(vault.read_note_text(&path("edited-2.md")).is_err());
+        assert!(vault.conflicts(&edited).unwrap().is_empty());
+
+        let again = vault.plan_manual_update(&new, no_index).unwrap();
+        assert_eq!(again.kept, [edited]);
+        assert!(!again.has_work());
+    }
+
+    /// Of two notes the user changed, only the one whose manual text changed
+    /// gets the new text beside it.
+    #[test]
+    fn only_a_changed_note_whose_manual_text_changed_gets_a_copy() {
+        let (_dir, vault) = vault();
+        vault
+            .add_manual(&manual_where(1, "tags.md"), |_| false)
+            .unwrap();
+        let (tags, edited) = (path("tags.md"), path("edited.md"));
+        edit(&vault, &tags, "Tags 1.", "My tags.");
+        edit(&vault, &edited, "Edited 1.", "Mine.");
+
+        let done = vault
+            .update_manual(&manual_where(2, "tags.md"), no_index)
+            .unwrap();
+        assert_eq!(done.kept, [tags]);
+        assert_eq!(done.offered, [edited]);
+        assert_eq!(done.copies, [path("edited-2.md")]);
+        assert_eq!(done.replaced, [path(BOOK_FILE)]);
+        assert_eq!(
+            text_of(&vault, &path("edited-2.md")),
+            note(EDITED_ID, "Edited", "Edited 2.")
+        );
+        assert!(vault.read_note_text(&path("tags-2.md")).is_err());
     }
 
     /// The copy opened and its text kept: the note stays in the manual's file,

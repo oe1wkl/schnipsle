@@ -1,6 +1,6 @@
 # ADR-0048: A default vault, with the manual as notes
 
-- Status: Accepted; where the vault goes without iCloud Drive and on the Mac (rule 2), when an empty iCloud folder counts as empty (rule 4) and the Mac's entitlement (consequences) amended by [ADR-0050](0050-the-default-vault-on-a-second-device-and-on-the-mac.md); how manual notes link each other and how the app carries them (rules 6 and 9) amended by [ADR-0051](0051-the-manual-links-its-notes-by-relative-links.md); how the update compares texts and where a settled note stays (rule 8) amended by [ADR-0053](0053-a-settled-note-stays-in-its-first-file.md)
+- Status: Accepted; where the vault goes without iCloud Drive and on the Mac (rule 2), when an empty iCloud folder counts as empty (rule 4) and the Mac's entitlement (consequences) amended by [ADR-0050](0050-the-default-vault-on-a-second-device-and-on-the-mac.md); how manual notes link each other and how the app carries them (rules 6 and 9) amended by [ADR-0051](0051-the-manual-links-its-notes-by-relative-links.md); how the update compares texts and where a settled note stays (rule 8) amended by [ADR-0053](0053-a-settled-note-stays-in-its-first-file.md); when a changed note gets no copy (rule 8) refined by [ADR-0060](0060-the-manual-update-offers-only-text-that-changed.md) (proposed)
 - Date: 2026-11-25
 - Deciders: Willi Kraml
 - Related: N-02, F-07, F-14, ADR-0004, ADR-0006, ADR-0036, ADR-0039, ADR-0042, ADR-0046, ADR-0049

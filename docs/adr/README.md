@@ -73,3 +73,4 @@ This folder records every significant architectural decision of the project, one
 | [0057](0057-macos-26-as-the-minimum.md) | macOS 26 as the minimum | Accepted | 2026-11-30 |
 | [0058](0058-the-iphone-app-on-testflight-and-the-app-store.md) | The iPhone app on TestFlight and the App Store | Accepted | 2026-12-02 |
 | [0059](0059-printing-notes.md) | Printing notes: the PDF of the export, handed to the system's print panel | Proposed | 2026-12-05 |
+| [0060](0060-the-manual-update-offers-only-text-that-changed.md) | The manual update offers a changed note only text that changed | Proposed | 2026-12-05 |
