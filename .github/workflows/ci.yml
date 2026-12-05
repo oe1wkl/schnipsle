@@ -16,8 +16,31 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Documentation alone needs no build or test: the jobs below that build or test
+  # run only if this job finds code among the changed files (scripts/ci-changes.sh).
+  # The UI job's `pnpm check` and the commit check still run, so Markdown is checked
+  # by Prettier. A skipped job counts as passed; if checks ever become required in
+  # branch protection, note that a skipped matrix job reports one unexpanded name.
+  changes:
+    name: Code or documentation only
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: classify
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: scripts/ci-changes.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+
   rust:
     name: Rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +79,8 @@ jobs:
 
   perf:
     name: Performance (20,000 notes, N-03)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -67,6 +92,8 @@ jobs:
 
   data-safety:
     name: Data safety, long random run (N-04)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -78,6 +105,8 @@ jobs:
 
   odt:
     name: ODT in LibreOffice (ADR-0010)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -92,6 +121,8 @@ jobs:
 
   pandoc:
     name: DOCX and EPUB in Pandoc (ADR-0025)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -107,6 +138,7 @@ jobs:
 
   ui:
     name: UI (TypeScript)
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -116,13 +148,18 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Always: Prettier checks the Markdown too.
       - run: pnpm check
-      - run: pnpm build
+      - if: needs.changes.outputs.code == 'true'
+        run: pnpm build
       - name: JavaScript dependency licences
+        if: needs.changes.outputs.code == 'true'
         run: node scripts/check-npm-licenses.mjs
 
   deny:
     name: Dependency licences and advisories
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -133,6 +170,8 @@ jobs:
 
   licences:
     name: Third-party licence list (ADR-0054)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -154,7 +193,8 @@ jobs:
 
   app-macos:
     name: App build (macOS)
-    needs: [rust, ui]
+    needs: [changes, rust, ui]
+    if: needs.changes.outputs.code == 'true'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
