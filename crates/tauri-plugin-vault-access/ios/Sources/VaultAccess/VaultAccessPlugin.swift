@@ -24,6 +24,11 @@ struct DefaultFolderArgs: Decodable {
   let untilReady: Bool
 }
 
+struct PrintArgs: Decodable {
+  let path: String
+  let title: String
+}
+
 /// Receives the picker's result and forwards it to a closure.
 final class FolderPickerDelegate: NSObject, UIDocumentPickerDelegate {
   var onResult: ((URL?) -> Void)?
@@ -132,6 +137,40 @@ class VaultAccessPlugin: Plugin {
         popover.permittedArrowDirections = []
       }
       presenter.present(sheet, animated: true, completion: nil)
+    }
+  }
+
+  /// Shows the system's print panel (AirPrint) for an exported PDF, with
+  /// `title` as the name of the print job (ADR-0059). Resolves `{ completed }`
+  /// once the panel has closed: whether it printed.
+  @objc public func printFile(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PrintArgs.self)
+    let url = URL(fileURLWithPath: args.path)
+    DispatchQueue.main.async {
+      guard UIPrintInteractionController.canPrint(url) else {
+        invoke.reject("This file cannot be printed")
+        return
+      }
+      let controller = UIPrintInteractionController.shared
+      let info = UIPrintInfo(dictionary: nil)
+      info.outputType = .general
+      info.jobName = args.title
+      controller.printInfo = info
+      controller.printingItem = url
+      let finished: UIPrintInteractionController.CompletionHandler = { _, completed, error in
+        if let error = error {
+          invoke.reject("Printing failed: \(error.localizedDescription)")
+        } else {
+          invoke.resolve(["completed": completed])
+        }
+      }
+      // On the iPad the panel is a popover, which needs a place to point at.
+      if UIDevice.current.userInterfaceIdiom == .pad, let view = self.manager.viewController?.view {
+        let middle = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+        controller.present(from: middle, in: view, animated: true, completionHandler: finished)
+      } else {
+        controller.present(animated: true, completionHandler: finished)
+      }
     }
   }
 

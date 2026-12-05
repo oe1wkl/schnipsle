@@ -73,6 +73,16 @@ Work:
 
   Tried in the editor playground: a normal Play; every sound failing (the message, then a Play with working sounds loading them all again without a reload); a speed change while playing. Still to do: everyday use of a release build on the Mac, and Diagnostics read the next time a score stays silent
 - [ ] Print (F-19; decided 2026-12-04 from `docs/design/next-features.md` §2): File › Print… (⌘P) on the Mac and Print in the Export menu on the iPhone. The PDF is made as the export makes it (a note, the notes in the list, a book note) and handed to the system's print panel: a `PDFDocument` print operation on the Mac, with the paper size from Page Setup, and `UIPrintInteractionController` on the iPhone. Needs a short ADR and a section in the manual; in a 0.9.2 beta
+
+  Built 2026-12-05 as ADR-0059 (proposed 2026-12-05) says. It differs from the plan above in two ways: the paper size is the dialog's, not Page Setup's, as the pages are laid out before the panel opens; and on the iPhone Print… sits beside Export in the export dialog, which has no menu. The parts:
+  - the export dialog's print mode (`ui/src/export.ts`, without format and files): File › Print… (⌘P) on the Mac, Print… beside Export on iOS;
+  - the command `print_export` (`src-tauri/src/exporting.rs`) prints the PDF a shared export made;
+  - on the Mac `schnipsle_apple::print_document`: a `PDFDocument` print operation as a sheet, pages scaled down to fit;
+  - on iOS `printFile` in `tauri-plugin-vault-access`: `UIPrintInteractionController`;
+  - the report only when something is different from the notes, without the warnings about links;
+  - the manual's export and keyboard pages.
+
+  Tried in the export playground (`/dev/export.html?print`, `?ios`, `?cancelprint`). Printed on the Mac by the owner (2026-12-05). Still to do: printing on an iPhone and an iPad
 - [ ] Reproducible builds (N-07): what can be rebuilt bit for bit and what cannot (signing, Xcode), documented in `docs/dev-setup.md`
 - [ ] Beta: a few weeks of everyday use on the Mac and the iPhone, with others on TestFlight; fixes
 - [ ] Release: version 1.0.0 everywhere (ADR-0056), CHANGELOG section 1.0.0, tag, GitHub release with the DMG and notes, App Store submission

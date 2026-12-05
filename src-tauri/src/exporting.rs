@@ -6,7 +6,8 @@
 //! On iOS there is no save dialog: an export goes into a folder of the app's
 //! own and is then handed to the share sheet, from which it can be saved to
 //! Files, sent or printed. On macOS Share… does the same, with the share menu.
-//! Several notes can also go into a zip archive, one file per note.
+//! Several notes can also go into a zip archive, one file per note. Print makes
+//! the PDF as a shared export does and hands it to the print panel (ADR-0059).
 
 use std::path::{Path, PathBuf};
 
@@ -168,6 +169,42 @@ pub async fn share_export(
         let _ = (app, path, anchor);
         Err(crate::CommandError::other(
             "Sharing an export is not available on this platform",
+        ))
+    }
+}
+
+/// Prints an exported PDF (ADR-0059): the print panel as a sheet on the
+/// window on macOS, `AirPrint`'s panel on iOS. Waits until the panel closes:
+/// whether it printed (`false` if the user cancelled).
+#[tauri::command]
+pub async fn print_export(app: AppHandle, path: String, title: String) -> CmdResult<bool> {
+    #[cfg(target_os = "ios")]
+    {
+        use tauri_plugin_vault_access::VaultAccessExt as _;
+        app.vault_access()
+            .print(&path, &title)
+            .map_err(crate::CommandError::other)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            schnipsle_apple::print_document(Path::new(&path), &title, move |result| {
+                let _ = sender.send(result);
+            });
+        })
+        .map_err(crate::CommandError::other)?;
+        // No time limit: the panel waits for the user.
+        receiver
+            .recv()
+            .map_err(crate::CommandError::other)?
+            .map_err(crate::CommandError::other)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    {
+        let _ = (app, path, title);
+        Err(crate::CommandError::other(
+            "Printing is not available on this platform yet",
         ))
     }
 }

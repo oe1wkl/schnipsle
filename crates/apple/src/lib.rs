@@ -8,7 +8,8 @@
 //! [`ICloudVersions`] lists and resolves iCloud conflict versions (ADR-0006).
 //! [`print_pdf`] turns an HTML page into a PDF with real pages (ADR-0022), and
 //! [`find_anchors`] finds the texts of the links that printing on iOS loses (ADR-0037).
-//! On macOS, [`share_files`] shows the share menu for an export, and
+//! On macOS, [`share_files`] shows the share menu for an export,
+//! [`print_document`] the print panel for a PDF (ADR-0059), and
 //! [`ask_before_terminating`] holds back quitting until the open note is saved
 //! (ADR-0042).
 //! [`convert_picture`] turns a picture many programs cannot show into one they can
@@ -41,6 +42,8 @@ mod pdf_ios;
 mod picture;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod presenter;
+#[cfg(target_os = "macos")]
+mod print_panel;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod process;
 #[cfg(target_os = "macos")]
@@ -66,6 +69,8 @@ pub use pdf_ios::{PdfPage, print_pdf};
 pub use picture::{ConvertedPicture, convert_picture, is_turned};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use presenter::VaultPresenter;
+#[cfg(target_os = "macos")]
+pub use print_panel::print_document;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use process::{Footprint, device_model, footprint, system_version};
 #[cfg(target_os = "macos")]

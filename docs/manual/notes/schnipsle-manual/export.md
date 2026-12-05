@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-29T20:00:00+01:00
+modified: 2026-12-05T12:00:00+01:00
 ---
 
 # Export
@@ -82,5 +82,14 @@ After an export, Schnipsle lists what is different in the export from the notes,
 - a score that could not be engraved, which is shown as its ABC source.
 
 On the Mac, **Show in Finder** shows the export. The report can share it, too.
+
+## Printing
+
+- **On the Mac:** **File › Print…** (⌘P).
+- **On the iPhone:** **Print…** in the export dialog, beside **Export**.
+
+Printing asks the same as an export: which notes (also a note as a book), the page size, page numbers, a table of contents for several notes, the line of tags and the ABC source. It makes the same pages as a PDF export and hands them to the system's print panel, where you choose the printer, the number of copies and the pages, and see a preview. If the printer's paper is smaller than the page size, the pages are scaled down to fit.
+
+Nothing is saved: the PDF made for printing goes away with the next export or print. If something in the print is different from the notes, such as a picture that was not found, Schnipsle lists it afterwards, as after an export.
 
 #schnipsle_manual

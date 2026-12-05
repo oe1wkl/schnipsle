@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Print:** File › Print… (⌘P) on the Mac, and Print… beside Export in the export dialog on the iPhone and iPad. Print asks what an export asks: a note, a note as a book or the notes in the list, with the page size, page numbers, a table of contents and the line of tags. It prints the same pages as a PDF export, through the system's print panel with its preview. Nothing is saved, and Schnipsle lists afterwards anything in the print that is different from the notes.
+
 ### iPhone and iPad
 
 - **Where the vault is, as Files says it:** under the vault's name the app shows "iCloud Drive › Schnipsle › Schnipsle" or "On My iPhone › …" instead of a long system path. A vault in another app's or provider's folder shows its folder name. Messages about a folder inside a vault name that vault's folder, not its path.
