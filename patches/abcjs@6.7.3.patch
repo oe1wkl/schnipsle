@@ -1,3 +1,32 @@
+diff --git a/src/synth/create-synth.js b/src/synth/create-synth.js
+index 059a18daf28feb9ed8161aa8a8caea66334b2de2..6e235aacaa7ee0b1e452320325e4b3c9a1f085c1 100644
+--- a/src/synth/create-synth.js
++++ b/src/synth/create-synth.js
+@@ -370,20 +370,10 @@ function CreateSynth() {
+ 				}
+ 
+ 				Promise.all(allPromises).then(function () {
+-					// Safari iOS can mess with the audioContext state, so resume if needed.
+-					if (activeAudioContext().state === "suspended") {
+-						activeAudioContext().resume().then(function () {
+-							resolve(resolveData(self));
+-						})
+-					} else if (activeAudioContext().state === "interrupted") {
+-						activeAudioContext().suspend().then(function () {
+-							activeAudioContext().resume().then(function () {
+-								resolve(resolveData(self));
+-							})
+-						})
+-					} else {
+-						resolve(resolveData(self));
+-					}
++					// Schnipsle: the app suspends and resumes the audio context
++					// itself, with time limits. A resume here can wait forever
++					// after the Mac slept (WebKit), and the tune never starts.
++					resolve(resolveData(self));
+ 				}).catch(function (error) {
+ 					reject(error)
+ 				});
 diff --git a/src/synth/load-note.js b/src/synth/load-note.js
 index 7b45ed8b006a917e6a73139e7c6b8dd23247c01c..e0bb8a5a2429ae79c157af0e6b41cd33b62ca933 100644
 --- a/src/synth/load-note.js

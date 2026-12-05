@@ -928,6 +928,8 @@ export const en = {
       outcome: {
         played: "Played",
         retried: "Played after loading the sounds again",
+        restarted: "Played after starting the sound output again",
+        stopped: "Stopped before it sounded",
         samples: "No sound: the sounds did not load",
         slow: "No sound: not ready in time",
         clock: "No sound: the sound output did not start",

@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - The Source button is greyed out while no note is open, like the other buttons under the note.
-- **Scores that played without sound:** on the Mac a score could show as playing yet stay silent until Schnipsle was restarted. Each Play now starts the sound output afresh. A piano sound that failed to load is loaded again instead of staying missing. If a score still gives no sound, its bar says so and Play tries again. Settings › Diagnostics lists each time a score was played, and why one gave no sound.
+- **Scores that played without sound:** on the Mac a score could show as playing yet stay silent until Schnipsle was restarted, every time after the Mac had slept. Each Play now starts the sound output again, and checks that it runs before the tune starts; right after the Mac wakes, it keeps trying for a few seconds. A piano sound that failed to load is loaded again instead of staying missing. If a score still gives no sound, its bar says so and Play tries again. Settings › Diagnostics lists each time a score was played, and why one gave no sound.
 
 ## [0.9.1] - 2026-12-03
 

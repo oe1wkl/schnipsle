@@ -29,7 +29,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 
-import { logSound } from "./sound-log";
+import { type SoundOutcome, logSound } from "./sound-log";
 import { t } from "./strings";
 
 type Abcjs = typeof import("abcjs");
@@ -866,12 +866,8 @@ interface Playing {
 let playing: Playing | null = null;
 /** Counts starts and stops, so a start that finishes loading late knows it is stale. */
 let generation = 0;
+/** The page's one audio context, made at the first Play (see `restartedContext`). */
 let context: AudioContext | null = null;
-/**
- * Contexts replaced by a newer Play while their sounds may still be loading;
- * closed once a tune starts or fails, so no loading is cut off.
- */
-const retired: AudioContext[] = [];
 
 /** Why a Play gave no sound (shown in the bar, and logged for Settings › Diagnostics). */
 type NoSound = "samples" | "slow" | "clock" | "error";
@@ -883,6 +879,17 @@ let silent: { pos: number; tune: number; reason: NoSound } | null = null;
 const PREPARE_LIMIT_MS = 20_000;
 /** When the audio clock must have moved after the start. */
 const CLOCK_CHECK_MS = 600;
+/** How long the clock is watched before the start, and how long a suspend or resume may take. */
+const CLOCK_PROBE_MS = 150;
+const RESTART_LIMIT_MS = 1000;
+/**
+ * How long a Play keeps trying to get the sound output going, from the click,
+ * with a pause between tries: after the Mac woke, its sound can take seconds.
+ */
+const RECOVER_LIMIT_MS = 10_000;
+const RETRY_PAUSE_MS = 1000;
+/** Restarts of a context whose clock stands still before a new one replaces it. */
+const RESTARTS_BEFORE_NEW = 2;
 
 class NoSoundError extends Error {
   constructor(
@@ -918,21 +925,133 @@ function position(was: Playing): number {
   return Math.min(Math.max((was.audio.currentTime - was.started) / was.duration, 0), 1);
 }
 
+const wait = (ms: number): Promise<void> =>
+  new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/** What a Play did, with the times since the click: for Settings › Diagnostics. */
+class Trace {
+  readonly began = performance.now();
+  private readonly steps: string[] = [];
+
+  note(text: string): void {
+    this.steps.push(`${String(Math.round(performance.now() - this.began))} ms ${text}`);
+  }
+
+  /**
+   * Waits for `work` to settle, however it ends, but no longer than `ms`, and
+   * notes how it ended and the state of `audio` then.
+   */
+  async step(name: string, audio: AudioContext, work: Promise<unknown>, ms: number): Promise<void> {
+    const ended = await Promise.race([
+      work.then(
+        () => "done",
+        (e: unknown) => `failed: ${e instanceof Error ? e.message : String(e)}`,
+      ),
+      wait(ms).then(() => `not done after ${String(ms)} ms`),
+    ]);
+    this.note(`${name} ${ended} (${audio.state})`);
+  }
+
+  toString(): string {
+    return this.steps.join("; ");
+  }
+}
+
 /**
- * A new audio context for each Play. WebKit can leave a context silent while
- * it says it runs (after the Mac slept, or the sound output changed), and only
- * a new one plays again; made within the click, as the page may make sound then.
+ * Suspends the context and resumes it. When the system stops the sound output
+ * (the Mac slept, the output device changed), WebKit keeps the context
+ * "running" but silent, and `resume()` alone does nothing; a suspend first
+ * makes the resume start the output again (WebKit bug 276687). The same for
+ * WebKit's "interrupted" (iOS, after a call), as abcjs does.
  */
-function freshContext(lib: Abcjs): AudioContext {
-  if (context) retired.push(context);
+async function restart(audio: AudioContext, trace: Trace): Promise<void> {
+  if (audio.state !== "suspended") {
+    await trace.step("suspend", audio, audio.suspend(), RESTART_LIMIT_MS);
+  }
+  await trace.step("resume", audio, audio.resume(), RESTART_LIMIT_MS);
+}
+
+function newContext(lib: Abcjs, trace: Trace): AudioContext {
   context = new AudioContext();
   lib.synth.registerAudioContext(context);
-  void context.resume();
+  trace.note("new audio context");
   return context;
 }
 
-function closeRetired(): void {
-  for (const old of retired.splice(0)) void old.close().catch(() => undefined);
+/**
+ * The page's audio context, restarted for each Play, within the click, as the
+ * page may make sound then. There is only ever one: a new context shares the
+ * stopped output of one still open, and stays silent with it.
+ */
+function restartedContext(lib: Abcjs, trace: Trace): { audio: AudioContext; ready: Promise<void> } {
+  if (!context || context.state === "closed") {
+    const audio = newContext(lib, trace);
+    return { audio, ready: trace.step("resume", audio, audio.resume(), RESTART_LIMIT_MS) };
+  }
+  return { audio: context, ready: restart(context, trace) };
+}
+
+/** Whether the audio clock moves: a context whose output stopped keeps it still. */
+async function clockRuns(audio: AudioContext, trace: Trace): Promise<boolean> {
+  const at = audio.currentTime;
+  await wait(CLOCK_PROBE_MS);
+  const runs = audio.currentTime - at > CLOCK_PROBE_MS / 4000;
+  trace.note(runs ? "clock runs" : `clock stands still (${audio.state})`);
+  return runs;
+}
+
+/** What was done to get the audio clock moving before a start. */
+type Recovery = "none" | "restarted" | "replaced";
+
+/**
+ * Gets the clock of `audio` moving, if `probe` found it still: restarted, and
+ * after `RESTARTS_BEFORE_NEW` tries replaced by a new context once the old one
+ * is closed (the app's web view may start sound without a click), until
+ * `RECOVER_LIMIT_MS` after the click. The tune prepared stays good, as abcjs
+ * plays in whichever context is registered. Gives up quietly once `stale`: a
+ * newer Play or a Stop came.
+ */
+async function runningContext(
+  lib: Abcjs,
+  audio: AudioContext,
+  probe: Promise<boolean>,
+  stale: () => boolean,
+  trace: Trace,
+): Promise<{ audio: AudioContext; recovery: Recovery }> {
+  if ((await probe) || stale()) return { audio, recovery: "none" };
+  let current = audio;
+  let recovery: Recovery = "restarted";
+  for (let tries = 1; performance.now() - trace.began < RECOVER_LIMIT_MS; tries++) {
+    if (tries > 1) await wait(RETRY_PAUSE_MS);
+    if (stale()) break;
+    if (tries === RESTARTS_BEFORE_NEW + 1) {
+      await trace.step("close", current, current.close(), RESTART_LIMIT_MS);
+      if (stale()) break;
+      current = newContext(lib, trace);
+      recovery = "replaced";
+      await trace.step("resume", current, current.resume(), RESTART_LIMIT_MS);
+    } else {
+      await restart(current, trace);
+    }
+    if ((await clockRuns(current, trace)) || stale()) return { audio: current, recovery };
+  }
+  if (stale()) return { audio: current, recovery };
+  throw new NoSoundError(
+    "clock",
+    `the audio clock stood still for ${String(RECOVER_LIMIT_MS / 1000)} s`,
+  );
+}
+
+/**
+ * How long the computer slept since the last Play, in milliseconds: the page's
+ * clock stops while it sleeps, the wall clock does not. For Settings › Diagnostics.
+ */
+let clockOffset = Date.now() - performance.now();
+function sleptSinceLastPlay(): number {
+  const offset = Date.now() - performance.now();
+  const slept = offset - clockOffset;
+  clockOffset = offset;
+  return slept;
 }
 
 /** Rejects with `reason` once `ms` have passed without `work` settling. */
@@ -1042,13 +1161,19 @@ async function play(
   const mine = generation;
   const block = scoreBlocks(editor.state).find((b) => b.from === pos);
   if (!block || !voices) return;
-  if (!lib.synth.supportsAudio()) {
+  // Not abcjs's `supportsAudio`, which makes an audio context of its own when
+  // none is registered yet: a second one, never closed, that shares the output.
+  if (typeof window.AudioContext !== "function") {
     console.error("This web view cannot play audio");
     return;
   }
   playEvenWhenSilenced();
-  const audio = freshContext(lib);
-  const began = performance.now();
+  const trace = new Trace();
+  const slept = sleptSinceLastPlay();
+  if (slept > SLEPT_MS) trace.note(`the computer had slept ${minutes(slept)}`);
+  const { audio, ready } = restartedContext(lib, trace);
+  // Watched while the sounds load, so a context that runs costs no time.
+  const probe = ready.then(() => clockRuns(audio, trace));
   const current: Playing = {
     editor,
     pos,
@@ -1101,7 +1226,22 @@ async function play(
     if (hasNotes && preparedSilent(prepared.synth)) {
       throw new NoSoundError("samples", "the tune came out silent");
     }
+    trace.note(
+      `tune ready (sounds loaded ${String(prepared.loaded)}, already loaded ${String(prepared.cached)})`,
+    );
     return prepared;
+  };
+  const stale = (): boolean => mine !== generation;
+  /** A Stop or a newer Play before it sounded: logged, as it may be a Play that hung. */
+  const stopped = (): void => {
+    trace.note("stopped");
+    logSound({
+      outcome: "stopped",
+      ms: performance.now() - trace.began,
+      state: current.audio.state,
+      sampleRate: current.audio.sampleRate,
+      detail: trace.toString(),
+    });
   };
   let retried = false;
   try {
@@ -1109,66 +1249,97 @@ async function play(
     try {
       prepared = await attempt();
     } catch (e) {
-      if (mine !== generation || (e instanceof NoSoundError && e.reason === "slow")) throw e;
+      if (stale() || (e instanceof NoSoundError && e.reason === "slow")) throw e;
       // Once more: sounds that failed are loaded again (patches/abcjs@*.patch).
       console.error("The score's sounds did not load; trying once more", e);
+      trace.note(`no tune (${e instanceof Error ? e.message : String(e)}); once more`);
       retried = true;
       prepared = await attempt();
     }
-    if (mine !== generation) return; // stopped or replaced while loading
+    if (stale()) {
+      stopped();
+      return;
+    }
+    const running = await runningContext(lib, audio, probe, stale, trace);
+    current.audio = running.audio;
+    if (stale()) {
+      stopped();
+      return;
+    }
     const { synth, duration } = prepared;
     // Where to start goes before the start: a seek while it plays stops the
     // sounds and starts new ones, and the stopped ones would report the end.
     if (from > 0) synth.seek(from, "percent");
     synth.start();
+    trace.note("started");
     current.synth = synth;
     current.duration = duration;
-    current.started = audio.currentTime - from * duration;
+    current.started = running.audio.currentTime - from * duration;
     changed(editor);
-    closeRetired();
-    const clockAt = audio.currentTime;
+    const clockAt = running.audio.currentTime;
     window.setTimeout(() => {
       if (playing !== current) return;
       // A context that runs moves its clock; one whose output is gone does not.
-      if (audio.currentTime - clockAt < CLOCK_CHECK_MS / 4000) {
-        noSound(current, new NoSoundError("clock", "the audio clock did not move"), began, retried);
-      } else {
-        logSound({
-          outcome: retried ? "retried" : "played",
-          ms: performance.now() - began,
-          state: audio.state,
-          sampleRate: audio.sampleRate,
-          detail: `sounds loaded ${String(prepared.loaded)}, already loaded ${String(prepared.cached)}`,
-        });
+      if (running.audio.currentTime - clockAt < CLOCK_CHECK_MS / 4000) {
+        noSound(
+          current,
+          new NoSoundError("clock", "the audio clock stopped after the start"),
+          trace,
+        );
+        return;
       }
+      let outcome: SoundOutcome = retried ? "retried" : "played";
+      if (running.recovery !== "none") outcome = "restarted";
+      logSound({
+        outcome,
+        ms: performance.now() - trace.began,
+        state: running.audio.state,
+        sampleRate: running.audio.sampleRate,
+        detail: trace.toString(),
+      });
     }, CLOCK_CHECK_MS);
   } catch (e) {
     console.error("The score could not be played", e);
-    if (mine !== generation) return;
-    noSound(current, e, began, retried);
+    if (stale()) {
+      stopped();
+      return;
+    }
+    // A clock that stood still even in a new context: that one is logged, and closed.
+    if (e instanceof NoSoundError && e.reason === "clock" && context) current.audio = context;
+    noSound(current, e, trace);
   }
 }
 
+/** A sleep the log mentions, and how it says how long. */
+const SLEPT_MS = 60_000;
+function minutes(ms: number): string {
+  const n = Math.round(ms / 60_000);
+  return n < 120 ? `${String(n)} min` : `${String(Math.round(n / 60))} h`;
+}
+
 /** A Play that gave no sound: stopped, logged, and said in the bar until the next Play. */
-function noSound(was: Playing, e: unknown, began: number, retried: boolean): void {
+function noSound(was: Playing, e: unknown, trace: Trace): void {
   const reason =
     e instanceof NoSoundError
       ? e.reason
       : e instanceof Error && /^Can't (load|decode) sound/.test(e.message)
         ? "samples"
         : "error";
+  trace.note(`no sound: ${e instanceof Error ? e.message : String(e)}`);
   logSound({
     outcome: reason,
-    ms: performance.now() - began,
+    ms: performance.now() - trace.began,
     state: was.audio.state,
     sampleRate: was.audio.sampleRate,
-    detail: `${retried ? "after a second try: " : ""}${e instanceof Error ? e.message : String(e)}`,
+    detail: trace.toString(),
   });
   stopPlayback();
-  // The next Play gets a new context anyway; this one goes now.
-  if (context === was.audio) context = null;
-  retired.push(was.audio);
-  closeRetired();
+  // A clock that stopped after all that: the next Play starts with a new
+  // context, made within its click.
+  if (reason === "clock" && context === was.audio) {
+    context = null;
+    void was.audio.close().catch(() => undefined);
+  }
   silent = { pos: was.pos, tune: was.tune, reason };
   changed(was.editor);
 }
