@@ -29,6 +29,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 
+import { logSound } from "./sound-log";
 import { t } from "./strings";
 
 type Abcjs = typeof import("abcjs");
@@ -466,6 +467,8 @@ class ScoreWidget extends WidgetType {
     private readonly view: ScoreView,
     /** The tune of this block that plays, and whether it is still loading. */
     private readonly playing: { tune: number; loading: boolean } | null,
+    /** The tune of this block whose last Play gave no sound, and why. */
+    private readonly problem: { tune: number; reason: NoSound } | null = null,
   ) {
     super();
   }
@@ -478,7 +481,8 @@ class ScoreWidget extends WidgetType {
     return (
       other.key === this.key &&
       sameView(other.view, this.view) &&
-      JSON.stringify(other.playing) === JSON.stringify(this.playing)
+      JSON.stringify(other.playing) === JSON.stringify(this.playing) &&
+      JSON.stringify(other.problem) === JSON.stringify(this.problem)
     );
   }
 
@@ -632,6 +636,18 @@ class ScoreWidget extends WidgetType {
         ),
       );
     });
+    if (this.problem) {
+      const title = several
+        ? shown.tunes[this.problem.tune]?.metaText.title?.replaceAll(WORD_JOINER, "").trim()
+        : undefined;
+      const message = element(
+        "span",
+        "cm-score-problem",
+        t.music.noSound[this.problem.reason] + (title ? ` (${title})` : ""),
+      );
+      message.setAttribute("role", "status");
+      bar.append(message);
+    }
 
     const tempo = element("span", "cm-score-amount", `${String(view.tempo)} %`);
     tempo.title = t.music.speed;
@@ -811,7 +827,9 @@ function scoreDecorations(state: EditorState, hasFocus: boolean): DecorationSet 
     }
     const plays =
       playing?.pos === block.from ? { tune: playing.tune, loading: playing.synth === null } : null;
-    const widget = new ScoreWidget(abcjs, abc, transpose, tunes, view, plays);
+    const problem =
+      silent?.pos === block.from ? { tune: silent.tune, reason: silent.reason } : null;
+    const widget = new ScoreWidget(abcjs, abc, transpose, tunes, view, plays, problem);
     found.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
   }
   return Decoration.set(found);
@@ -836,6 +854,8 @@ interface Playing {
   voices: Voices;
   /** Semitones the tune is shown moved by, and so played. */
   transpose: number;
+  /** The audio context it plays in. */
+  audio: AudioContext;
   /** `null` while the sounds load. */
   synth: MidiBuffer | null;
   /** The audio clock at the tune's start, and its length, in seconds. */
@@ -847,6 +867,31 @@ let playing: Playing | null = null;
 /** Counts starts and stops, so a start that finishes loading late knows it is stale. */
 let generation = 0;
 let context: AudioContext | null = null;
+/**
+ * Contexts replaced by a newer Play while their sounds may still be loading;
+ * closed once a tune starts or fails, so no loading is cut off.
+ */
+const retired: AudioContext[] = [];
+
+/** Why a Play gave no sound (shown in the bar, and logged for Settings › Diagnostics). */
+type NoSound = "samples" | "slow" | "clock" | "error";
+
+/** The tune whose last Play gave no sound, until the next Play or an edit. */
+let silent: { pos: number; tune: number; reason: NoSound } | null = null;
+
+/** How long loading the sounds and preparing a tune may take. */
+const PREPARE_LIMIT_MS = 20_000;
+/** When the audio clock must have moved after the start. */
+const CLOCK_CHECK_MS = 600;
+
+class NoSoundError extends Error {
+  constructor(
+    readonly reason: NoSound,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /** Tells the editor that what plays changed, so the bars show it. */
 const playbackChanged = StateEffect.define();
@@ -869,8 +914,97 @@ function stopPlayback(): void {
 
 /** Where in the tune it plays, from 0 to 1. */
 function position(was: Playing): number {
-  if (!was.synth || !context || was.duration <= 0) return 0;
-  return Math.min(Math.max((context.currentTime - was.started) / was.duration, 0), 1);
+  if (!was.synth || was.duration <= 0) return 0;
+  return Math.min(Math.max((was.audio.currentTime - was.started) / was.duration, 0), 1);
+}
+
+/**
+ * A new audio context for each Play. WebKit can leave a context silent while
+ * it says it runs (after the Mac slept, or the sound output changed), and only
+ * a new one plays again; made within the click, as the page may make sound then.
+ */
+function freshContext(lib: Abcjs): AudioContext {
+  if (context) retired.push(context);
+  context = new AudioContext();
+  lib.synth.registerAudioContext(context);
+  void context.resume();
+  return context;
+}
+
+function closeRetired(): void {
+  for (const old of retired.splice(0)) void old.close().catch(() => undefined);
+}
+
+/** Rejects with `reason` once `ms` have passed without `work` settling. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer = 0;
+  const limit = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      reject(new NoSoundError("slow", `not ready after ${String(ms)} ms`));
+    }, ms);
+  });
+  return Promise.race([work, limit]).finally(() => {
+    window.clearTimeout(timer);
+  });
+}
+
+/**
+ * Whether the tune abcjs prepared is silent throughout: its sounds did not
+ * load, as abcjs leaves out a note it has no sound for. Checks every 64th
+ * sample, as a note lasts thousands of them.
+ */
+function preparedSilent(synth: MidiBuffer): boolean {
+  // Not in abcjs's types: the buffer `prime` renders the tune into.
+  const buffer = (synth as MidiBuffer & { audioBuffers?: AudioBuffer[] }).audioBuffers?.[0];
+  if (!buffer) return false;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i += 64) if (data[i] !== 0) return false;
+  }
+  return true;
+}
+
+interface Prepared {
+  synth: MidiBuffer;
+  duration: number;
+  /** Sounds loaded now and found loaded from before. */
+  loaded: number;
+  cached: number;
+}
+
+/** Loads the sounds and renders the tune, within the time limit. */
+async function prepare(
+  lib: Abcjs,
+  audio: AudioContext,
+  sequence: import("abcjs").AudioSequence,
+  millisecondsPerMeasure: number,
+  onEnded: (synth: MidiBuffer) => void,
+): Promise<Prepared> {
+  const synth = new lib.synth.CreateSynth();
+  return within(
+    PREPARE_LIMIT_MS,
+    (async () => {
+      const loads = (await synth.init({
+        audioContext: audio,
+        sequence,
+        millisecondsPerMeasure,
+        options: {
+          soundFontUrl: SOUNDS,
+          onEnded: () => {
+            onEnded(synth);
+          },
+        },
+        // abcjs resolves with nothing when loading the sounds failed.
+      })) as import("abcjs").MidiBufferPromise | undefined;
+      const { duration } = await synth.prime();
+      return {
+        synth,
+        duration,
+        loaded: loads?.loaded.length ?? 0,
+        cached: loads?.cached.length ?? 0,
+      };
+    })(),
+  );
 }
 
 /**
@@ -904,6 +1038,7 @@ async function play(
   from = 0,
 ): Promise<void> {
   stopPlayback();
+  silent = null;
   const mine = generation;
   const block = scoreBlocks(editor.state).find((b) => b.from === pos);
   if (!block || !voices) return;
@@ -912,18 +1047,8 @@ async function play(
     return;
   }
   playEvenWhenSilenced();
-  // WebKit can leave a context suspended or interrupted, e.g. after the Mac
-  // slept or the sound output changed, and it then stays silent: a new one plays.
-  if (context && context.state !== "running") {
-    void context.close();
-    context = null;
-  }
-  if (!context) {
-    context = new AudioContext();
-    lib.synth.registerAudioContext(context);
-  }
-  // Within the click, which is what lets the page make sound.
-  void context.resume();
+  const audio = freshContext(lib);
+  const began = performance.now();
   const current: Playing = {
     editor,
     pos,
@@ -932,6 +1057,7 @@ async function play(
     tuneObject,
     voices,
     transpose,
+    audio,
     synth: null,
     started: 0,
     duration: 0,
@@ -952,37 +1078,99 @@ async function play(
   for (const track of tracks.tracks) {
     for (const event of track) if (event.cmd !== "text") event.instrument = 0;
   }
-  const synth = new lib.synth.CreateSynth();
-  try {
-    await synth.init({
-      audioContext: context,
+  // A tune with every voice muted is silent on purpose.
+  const hasNotes = tracks.tracks.some((track) => track.some((event) => event.cmd === "note"));
+  const ended = (synth: MidiBuffer): void => {
+    if (playing?.synth === synth) {
+      playing = null;
+      changed(editor);
+    }
+  };
+  const load = (): Promise<Prepared> =>
+    prepare(
+      lib,
+      audio,
       // abcjs takes the tracks of `setUpAudio` here, though its types name another shape.
-      sequence: tracks as unknown as import("abcjs").AudioSequence,
-      millisecondsPerMeasure: (tuneObject.millisecondsPerMeasure() * 100) / view.tempo,
-      options: {
-        soundFontUrl: SOUNDS,
-        onEnded: () => {
-          if (playing?.synth === synth) {
-            playing = null;
-            changed(editor);
-          }
-        },
-      },
-    });
-    const { duration } = await synth.prime();
+      tracks as unknown as import("abcjs").AudioSequence,
+      (tuneObject.millisecondsPerMeasure() * 100) / view.tempo,
+      ended,
+    );
+  /** A tune whose sounds did not load comes out silent, or abcjs rejects it. */
+  const attempt = async (): Promise<Prepared> => {
+    const prepared = await load();
+    if (hasNotes && preparedSilent(prepared.synth)) {
+      throw new NoSoundError("samples", "the tune came out silent");
+    }
+    return prepared;
+  };
+  let retried = false;
+  try {
+    let prepared: Prepared;
+    try {
+      prepared = await attempt();
+    } catch (e) {
+      if (mine !== generation || (e instanceof NoSoundError && e.reason === "slow")) throw e;
+      // Once more: sounds that failed are loaded again (patches/abcjs@*.patch).
+      console.error("The score's sounds did not load; trying once more", e);
+      retried = true;
+      prepared = await attempt();
+    }
     if (mine !== generation) return; // stopped or replaced while loading
+    const { synth, duration } = prepared;
     // Where to start goes before the start: a seek while it plays stops the
     // sounds and starts new ones, and the stopped ones would report the end.
     if (from > 0) synth.seek(from, "percent");
     synth.start();
     current.synth = synth;
     current.duration = duration;
-    current.started = context.currentTime - from * duration;
+    current.started = audio.currentTime - from * duration;
     changed(editor);
+    closeRetired();
+    const clockAt = audio.currentTime;
+    window.setTimeout(() => {
+      if (playing !== current) return;
+      // A context that runs moves its clock; one whose output is gone does not.
+      if (audio.currentTime - clockAt < CLOCK_CHECK_MS / 4000) {
+        noSound(current, new NoSoundError("clock", "the audio clock did not move"), began, retried);
+      } else {
+        logSound({
+          outcome: retried ? "retried" : "played",
+          ms: performance.now() - began,
+          state: audio.state,
+          sampleRate: audio.sampleRate,
+          detail: `sounds loaded ${String(prepared.loaded)}, already loaded ${String(prepared.cached)}`,
+        });
+      }
+    }, CLOCK_CHECK_MS);
   } catch (e) {
     console.error("The score could not be played", e);
-    if (mine === generation) stopPlayback();
+    if (mine !== generation) return;
+    noSound(current, e, began, retried);
   }
+}
+
+/** A Play that gave no sound: stopped, logged, and said in the bar until the next Play. */
+function noSound(was: Playing, e: unknown, began: number, retried: boolean): void {
+  const reason =
+    e instanceof NoSoundError
+      ? e.reason
+      : e instanceof Error && /^Can't (load|decode) sound/.test(e.message)
+        ? "samples"
+        : "error";
+  logSound({
+    outcome: reason,
+    ms: performance.now() - began,
+    state: was.audio.state,
+    sampleRate: was.audio.sampleRate,
+    detail: `${retried ? "after a second try: " : ""}${e instanceof Error ? e.message : String(e)}`,
+  });
+  stopPlayback();
+  // The next Play gets a new context anyway; this one goes now.
+  if (context === was.audio) context = null;
+  retired.push(was.audio);
+  closeRetired();
+  silent = { pos: was.pos, tune: was.tune, reason };
+  changed(was.editor);
 }
 
 /** New view settings for the block that plays: it goes on with them where it was. */
@@ -1005,6 +1193,8 @@ function replay(editor: EditorView, pos: number, view: ScoreView): void {
 /** Stops playing when the block changes or goes, or the note closes. */
 const player = ViewPlugin.define(() => ({
   update(update) {
+    // A message about no sound is about the block as it was.
+    if (silent && update.docChanged) silent = null;
     const was = playing;
     if (!was || was.editor !== update.view || !update.docChanged) return;
     const pos = update.changes.mapPos(was.pos, 1, MapMode.TrackDel);
@@ -1121,6 +1311,13 @@ const scoreTheme = EditorView.theme({
     fontVariantNumeric: "tabular-nums",
   },
   ".cm-score svg": { display: "block" },
+  // After the Play buttons for a screen reader, below the whole bar on the screen.
+  ".cm-score-problem": {
+    order: "1",
+    flexBasis: "100%",
+    color: "var(--warn-fg)",
+    fontSize: "0.9em",
+  },
   ".cm-score-warnings": {
     margin: "2px 0 8px",
     padding: "6px 10px",

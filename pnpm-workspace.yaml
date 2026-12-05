@@ -1,0 +1,2 @@
+patchedDependencies:
+  abcjs@6.7.3: patches/abcjs@6.7.3.patch

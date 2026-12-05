@@ -1,0 +1,29 @@
+diff --git a/src/synth/load-note.js b/src/synth/load-note.js
+index 7b45ed8b006a917e6a73139e7c6b8dd23247c01c..e0bb8a5a2429ae79c157af0e6b41cd33b62ca933 100644
+--- a/src/synth/load-note.js
++++ b/src/synth/load-note.js
+@@ -8,8 +8,8 @@ var getNote = function (url, instrument, name, audioContext) {
+ 	if (!soundsCache[instrument]) soundsCache[instrument] = {};
+ 	var instrumentCache = soundsCache[instrument];
+ 
+-	if (!instrumentCache[name])
+-		instrumentCache[name] = new Promise(function (resolve, reject) {
++	if (!instrumentCache[name]) {
++		var pending = new Promise(function (resolve, reject) {
+ 			var xhr = new XMLHttpRequest();
+ 			let noteUrl = url + instrument + "-mp3/" + name + ".mp3";
+ 			xhr.open("GET", noteUrl, true);
+@@ -35,8 +35,13 @@ var getNote = function (url, instrument, name, audioContext) {
+ 		})
+ 			.catch(err => {
+ 				console.error("Didn't load note", instrument, name, ":", err.message);
++				// Schnipsle: forget a note that failed, so the next attempt loads it
++				// again instead of playing without it until the page is loaded anew.
++				if (instrumentCache[name] === pending) delete instrumentCache[name];
+ 				throw err;
+ 			});
++		instrumentCache[name] = pending;
++	}
+ 
+ 	return instrumentCache[name];
+ };

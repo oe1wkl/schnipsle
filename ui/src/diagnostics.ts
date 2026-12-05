@@ -7,6 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { asError, el } from "./dom";
+import { type SoundEntry, soundLog } from "./sound-log";
 import { t } from "./strings";
 import type { Diagnostics, MeasureDetail, MeasureSeries, Measurement } from "./types";
 
@@ -14,6 +15,8 @@ const appLine = el("diagnostics-app");
 const memoryLine = el("diagnostics-memory");
 const list = el("diagnostics-list");
 const nothing = el("diagnostics-nothing");
+const soundList = el("diagnostics-sound");
+const soundNothing = el("diagnostics-sound-nothing");
 const refreshButton = el("diagnostics-refresh") as HTMLButtonElement;
 const copyButton = el("diagnostics-copy") as HTMLButtonElement;
 const status = el("diagnostics-status");
@@ -115,8 +118,17 @@ function sorted(series: MeasureSeries[]): MeasureSeries[] {
   return [...series].sort((a, b) => rank(a.kind) - rank(b.kind) || a.kind.localeCompare(b.kind));
 }
 
+function soundLine(entry: SoundEntry): string {
+  const time = new Date(entry.at).toLocaleTimeString();
+  return d.sound.line(time, d.sound.outcome[entry.outcome] ?? entry.outcome, ms(entry.ms));
+}
+
+function soundContext(entry: SoundEntry): string {
+  return d.sound.context(entry.state, entry.sampleRate, entry.detail);
+}
+
 /** The measurements as text, for the report: a summary per kind and every time kept. */
-function report(diag: Diagnostics, series: MeasureSeries[]): string {
+function report(diag: Diagnostics, series: MeasureSeries[], sounds: SoundEntry[]): string {
   const lines = [
     d.app(diag.version, diag.device, diag.system),
     new Date().toISOString(),
@@ -126,7 +138,28 @@ function report(diag: Diagnostics, series: MeasureSeries[]): string {
     lines.push("", `${kindName(s.kind)}: ${summary(s)}`);
     for (const sample of s.recent) lines.push(`  ${sampleText(sample)}`);
   }
+  if (sounds.length > 0) {
+    lines.push("", `${d.sound.title}:`);
+    for (const entry of sounds) {
+      lines.push(`  ${entry.at} ${soundLine(entry)}`, `    ${soundContext(entry)}`);
+    }
+  }
   return lines.join("\n");
+}
+
+function showSounds(sounds: SoundEntry[]): void {
+  soundList.replaceChildren(
+    ...sounds.map((entry) => {
+      const item = document.createElement("li");
+      const line = document.createElement("strong");
+      line.textContent = soundLine(entry);
+      const context = document.createElement("small");
+      context.textContent = soundContext(entry);
+      item.append(line, context);
+      return item;
+    }),
+  );
+  soundNothing.hidden = sounds.length > 0;
 }
 
 function memoryText(diag: Diagnostics): string {
@@ -140,6 +173,8 @@ let shown = "";
 /** Reads the measurements again and shows them. */
 export async function refreshDiagnostics(): Promise<void> {
   status.textContent = "";
+  const sounds = soundLog();
+  showSounds(sounds);
   let diag: Diagnostics;
   try {
     diag = await invoke<Diagnostics>("diagnostics");
@@ -166,7 +201,7 @@ export async function refreshDiagnostics(): Promise<void> {
     }),
   );
   nothing.hidden = series.length > 0;
-  shown = report(diag, series);
+  shown = report(diag, series, sounds);
   copyButton.disabled = false;
   if (!text.hidden) text.value = shown;
 }
