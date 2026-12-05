@@ -191,6 +191,51 @@ About 2 GB of PDFs in the iCloud vault is fine for the Mac. On the iPhone files 
 
 **Size: M**, after 5.1 to 5.3. Without them an import gives notes with PDF links and no view and no search. The schema is Yojimbo's private format and may change between versions; the importer should check the model version and refuse what it does not know.
 
+## 7. Quick capture (added 2026-12-05)
+
+**Asked for by the owner:** make a note quickly from the clipboard, from a file in the Finder, or from a web page, without first going through the app's own flow. Yojimbo does this with its Quick Input panel, its Drop Dock, a Services menu item and bookmarklets. Once Yojimbo is retired, Schnipsle has to take that over.
+
+**What exists:**
+
+- New Note (⌘N) makes an empty note.
+- Pictures can be pasted or dropped into a note (F-02).
+- There is no handling of files opened with the app, no URL scheme, no global shortcut and no share extension.
+
+**One core function for every way in:** `Vault::capture` in `schnipsle-core` takes an optional title, text, a URL, files and tags. It writes one note with its attachments, as format.md §10 says:
+
+- the files are stored as attachments (§6); a PDF or picture is shown with the image syntax (decision 2 below) and other files are linked;
+- the URL becomes a link under the title;
+- the tags go on a final tag line, as for imports.
+
+Captured notes also get an inbox tag (`#inbox` by default, a setting), so they can be sorted later. Each way in below only collects what to capture and calls that function. A captured note is an ordinary note, so the format does not change.
+
+**Ways in, in the order proposed:**
+
+| Way                      | What it does                                                                                                                                                                                                                                                                     | Where                       | Size                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
+| New Note from Clipboard  | A menu item and shortcut that takes what the clipboard holds: text, a URL, pictures, or files copied in the Finder                                                                                                                                                               | Mac; a button on the iPhone | S                                                                                          |
+| Files given to the app   | Files dropped on the note list or the Dock icon, or opened with Open With › Schnipsle, each become a document note (5.3). Tauri reports them as `RunEvent::Opened`, with document types declared in the Mac's `Info.plist`                                                       | Mac                         | S                                                                                          |
+| Quick entry panel        | A global shortcut, chosen in Settings, opens a small panel over any app with a title, text, tags and dropped files. Save writes the note and closes the panel; the main window stays as it is. `tauri-plugin-global-shortcut`                                                    | Mac                         | M                                                                                          |
+| Services                 | "New Schnipsle Note" in the Services menu of every app and in the Finder's Quick Actions: the selected text, or the selected files. Declared with `NSServices` in `Info.macos.plist`, with a service provider in `schnipsle-apple`                                               | Mac                         | S–M                                                                                        |
+| A `schnipsle://new` link | Takes `title`, `text`, `url` and `tags`. Works as a bookmarklet in any browser, and from Shortcuts, Alfred or Raycast. Any web page could open such a link, so it never saves on its own: it opens the quick entry panel filled in, and the user saves. `tauri-plugin-deep-link` | Mac, and the iPhone         | S–M                                                                                        |
+| Share extension          | "Schnipsle" in the share sheet of Safari, the Finder, Files, Photos and other apps. The extension runs apart from the app and cannot reach the vault, so it writes what it gets into an inbox folder of an app group; the app files it into the vault the next time it runs      | iPhone and Mac              | M–L: an extension target in the hand-patched Xcode project, an app group, App Store review |
+
+The Tauri plugins are under MIT or Apache-2.0.
+
+**Data safety:** what is captured is written at once (panel, clipboard, Services), or kept in the app group's inbox until it is in the vault (share extension). It is never held only in memory. A capture that cannot be written stays in the panel with a message: as with ADR-0042, no text is dropped.
+
+**Security:** the link and the share extension take content from other programs. It is stored as text and files and never run. A link never writes without the user's Save.
+
+**Proposal:** put it in M8, after Documents, since captured files become document notes. Order:
+
+1. the clipboard and files given to the app;
+2. the quick entry panel with its global shortcut;
+3. Services;
+4. the link;
+5. the share extension last; it is the iPhone's way in, for scans from Files and pages from Safari.
+
+It needs requirement F-25, an ADR (the ways in, the inbox tag, the link's parameters and why it never saves on its own), and a section in the manual.
+
 ## Proposal for the roadmap
 
 | Where                          | Item                                                                                                                                        | Size | Why there                                                                     |
@@ -200,6 +245,7 @@ About 2 GB of PDFs in the iCloud vault is fine for the Mac. On the iPhone files 
 | **M8 – Archive and documents** | Schnipsle archive: export and import keeping ids, backup (3)                                                                                | M    | Safe moving and backing up of a vault, before it holds 2 GB of scanned papers |
 |                                | Documents: PDFs shown in notes, many files added at once, PDF pages in PDF exports (5.1, 5.3)                                               | M    | The core of the Yojimbo use                                                   |
 |                                | Text of documents in search, through a text sidecar (5.2); OCR later                                                                        | M    | An archive of scans is only useful if it can be searched                      |
+|                                | Quick capture: clipboard, files given to the app, a quick entry panel, Services, a `schnipsle://` link, then a share extension (7)          | M–L  | Takes over Yojimbo's quick input when it is retired                           |
 |                                | Yojimbo import (6)                                                                                                                          | M    | The owner's 949 PDFs and 164 tags                                             |
 | **M9 – Diagrams**              | General rendered blocks; Mermaid and Vega-Lite (4)                                                                                          | M    | Asked for, permissive licences, the export path exists                        |
 |                                | D2, after a spike on size (4)                                                                                                               | M    | Heavy WASM                                                                    |
@@ -223,3 +269,4 @@ The owner took every recommendation:
    - Tags made only of digits get a prefix chosen in the import dialog, `year` by default (`2019` → `#year/2019`). In the owner's library they are all years; in other libraries they may not be, so the prefix is a choice and not fixed.
 5. **One vault** holds notes and documents, about 2 GB in iCloud, so one search and one set of tags covers both. M8 measures such a vault on the Mac and the iPhone.
 6. **R is not planned.** It cannot be in the app (GPL), would run on the Mac only, and runs code from notes. Charts from data are covered by Vega-Lite.
+7. **Quick capture** (added 2026-12-05, §7) joins M8, after Documents.
