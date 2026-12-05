@@ -3,8 +3,13 @@
 // Settings › Diagnostics, so a Play that gave no sound leaves evidence of why.
 // Nothing is saved or sent.
 
-/** How a Play ended: it sounded (at once or after loading the sounds again), or why not. */
-export type SoundOutcome = "played" | "retried" | "samples" | "slow" | "clock" | "error";
+/**
+ * How a Play ended: it sounded (at once, after loading the sounds again, or
+ * after starting the sound output again), it was stopped before it sounded,
+ * or why it gave no sound.
+ */
+export type SoundOutcome =
+  "played" | "retried" | "restarted" | "stopped" | "samples" | "slow" | "clock" | "error";
 
 export interface SoundEntry {
   /** When, as an ISO time. */
@@ -15,6 +20,7 @@ export interface SoundEntry {
   /** The audio context's state and sample rate at that moment. */
   state: string;
   sampleRate: number;
+  /** What the Play did, step by step, with the times since the click. */
   detail: string;
 }
 

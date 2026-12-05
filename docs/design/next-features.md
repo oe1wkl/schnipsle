@@ -27,6 +27,8 @@ This looks at six items: a playback bug, printing, a vault archive for moving an
 
 **Belongs in M7**, as a bug found in the beta.
 
+**Found later (2026-12-05):** the sound goes every time the Mac has slept. It is a WebKit bug (bug 276687): the shared audio output stays stopped while every context says it runs, until a context that alone holds it is suspended and resumed. The fix and what was tried are in `docs/roadmap.md` under "Music without sound".
+
 ## 2. Printing
 
 **What exists:** every PDF export already goes through the print path. On the Mac, `WKWebView`'s print operation saves to a file (ADR-0022). On the iPhone, `UIPrintPageRenderer` does the same (ADR-0037). Afterwards `lopdf` adds the links, page numbers and table of contents (ADR-0029). Today the user exports a PDF and prints that.

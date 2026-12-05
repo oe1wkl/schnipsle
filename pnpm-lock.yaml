@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   abcjs@6.7.3:
-    hash: 089c4e843e1a7ef4ae4d94eab9fda19137f1d901ef687e97ae041632db40e075
+    hash: c5855402b127f5ed175da823d5676042bed7a78414e3e47438e865d28fb19f59
     path: patches/abcjs@6.7.3.patch
 
 importers:
@@ -42,7 +42,7 @@ importers:
         version: 2.13.0
       abcjs:
         specifier: ~6.7.3
-        version: 6.7.3(patch_hash=089c4e843e1a7ef4ae4d94eab9fda19137f1d901ef687e97ae041632db40e075)
+        version: 6.7.3(patch_hash=c5855402b127f5ed175da823d5676042bed7a78414e3e47438e865d28fb19f59)
     devDependencies:
       '@eslint/js':
         specifier: ~10.0.1
@@ -1386,7 +1386,7 @@ snapshots:
       '@typescript-eslint/types': 8.74.0
       eslint-visitor-keys: 5.0.1
 
-  abcjs@6.7.3(patch_hash=089c4e843e1a7ef4ae4d94eab9fda19137f1d901ef687e97ae041632db40e075): {}
+  abcjs@6.7.3(patch_hash=c5855402b127f5ed175da823d5676042bed7a78414e3e47438e865d28fb19f59): {}
 
   acorn-jsx@5.3.2(acorn@8.19.0):
     dependencies:
