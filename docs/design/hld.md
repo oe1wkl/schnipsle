@@ -58,6 +58,7 @@ Priority: M = must (v1), S = should, C = could (later).
 | F-22 | Import a Yojimbo library with tags, comments and dates                                                                           | C    |
 | F-23 | Diagrams in Mermaid and Vega-Lite (later D2), rendered in editor and exports                                                     | C    |
 | F-24 | MusicXML scores shown in notes and exports, and played                                                                           | C    |
+| F-25 | Quick capture: a note from the clipboard, files, a web page or a quick entry panel, without opening the app first                | C    |
 
 | ID   | Non-functional requirement                                                   |
 | ---- | ---------------------------------------------------------------------------- |
