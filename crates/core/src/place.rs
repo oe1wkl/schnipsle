@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where a vault is, in the words of the Files app on the iPhone and iPad.
+//! Where a vault is, in the words of the Files app on the iPhone and iPad,
+//! and of Finder on the Mac.
 //!
-//! A vault's path there is a long container path that means nothing to the
-//! user and, in the Simulator, holds the Mac's account name. The app shows
-//! the place as Files does instead: "iCloud Drive › Schnipsle › Schnipsle",
-//! "On My iPhone › Schnipsle › Schnipsle". A folder of another app or another
-//! file provider (Dropbox, a server) shows by its name only, as its place in
-//! Files cannot be told from the path.
+//! A vault's path on the iPhone is a long container path that means nothing
+//! to the user and, in the Simulator, holds the Mac's account name. The app
+//! shows the place as Files does instead: "iCloud Drive › Schnipsle ›
+//! Schnipsle", "On My iPhone › Schnipsle › Schnipsle". A folder of another app
+//! or another file provider (Dropbox, a server) shows by its name only, as its
+//! place in Files cannot be told from the path ([`place_of`]).
 //!
-//! [`place_of`] only reads the path; the UI words the [`Root`] in its own
-//! language and says "iPhone" or "iPad".
+//! On the Mac the default vault's path is just as long:
+//! `~/Library/Mobile Documents/iCloud~cc~kraml~schnipsle/Documents/Schnipsle`.
+//! There a vault in iCloud Drive shows as Finder says it, the same words as
+//! on the iPhone, and any other folder in the home folder as a path from `~`,
+//! such as `~/Documents/Notes` ([`place_on_mac`]).
+//!
+//! Both only read the path; the UI words the [`Root`] in its own language
+//! and says "iPhone" or "iPad".
 
 use std::path::{Component, Path};
 
 use serde::Serialize;
 
-/// The top of a place in Files.
+/// The top of a place in Files or Finder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Root {
     /// iCloud Drive.
@@ -24,15 +31,21 @@ pub enum Root {
     /// "On My iPhone" or "On My iPad".
     #[serde(rename = "onDevice")]
     OnDevice,
+    /// The user's home folder on the Mac, shown as `~`, with the folders below
+    /// it as a path: `~/Documents/Notes`.
+    #[serde(rename = "home")]
+    Home,
 }
 
 /// A vault's place: its [`Root`], if known, and the folders down to the
 /// vault's own folder, which is last. Without a root, only the vault's folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
-    /// iCloud Drive or the device; `None` where the path does not tell.
+    /// iCloud Drive, the device or the home folder; `None` where the path does
+    /// not tell.
     pub root: Option<Root>,
-    /// Folder names from the root down to the vault's folder, as Files shows them.
+    /// Folder names from the root down to the vault's folder, as Files and
+    /// Finder show them.
     pub folders: Vec<String>,
 }
 
@@ -48,10 +61,22 @@ pub struct AppFolders<'a> {
     pub name: &'a str,
 }
 
+/// The Mac's folders a place is told from.
+#[derive(Debug, Clone, Copy)]
+pub struct MacFolders<'a> {
+    /// The user's home folder, shown as `~`.
+    pub home: &'a Path,
+    /// The name of the app's iCloud container in `~/Library/Mobile Documents`,
+    /// e.g. `iCloud~cc~kraml~schnipsle`; its `Documents` is "iCloud Drive › name".
+    pub container: &'a str,
+    /// The app's name, as Finder shows the container.
+    pub name: &'a str,
+}
+
 /// iCloud Drive's own folder in `Library/Mobile Documents`.
 const ICLOUD_DRIVE: &str = "com~apple~CloudDocs";
 
-/// Where the vault at `path` is, as Files would say it.
+/// Where the vault at `path` is on the iPhone or iPad, as Files would say it.
 #[must_use]
 pub fn place_of(path: &Path, app: &AppFolders<'_>) -> Place {
     let parts = names(path);
@@ -62,29 +87,60 @@ pub fn place_of(path: &Path, app: &AppFolders<'_>) -> Place {
             folders: under_app(app.name, &parts[documents.len()..]),
         };
     }
-    let cloud = parts
+    parts
         .windows(2)
         .position(|w| w[0] == "Library" && w[1] == "Mobile Documents")
-        .map(|i| &parts[i + 2..]);
-    match cloud {
-        Some([drive, rest @ ..]) if drive == ICLOUD_DRIVE => Place {
-            root: Some(Root::ICloudDrive),
-            folders: rest.to_vec(),
-        },
-        Some([container, docs, rest @ ..]) if container == app.container && docs == "Documents" => {
-            Place {
-                root: Some(Root::ICloudDrive),
-                folders: under_app(app.name, rest),
-            }
-        }
-        _ => Place {
+        .and_then(|i| in_icloud(&parts[i + 2..], app.container, app.name))
+        .unwrap_or_else(|| Place {
             root: None,
             folders: path
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .into_iter()
                 .collect(),
-        },
+        })
+}
+
+/// Where the vault at `path` is on the Mac: in iCloud Drive as Finder says it,
+/// elsewhere in the home folder as a path from `~` ([`Root::Home`]), another
+/// app's iCloud folder included, as Finder's name for it cannot be told from
+/// the path. `None` outside the home folder, on another disk for instance,
+/// where the path itself is short enough to show.
+#[must_use]
+pub fn place_on_mac(path: &Path, mac: &MacFolders<'_>) -> Option<Place> {
+    let parts = names(path);
+    let home = names(mac.home);
+    if home.is_empty() {
+        return None;
+    }
+    let rest = parts.strip_prefix(home.as_slice())?;
+    if let [library, mobile, cloud @ ..] = rest
+        && library == "Library"
+        && mobile == "Mobile Documents"
+        && let Some(place) = in_icloud(cloud, mac.container, mac.name)
+    {
+        return Some(place);
+    }
+    Some(Place {
+        root: Some(Root::Home),
+        folders: rest.to_vec(),
+    })
+}
+
+/// The place in iCloud Drive of the folders `cloud` below `Library/Mobile
+/// Documents`: in iCloud Drive's own folder, or in the `Documents` of the
+/// app's container, which Files and Finder show under the app's name.
+fn in_icloud(cloud: &[String], container: &str, name: &str) -> Option<Place> {
+    match cloud {
+        [drive, rest @ ..] if drive == ICLOUD_DRIVE => Some(Place {
+            root: Some(Root::ICloudDrive),
+            folders: rest.to_vec(),
+        }),
+        [app, docs, rest @ ..] if app == container && docs == "Documents" => Some(Place {
+            root: Some(Root::ICloudDrive),
+            folders: under_app(name, rest),
+        }),
+        _ => None,
     }
 }
 
@@ -227,5 +283,95 @@ mod tests {
             );
         }
         assert_eq!(place_of(Path::new("/"), &app(DOCUMENTS)), place(None, &[]));
+    }
+
+    const HOME: &str = "/Users/someone";
+
+    fn mac(home: &str) -> MacFolders<'_> {
+        MacFolders {
+            home: Path::new(home),
+            container: "iCloud~cc~kraml~schnipsle",
+            name: "Schnipsle",
+        }
+    }
+
+    fn on_mac(path: &str) -> Option<Place> {
+        place_on_mac(Path::new(path), &mac(HOME))
+    }
+
+    #[test]
+    fn mac_default_vault_in_icloud() {
+        assert_eq!(
+            on_mac(
+                "/Users/someone/Library/Mobile Documents/iCloud~cc~kraml~schnipsle/Documents/Schnipsle"
+            ),
+            Some(place(Some(Root::ICloudDrive), &["Schnipsle", "Schnipsle"]))
+        );
+        assert_eq!(
+            on_mac("/Users/someone/Library/Mobile Documents/iCloud~cc~kraml~schnipsle/Documents"),
+            Some(place(Some(Root::ICloudDrive), &["Schnipsle"]))
+        );
+    }
+
+    #[test]
+    fn mac_folder_in_icloud_drive() {
+        assert_eq!(
+            on_mac("/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/Texte/Vault"),
+            Some(place(Some(Root::ICloudDrive), &["Texte", "Vault"]))
+        );
+        assert_eq!(
+            on_mac("/Users/someone/Library/Mobile Documents/com~apple~CloudDocs"),
+            Some(place(Some(Root::ICloudDrive), &[]))
+        );
+    }
+
+    #[test]
+    fn mac_home_folder_as_a_path_from_the_tilde() {
+        assert_eq!(
+            on_mac("/Users/someone/Documents/Notes"),
+            Some(place(Some(Root::Home), &["Documents", "Notes"]))
+        );
+        assert_eq!(on_mac(HOME), Some(place(Some(Root::Home), &[])));
+        // A home folder given with a slash at its end is the same folder.
+        assert_eq!(
+            place_on_mac(Path::new("/Users/someone/Notes"), &mac("/Users/someone/")),
+            Some(place(Some(Root::Home), &["Notes"]))
+        );
+    }
+
+    #[test]
+    fn mac_other_icloud_folders_from_the_tilde() {
+        for path in [
+            // Another app's iCloud folder, whose name in Finder is not known.
+            "/Users/someone/Library/Mobile Documents/iCloud~md~obsidian/Documents/Vault",
+            // The app's container outside Documents.
+            "/Users/someone/Library/Mobile Documents/iCloud~cc~kraml~schnipsle/Vault",
+        ] {
+            let folders: Vec<&str> = path.split('/').skip(3).collect();
+            assert_eq!(
+                on_mac(path),
+                Some(place(Some(Root::Home), &folders)),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn mac_outside_the_home_folder_shows_the_path() {
+        for path in [
+            "/Volumes/Stick/Notes",
+            "/Users/Shared/Notes",
+            // Another account whose name starts like this one's.
+            "/Users/someone2/Notes",
+            // A copy of an iCloud folder on a backup disk is not in iCloud Drive.
+            "/Volumes/Backup/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/Vault",
+            "/",
+        ] {
+            assert_eq!(on_mac(path), None, "{path}");
+        }
+        assert_eq!(
+            place_on_mac(Path::new("/Users/someone/Notes"), &mac("/")),
+            None
+        );
     }
 }

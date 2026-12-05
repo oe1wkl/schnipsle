@@ -117,8 +117,9 @@ type CmdResult<T> = Result<T, CommandError>;
 struct VaultInfo {
     name: String,
     path: String,
-    /// Where the vault is, in the words of the Files app; shown instead of
-    /// the path, which is a long container path there (iOS only).
+    /// Where the vault is, as the Files app (iPhone) or Finder (Mac) says it,
+    /// or as `~/…` (Mac); shown instead of the long path. `None` where the
+    /// path is shown (`vault_location::place`).
     place: Option<schnipsle_core::place::Place>,
     /// Why the vault is read-only (format.md §2), if it is.
     read_only: Option<String>,

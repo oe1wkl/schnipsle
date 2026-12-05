@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0N3TYXJHDAAF908K8
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-12-05T12:00:00+01:00
 ---
 
 # Vaults and files
@@ -59,7 +59,7 @@ You can sort notes into folders inside `notes` with Finder, and move them betwee
 
 ## Opening another vault
 
-You can have several vaults, for example one for work and one for home, and open one at a time. The name of the open vault is shown at the top of the window.
+You can have several vaults, for example one for work and one for home, and open one at a time. The name of the open vault is shown at the top of the window. The line under it says where the vault's folder is, such as **iCloud Drive › Schnipsle › Schnipsle**, or on the Mac `~/Documents/Notes`, where `~` stands for your home folder. On the Mac, rest the pointer on that line to see the folder's full path.
 
 **Open Vault…** (⌘O on the Mac; the button at the top on the iPhone) opens another folder. Schnipsle remembers it and opens it at the next start.
 

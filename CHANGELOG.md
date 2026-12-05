@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - **Where the vault is, as Files says it:** under the vault's name the app shows "iCloud Drive › Schnipsle › Schnipsle" or "On My iPhone › …" instead of a long system path. A vault in another app's or provider's folder shows its folder name. Messages about a folder inside a vault name that vault's folder, not its path.
 
+### Mac
+
+- **Where the vault is, in short:** under the vault's name the Mac shows "iCloud Drive › Schnipsle › Schnipsle" for a vault in iCloud Drive, as Finder and the iPhone say it, and `~/Documents/Notes` for another folder in the home folder, instead of the folder's full path. Resting the pointer on that line shows the full path. A vault on another disk still shows its path.
+
 ### Fixed
 
 - The Source button is greyed out while no note is open, like the other buttons under the note.
