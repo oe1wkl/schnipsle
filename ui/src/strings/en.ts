@@ -143,8 +143,9 @@ export const en = {
       `${count(notes, "note", "notes")} you changed ${forms(notes, "has", "have")} the new ` +
       "text waiting as another version.",
     kept: (notes: number) =>
-      `${count(notes, "note", "notes")} you changed after the last update ` +
-      `${forms(notes, "stays", "stay")} as ${forms(notes, "it is", "they are")}.`,
+      `${count(notes, "note", "notes")} you changed ${forms(notes, "stays", "stay")} as ` +
+      `${forms(notes, "it is", "they are")}: the manual has no new text for ` +
+      `${forms(notes, "it", "them")}.`,
     inTrash: (notes: number) =>
       `${count(notes, "note is", "notes are")} in the trash and ${forms(notes, "stays", "stay")} ` +
       "there.",
