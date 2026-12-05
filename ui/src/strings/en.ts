@@ -349,6 +349,12 @@ export const en = {
     play: "▶ Play",
     stopTitle: (title: string) => `Stop ${title}`,
     playTitle: (title: string) => `Play ${title}`,
+    noSound: {
+      samples: "No sound: the piano sounds did not load. Press Play to try again.",
+      slow: "No sound: getting the tune ready took too long. Press Play to try again.",
+      clock: "No sound: the sound output did not start. Press Play to try again.",
+      error: "No sound: the tune could not be played. Press Play to try again.",
+    },
     speed: "Speed in percent of the tune's tempo",
     tempo: "Tempo",
     slower: "Slower",
@@ -865,8 +871,8 @@ export const en = {
   diagnostics: {
     title: "Diagnostics",
     hint:
-      "How long this app's steps took since it started, and how much memory it uses. Kept in " +
-      "memory only: nothing is saved or sent.",
+      "How long this app's steps took since it started, how much memory it uses, and how " +
+      "scores played. Kept in memory only: nothing is saved or sent.",
     refresh: "Refresh",
     copy: "Copy",
     copied: "Copied.",
@@ -907,6 +913,21 @@ export const en = {
       read: (n: number) => `${String(n)} read`,
       removed: (n: number) => `${String(n)} removed`,
       format: (format: string) => format.toUpperCase(),
+    },
+    sound: {
+      title: "Playing scores",
+      nothing: "No score played since the app started.",
+      outcome: {
+        played: "Played",
+        retried: "Played after loading the sounds again",
+        samples: "No sound: the sounds did not load",
+        slow: "No sound: not ready in time",
+        clock: "No sound: the sound output did not start",
+        error: "No sound: an error",
+      } as Record<string, string>,
+      line: (time: string, outcome: string, ms: string) => `${time}: ${outcome}, after ${ms}`,
+      context: (state: string, rate: number, detail: string) =>
+        `audio ${state}, ${String(rate)} Hz; ${detail}`,
     },
   },
 };

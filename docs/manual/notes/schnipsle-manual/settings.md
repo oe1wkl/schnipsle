@@ -40,7 +40,7 @@ Afterwards Schnipsle lists what it did; **Show the notes** names each one. A pin
 
 ## Diagnostics
 
-How long Schnipsle's steps took since it started, such as opening the vault, a search or opening a note, and how much memory it uses. It helps when Schnipsle seems slow. The numbers are kept in memory only: nothing is saved or sent. **Copy** copies them as text, for example to send them with a question about Schnipsle.
+How long Schnipsle's steps took since it started, such as opening the vault, a search or opening a note, and how much memory it uses. It helps when Schnipsle seems slow. **Playing scores** lists each time a score was played, and why one gave no sound, if it did not. The numbers are kept in memory only: nothing is saved or sent. **Copy** copies them as text, for example to send them with a question about Schnipsle.
 
 ## In the vault's file
 
