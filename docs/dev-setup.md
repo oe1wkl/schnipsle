@@ -67,6 +67,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `cargo deny check` | Dependency licences and security advisories |
 | `pnpm licences` | Write `ui/public/third-party-licences.html` again; needed after every dependency change, or CI fails (`--check`, ADR-0054). In a fresh checkout run `cargo fetch --locked` first |
 | `node scripts/release-notes.mjs X.Y.Z` | Print the notes of version X.Y.Z from `CHANGELOG.md`, as the release job takes them (§10) |
+| `scripts/ci-changes.sh origin/main` | Whether CI would build and test this branch: `code=false` when it changes documentation only (`docs/` except `docs/manual/`, Markdown at the top or in `.github/`). Then CI runs only `pnpm check` and the commit check, and the other jobs show as skipped |
 | `scripts/make-icons.sh` | Regenerate all app icons from the SVG masters in `src-tauri/icons/source/` (macOS grid and full-bleed iOS) |
 
 ## 6. iOS
