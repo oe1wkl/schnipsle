@@ -4,9 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-06
+
+Print comes to the Mac, iPhone and iPad, and scores play again after the Mac slept.
+
 ### Added
 
-- **Print:** File › Print… (⌘P) on the Mac, and Print… beside Export in the export dialog on the iPhone and iPad. Print asks what an export asks: a note, a note as a book or the notes in the list, with the page size, page numbers, a table of contents and the line of tags. It prints the same pages as a PDF export, through the system's print panel with its preview. Nothing is saved, and Schnipsle lists afterwards anything in the print that is different from the notes.
+- **Print:** File › Print… (⌘P) on the Mac, and Print… beside Export in the export dialog on the iPhone and iPad. Print asks what an export asks: a note, a note as a book or the notes in the list, with the page size, page numbers, a table of contents and the line of tags. It prints the same pages as a PDF export, through the system's print panel with its preview. Nothing is saved. If something in the print is different from the notes, such as a picture that was not found, Schnipsle lists it afterwards, as after an export.
 
 ### iPhone and iPad
 
@@ -14,13 +18,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Mac
 
-- **Where the vault is, in short:** under the vault's name the Mac shows "iCloud Drive › Schnipsle › Schnipsle" for a vault in iCloud Drive, as Finder and the iPhone say it, and `~/Documents/Notes` for another folder in the home folder, instead of the folder's full path. Resting the pointer on that line shows the full path. A vault on another disk still shows its path.
+- **Where the vault is, in short:** under the vault's name the Mac shows "iCloud Drive › Schnipsle › Schnipsle" for a vault in iCloud Drive, as Finder and the iPhone say it, and a path from the home folder such as `~/Documents/Notes` for another folder in it, instead of the folder's full path. Resting the pointer on that line shows the full path. A vault on another disk still shows its path.
 
 ### Fixed
 
-- **Help › Update the Manual and notes you changed:** a manual note you changed no longer gets the manual's text beside it as another version when the manual's text for that note has not changed, such as an example note you tried things on. The report lists it as kept (ADR-0060).
+- **Scores that played without sound:** after the Mac had slept, a score could show as playing yet stay silent until Schnipsle was restarted. Each Play now starts the sound output again, and checks that it runs before the tune starts; right after the Mac wakes, it keeps trying for a few seconds. A piano sound that failed to load is loaded again instead of staying missing. If a score still gives no sound, its bar says so and Play tries again. Settings › Diagnostics lists each time a score was played, and why one gave no sound.
+- **Update the Manual and notes you changed:** Help › Update the Manual… no longer puts the manual's text beside a manual note you changed when the manual has no new text for that note, such as an example note you tried things on. The report lists such a note as kept.
 - The Source button is greyed out while no note is open, like the other buttons under the note.
-- **Scores that played without sound:** on the Mac a score could show as playing yet stay silent until Schnipsle was restarted, every time after the Mac had slept. Each Play now starts the sound output again, and checks that it runs before the tune starts; right after the Mac wakes, it keeps trying for a few seconds. A piano sound that failed to load is loaded again instead of staying missing. If a score still gives no sound, its bar says so and Play tries again. Settings › Diagnostics lists each time a score was played, and why one gave no sound.
 
 ## [0.9.1] - 2026-12-03
 
