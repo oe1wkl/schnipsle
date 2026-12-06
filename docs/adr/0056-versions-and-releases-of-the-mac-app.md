@@ -1,6 +1,6 @@
 # ADR-0056: Versions and releases of the Mac app
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-30
 - Deciders: Willi Kraml
 - Related: N-05, N-07, ADR-0036, ADR-0039, ADR-0045, ADR-0054

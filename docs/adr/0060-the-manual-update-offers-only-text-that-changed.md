@@ -1,6 +1,6 @@
 # ADR-0060: The manual update offers a changed note only text that changed
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: Willi Kraml
 - Related: F-14, ADR-0011, ADR-0042, ADR-0048, ADR-0053, format.md §4, §7
