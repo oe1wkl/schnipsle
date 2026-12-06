@@ -105,7 +105,6 @@ Before the shots:
 3. Set the status bar: `xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3`.
 4. Add a few smart folders with **New smart folder**. Suggestions: "Recipes and travel" (`#schnipsle_manual/recipes OR #schnipsle_manual/travel`), "Open tasks" (`has:task`) and "Changed this week" (`modified:7d`).
 5. Make two small edits to "Example: Pancakes" so its history has versions to compare: "eight" to "ten" pancakes, then "20 minutes" to "30 minutes".
-6. The header shows the vault's full path under its name, and in the simulator that path contains the Mac's user name. Until the header shows a short place instead, hide the line for the shots: add `#vault-hint { display: none; }` to `ui/src/styles.css` and do not commit it.
 
 Take each shot with `xcrun simctl io booted screenshot <file>.png` (or ⌘S in Simulator). Check the size with `sips -g pixelWidth -g pixelHeight <file>.png`.
 

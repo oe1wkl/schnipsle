@@ -296,8 +296,12 @@ const retag = createRetag({
   status: setStatus,
 });
 
-/** "iCloud Drive › Schnipsle › Schnipsle", as the Files app says it. */
+/**
+ * "iCloud Drive › Schnipsle › Schnipsle", as the Files app and Finder say it,
+ * or "~/Documents/Notes" for a folder in the Mac's home folder.
+ */
 function placeText(place: Place): string {
+  if (place.root === "home") return ["~", ...place.folders].join("/");
   const words = t.app.place;
   // An iPad says "Mac" in the user agent; only the iPhone says "iPhone".
   const root =
@@ -317,6 +321,9 @@ function vaultOpened(info: VaultInfo): void {
   manualChecked = false;
   ui.vaultName.textContent = info.name;
   ui.vaultHint.textContent = info.place ? placeText(info.place) : info.path;
+  // Where a pointer can rest on the place (the Mac), it shows the full path,
+  // so that the folder can still be found; the iPhone's path means nothing.
+  ui.vaultHint.title = info.place !== null && matchMedia("(hover: hover)").matches ? info.path : "";
   readOnly = info.readOnly;
   vaultIsOpen = true;
   straysDismissed = "";

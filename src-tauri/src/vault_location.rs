@@ -287,9 +287,10 @@ pub fn local_folder(app: &AppHandle) -> CmdResult<PathBuf> {
     platform::local_folder(app)
 }
 
-/// Where the vault at `path` is, in the words of the Files app, for the UI
-/// to show instead of a container path (iOS only; `None` elsewhere, where the
-/// path is shown).
+/// Where the vault at `path` is, for the UI to show instead of its long path:
+/// in the words of the Files app on the iPhone, of Finder or as `~/…` on the
+/// Mac. `None` where the path is shown: on the Mac outside the home folder,
+/// and on other systems.
 #[cfg(target_os = "ios")]
 pub fn place(app: &AppHandle, path: &Path) -> Option<schnipsle_core::place::Place> {
     use schnipsle_core::place::{AppFolders, place_of};
@@ -306,7 +307,21 @@ pub fn place(app: &AppHandle, path: &Path) -> Option<schnipsle_core::place::Plac
     ))
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(target_os = "macos")]
+pub fn place(app: &AppHandle, path: &Path) -> Option<schnipsle_core::place::Place> {
+    use schnipsle_core::place::{MacFolders, place_on_mac};
+    let home = app.path().home_dir().ok()?;
+    place_on_mac(
+        path,
+        &MacFolders {
+            home: &home,
+            container: "iCloud~cc~kraml~schnipsle",
+            name: "Schnipsle",
+        },
+    )
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
 pub fn place(_app: &AppHandle, _path: &Path) -> Option<schnipsle_core::place::Place> {
     None
 }
