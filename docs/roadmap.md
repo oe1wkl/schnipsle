@@ -97,7 +97,7 @@ Work:
   - the manual's export and keyboard pages.
 
   Tried in the export playground (`/dev/export.html?print`, `?ios`, `?cancelprint`). Printed on the Mac by the owner (2026-12-05). Still to do: printing on an iPhone and an iPad
-- [ ] Reproducible builds (N-07): what can be rebuilt bit for bit and what cannot (signing, Xcode), documented in `docs/dev-setup.md`
+- [x] Reproducible builds (N-07): what can be rebuilt bit for bit and what cannot (signing, Xcode), documented in `docs/dev-setup.md`. Tried and written up on 2026-12-07 (`docs/dev-setup.md` §12): v0.9.2 built twice on one Mac with Xcode 27.2. The web part, `Info.plist` and the icon were the same; the executable was the same bit for bit when the Cargo home and the target folder had the same paths, whatever the checkout's folder. Another target folder changes only the Mach-O UUID; another Cargo home changes the 613 crate paths in the executable. Signatures, the DMG, the update archive and the iPhone app cannot be rebuilt bit for bit; executables are compared by their CDHash after the same ad hoc signing. A release can be checked only once the release job builds at fixed paths, which is not done
 - [ ] Beta: everyday use on the Mac and the iPhone, with others on TestFlight; fixes. The betas go on through M8 as 0.9.x (2026-12-07). 0.9.2 published on 2026-12-06, and the TestFlight testers told the same day.
 
   To check by hand with the beta builds, from the items above, which say what was found:
