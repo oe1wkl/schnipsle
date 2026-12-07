@@ -1,6 +1,6 @@
 # ADR-0059: Printing notes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Deciders: Willi Kraml
 - Related: F-06, F-19, ADR-0021, ADR-0022, ADR-0029, ADR-0037, ADR-0049, `docs/design/next-features.md` §2

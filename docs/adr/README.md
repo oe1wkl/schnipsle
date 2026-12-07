@@ -69,8 +69,8 @@ This folder records every significant architectural decision of the project, one
 | [0053](0053-a-settled-note-stays-in-its-first-file.md) | A settled note stays in its first file, and the manual update ignores `modified` | Accepted | 2026-11-29 |
 | [0054](0054-a-list-of-third-party-licences.md) | A list of third-party licences, made by a script and shown in the app | Accepted | 2026-11-29 |
 | [0055](0055-docx-and-epub-from-our-own-reference-files.md) | DOCX and EPUB from our own reference files, naming the Noto fonts | Accepted | 2026-11-29 |
-| [0056](0056-versions-and-releases-of-the-mac-app.md) | Versions and releases of the Mac app | Proposed | 2026-11-30 |
+| [0056](0056-versions-and-releases-of-the-mac-app.md) | Versions and releases of the Mac app | Accepted | 2026-11-30 |
 | [0057](0057-macos-26-as-the-minimum.md) | macOS 26 as the minimum | Accepted | 2026-11-30 |
 | [0058](0058-the-iphone-app-on-testflight-and-the-app-store.md) | The iPhone app on TestFlight and the App Store | Accepted | 2026-12-02 |
-| [0059](0059-printing-notes.md) | Printing notes: the PDF of the export, handed to the system's print panel | Proposed | 2026-12-05 |
-| [0060](0060-the-manual-update-offers-only-text-that-changed.md) | The manual update offers a changed note only text that changed | Proposed | 2026-12-05 |
+| [0059](0059-printing-notes.md) | Printing notes: the PDF of the export, handed to the system's print panel | Accepted | 2026-12-05 |
+| [0060](0060-the-manual-update-offers-only-text-that-changed.md) | The manual update offers a changed note only text that changed | Accepted | 2026-12-05 |
