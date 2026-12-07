@@ -272,3 +272,7 @@ The owner took every recommendation:
 5. **One vault** holds notes and documents, about 2 GB in iCloud, so one search and one set of tags covers both. M8 measures such a vault on the Mac and the iPhone.
 6. **R is not planned.** It cannot be in the app (GPL), would run on the Mac only, and runs code from notes. Charts from data are covered by Vega-Lite.
 7. **Quick capture** (added 2026-12-05, §7) joins M8, after Documents.
+
+## Changed later (2026-12-07)
+
+1.0 is released after M8, perhaps with some items of M9, and no longer at the end of M7. The rows marked "M7 (1.0)" above are in the 0.9.x betas; the betas go on as 0.9.x until 1.0 (`roadmap.md`, Release 1.0).
