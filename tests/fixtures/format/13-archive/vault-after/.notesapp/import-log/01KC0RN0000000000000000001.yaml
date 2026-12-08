@@ -1,0 +1,39 @@
+format: 1
+id: 01KC0RN0000000000000000001
+source: schnipsle-archive
+input: Field Notes 2026-12-08.zip
+started: 2026-12-08T09:15:00Z
+finished: 2026-12-08T09:15:00Z
+undone: null
+notes:
+  - source_id: 01KC0NTE00000000000000000A
+    id: 01KC0NTE00000000000000000A
+    path: notes/radio/antenna.md
+    action: added
+    hash: f6fb913e8a28785bfbde8625fe5fc90b2afc1b8d734d6b38c2b822dce654cfb9
+  - source_id: 01KC0NTE00000000000000000G
+    id: 01KC0NTE00000000000000000G
+    path: notes/radio/beacon-2.md
+    action: added
+    hash: b0cc3bfbd968c0970b87e38e43d340c90281d3a19400eea82f6ac8a7deb50cb8
+  - source_id: 01KC0NTE00000000000000000E
+    id: 01KC0NTE00000000000000000E
+    path: notes/radio/contest-2.md
+    action: added
+    hash: a3f0e1f8b32360ab6392727922e475a356049e1cd4291704785575c816e9bef3
+  - source_id: 01KC0NTE00000000000000000C
+    id: 01KC0NTE00000000000000000C
+    path: notes/qrp/qrp-kit.md
+    action: updated
+    hash: 18f9e4d70896dde736ca5442cd8aeda74c58809fa0f93d85cd23dc7569fa0495
+    replaced: 20261208T091500Z
+  - source_id: path:scratch.md
+    id: 01KC0NEW000000000000000001
+    path: notes/scratch.md
+    action: added
+    hash: b10992ebb35eda40a95f2be1e406e441de94a20da64372e4fbc3555abf436a2c
+  - source_id: 01KC0NTE00000000000000000J
+    id: 01KC0NTE00000000000000000J
+    path: notes/radio/old-antenna.md
+    action: added
+    hash: 2c498a238e86a41c4cfb175dc6ec366f96598e01bb1f856c4d5e102a08d0cca8

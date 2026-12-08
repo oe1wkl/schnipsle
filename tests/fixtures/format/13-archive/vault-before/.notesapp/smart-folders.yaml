@@ -1,0 +1,12 @@
+format: 1
+folders:
+  - id: 01KC0SF0000000000000000001
+    name: Radio
+    query: "#radio"
+    parent: null
+    sort: modified-desc
+  - id: 01KC0SF0000000000000000009
+    name: Contests
+    query: "#contest -#done"
+    parent: null
+    sort: modified-desc
