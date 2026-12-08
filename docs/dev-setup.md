@@ -224,3 +224,59 @@ From April 2027, App Store Connect takes iPhone and iPad apps only if they are b
 The runner has several Xcode 27 versions. Its default may change with any image update, so each job selects one with `sudo xcode-select -s /Applications/Xcode_27.2.app` and logs it with `xcodebuild -version`. Use the version on your own Mac. To move to another one, check the tool list, change every `Xcode_27.2` and the `xcode-27.2` cache keys in `.github/workflows/`, and let a pull request's CI run. For Xcode 28, change the runner label too.
 
 The deployment targets do not change: iOS 16 (ADR-0002) and macOS 26 (`tauri.conf.json`). Xcode 27 refuses iOS targets below 15; swift-rs raises lower ones to 15, which matters only for the iOS Clippy step without `IPHONEOS_DEPLOYMENT_TARGET`.
+
+## 12. Reproducible builds (N-07)
+
+A build is reproducible if anyone who builds a release's tag with the same tools gets the same files, bit for bit. Then they can check that a release was made from its published source. This section says how far that holds for Schnipsle: what rebuilds bit for bit, what cannot, and why. Tried on 2026-12-07: v0.9.2 was built twice on one Mac with Xcode 27.2 and compared, as the release job builds it but without keys:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm tauri build --target aarch64-apple-darwin --bundles app
+```
+
+Without a signing identity, Tauri leaves the app unsigned. Each build took about four minutes.
+
+### 12.1 What the build depends on
+
+| Input | Fixed by | Exact? |
+| --- | --- | --- |
+| The source | the tag | yes |
+| Rust 1.97.0 and its standard library | `rust-toolchain.toml` | yes |
+| The crates | `Cargo.lock`, checked against crates.io's checksums | yes |
+| The npm packages and pnpm 10.33.0 | `pnpm-lock.yaml` (`--frozen-lockfile`), `packageManager` in `package.json` | yes |
+| Node | `.nvmrc` says only `22`; the release job takes the newest 22.x and logs it | no |
+| The SDK, the compiler, the linker and `strip` | Xcode 27.2, which each job selects (§11.3) | yes, on a Mac with Xcode 27.2 |
+| The path of the Cargo home, where the crates' sources are | the build machine (`~/.cargo`; on the runner `/Users/runner/.cargo`) | no |
+| The path of the target folder | the build machine (on the runner `/Users/runner/work/schnipsle/schnipsle/target`) | no |
+
+### 12.2 What rebuilds bit for bit
+
+- **The web part** (`dist/`, 95 files): the same in every build.
+- **`Info.plist` and the icon** in `Schnipsle.app/Contents`: the same.
+- **`third-party-licences.html`**: the committed file itself (ADR-0054).
+- **The executable** `Contents/MacOS/schnipsle`, which also carries the web part: the same bit for bit when the Cargo home and the target folder have the same paths. The checkout's own folder does not matter; two checkouts at different paths, built into the same target folder, gave the same file.
+
+What the two paths change:
+
+- **The Cargo home.** The executable names the source files of the crates in its panic messages, with the Cargo home's path: 613 paths such as `/Users/<name>/.cargo/registry/src/index.crates.io-…/…`. A build by another user, or on the runner, has other paths of another length, and everything after them moves. Rust's own files are named `/rustc/<commit>/…` everywhere, and Schnipsle's crates by relative paths. Cargo's `trim-paths`, which would shorten these paths, is not stable in Rust 1.97.
+- **The target folder.** Built into target folders at different paths, the executables differ only in their Mach-O UUID (16 bytes) and in the hash of the first page in the linker's ad hoc signature (32 bytes). The linker computes the UUID while the symbol table still names the object files by their paths in the target folder. The `strip` that runs afterwards removes those names, but the UUID stays.
+
+### 12.3 What cannot be rebuilt bit for bit
+
+- **Signatures.** The release's app is signed with the owner's Developer ID and Apple's secure timestamp, and notarized with a stapled ticket. No one else can sign with that key, and each signing differs.
+- **The DMG.** `hdiutil` writes times and identifiers of its own each time.
+- **The update archive** `Schnipsle.app.tar.gz` holds the times of its files, and its `.sig` signs those bytes. **`latest.json`** holds the time of the release.
+- **The iPhone app.** Its build number is the number of the workflow run (ADR-0058), and it is signed with the Apple Distribution certificate. Apple also re-signs and encrypts the app it delivers through TestFlight and the App Store, so the app on an iPhone cannot be compared with any build.
+
+### 12.4 Comparing a build with a release
+
+Signatures are compared by what they sign. Re-sign copies of both executables the same way, ad hoc, then compare their CDHash. That hash covers every page of the executable, the identifier, the flags and the entitlements:
+
+```sh
+codesign -f -s - -i cc.kraml.schnipsle -o runtime --entitlements src-tauri/Entitlements.plist <copy>
+codesign -dvvv <copy> 2>&1 | grep CDHash
+```
+
+`codesign --remove-signature` is not enough: the size of the `__LINKEDIT` segment stays as the old signature left it, so two such files still differ. Compare `Info.plist` and `Contents/Resources` as they are. The release's app is inside `Schnipsle.app.tar.gz`.
+
+A release made today matches such a rebuild only if both use the runner's two paths, which an ordinary Mac does not have. For anyone to check a release, the release job would have to build with a Cargo home and a target folder at fixed paths that any Mac can make. Until then, a rebuild can be compared with another rebuild, not with a release.
