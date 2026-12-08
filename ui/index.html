@@ -512,12 +512,27 @@
               <input id="export-what-list" type="radio" name="export-what" value="list" />
               <span id="export-list-label"></span>
             </label>
+            <label id="export-vault-row" hidden>
+              <input id="export-what-vault" type="radio" name="export-what" value="vault" />
+              <span id="export-vault-label"></span>
+            </label>
           </fieldset>
           <label id="export-format-row">
             <span data-text="export.formatLabel"></span>
             <select id="export-format"></select>
           </label>
           <p id="export-no-pandoc" class="muted" data-text="export.noPandoc" hidden></p>
+          <div id="export-archive" class="export-archive" hidden>
+            <p class="muted" data-text="export.archiveAbout"></p>
+            <label>
+              <input id="export-history" type="checkbox" />
+              <span data-text="export.archiveHistory"></span>
+            </label>
+            <label id="export-trash-row">
+              <input id="export-trash" type="checkbox" />
+              <span data-text="export.archiveTrash"></span>
+            </label>
+          </div>
           <fieldset id="export-files">
             <legend data-text="export.files"></legend>
             <label>
@@ -553,11 +568,11 @@
             <input id="export-page-numbers" type="checkbox" />
             <span data-text="export.pageNumbers"></span>
           </label>
-          <label>
+          <label id="export-keep-tags-row">
             <input id="export-keep-tags" type="checkbox" />
             <span data-text="export.keepTags"></span>
           </label>
-          <label>
+          <label id="export-abc-source-row">
             <input id="export-abc-source" type="checkbox" />
             <span data-text="export.abcSource"></span>
           </label>

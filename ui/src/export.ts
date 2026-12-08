@@ -13,12 +13,20 @@
 // Print (ADR-0059) is the same dialog in a print mode: File › Print… on the Mac,
 // Print… beside Export on iOS. It makes one PDF as a shared export does and hands
 // it to the system's print panel; format and files are not asked.
+// A Schnipsle archive (ADR-0061) is a format of its own: the notes' files as they
+// are, with their attachments and, as chosen, their history, in a zip; for the
+// whole vault, a backup of every file. It is named after what was chosen and the day.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import { asError, el } from "./dom";
 import { t } from "./strings";
 import { engraveForExport, type ExportScore } from "./score";
 import type {
+  ArchiveChosen,
+  ArchiveInput,
+  ArchiveProgress,
+  ArchiveReport,
   Book,
   ExportChoices,
   ExportFormat,
@@ -35,10 +43,20 @@ const FORMAT_LABELS: Record<ExportFormat, string> = t.export.formats;
 /** Only a folder export to HTML copies attachments (ADR-0021 rule 6). */
 const COPIES_ATTACHMENTS: ExportFormat = "html";
 
+/** The Schnipsle archive among the formats of the dialog (ADR-0061). */
+const ARCHIVE = "archive";
+
+/** A format of the dialog: one the exporters write, or the archive. */
+type Choice = ExportFormat | typeof ARCHIVE;
+
 /** Formats whose documents have pages of a chosen size. */
-const WITH_PAGES: readonly ExportFormat[] = ["pdf", "odt", "docx"];
+const WITH_PAGES: readonly Choice[] = ["pdf", "odt", "docx"];
 
 const PROBLEM_LABELS: Record<ExportProblemKind, (target: string) => string> = t.export.problem;
+
+/** An archive keeps every link as written; these say what it does not hold. */
+const ARCHIVE_PROBLEM_LABELS: Partial<Record<ExportProblemKind, (target: string) => string>> =
+  t.export.archiveProblem;
 
 const SETTINGS_KEY = "schnipsle.export";
 
@@ -52,6 +70,15 @@ const whatNote = el("export-what-note") as HTMLInputElement;
 const whatList = el("export-what-list") as HTMLInputElement;
 const noteLabel = el("export-note-label");
 const listLabel = el("export-list-label");
+const whatVault = el("export-what-vault") as HTMLInputElement;
+const vaultRow = el("export-vault-row");
+const vaultLabel = el("export-vault-label");
+const archiveBox = el("export-archive");
+const historyBox = el("export-history") as HTMLInputElement;
+const trashRow = el("export-trash-row");
+const trashBox = el("export-trash") as HTMLInputElement;
+const keepTagsRow = el("export-keep-tags-row");
+const abcSourceRow = el("export-abc-source-row");
 const whatBook = el("export-what-book") as HTMLInputElement;
 const bookRow = el("export-book-row");
 const bookLabel = el("export-book-label");
@@ -76,6 +103,7 @@ const pageNumbersRow = el("export-page-numbers-row");
 const pageNumbersBox = el("export-page-numbers") as HTMLInputElement;
 const unsavedText = el("export-unsaved");
 const progressBox = el("export-progress");
+const progressBar = progressBox.querySelector("progress") as HTMLProgressElement;
 const progressText = el("export-progress-text");
 const report = el("export-report");
 const summary = el("export-summary");
@@ -96,6 +124,8 @@ export interface ExportSelection {
   note: { path: string; title: string; unsaved: boolean } | null;
   /** The notes in the list, in its order; `null` while it shows the trash. */
   list: {
+    /** What the list shows. */
+    kind: "all" | "tag" | "untagged" | "smart" | "search";
     notes: string[];
     /** Search hits in the trash, which are left out. */
     inTrash: number;
@@ -108,6 +138,8 @@ export interface ExportSelection {
 
 export interface ExportHooks {
   vaultOpen(): boolean;
+  /** The open vault's name, for a whole-vault archive. */
+  vaultName(): string;
   /** Saves the open note and says what can be exported. */
   selection(): Promise<ExportSelection>;
   /** Opens a note by its path below notes/. */
@@ -116,7 +148,7 @@ export interface ExportHooks {
 
 /** The choices kept for the next export. */
 interface Settings {
-  format?: ExportFormat;
+  format?: Choice;
   layout?: ExportLayout;
   paper?: ExportPaper;
   keepTagLine?: boolean;
@@ -196,25 +228,38 @@ export function createExport(hooks: ExportHooks): {
     errorText.hidden = message === null;
   }
 
-  function format(): ExportFormat {
-    return printing ? "pdf" : (formatSelect.value as ExportFormat);
+  function format(): Choice {
+    return printing ? "pdf" : (formatSelect.value as Choice);
+  }
+
+  /** A Schnipsle archive is chosen (ADR-0061). */
+  function archiving(): boolean {
+    return format() === ARCHIVE;
+  }
+
+  /** The whole vault is chosen, which only an archive offers. */
+  function wholeVault(): boolean {
+    return archiving() && whatVault.checked;
   }
 
   /** A folder gives a single note nothing unless its attachments come along;
-   * a print is always one document. */
+   * a print is always one document, an archive one zip. */
   function layoutMatters(): boolean {
-    return !printing && (chosenNotes().length > 1 || format() === COPIES_ATTACHMENTS);
+    return (
+      !printing && !archiving() && (chosenNotes().length > 1 || format() === COPIES_ATTACHMENTS)
+    );
   }
 
   function layout(): ExportLayout {
+    if (archiving()) return "zip";
     if (!layoutMatters()) return "singleFile";
     if (layoutZip.checked) return "zip";
     return layoutMany.checked ? "filePerNote" : "singleFile";
   }
 
-  /** The open note as a book is chosen. */
+  /** The open note as a book is chosen; an archive has no books. */
   function asBook(): boolean {
-    return whatBook.checked && book !== null && selection.note !== null;
+    return !archiving() && whatBook.checked && book !== null && selection.note !== null;
   }
 
   /** The notes chosen, by path: for a book, its note and then those it links to. */
@@ -238,6 +283,47 @@ export function createExport(hooks: ExportHooks): {
   /** The note the chosen notes consist of, or the name of the list. */
   function title(): string | null {
     return whatList.checked ? (selection.list?.name ?? null) : (selection.note?.title ?? null);
+  }
+
+  /** An archive's name: what was chosen and the day (ADR-0061 rule 6). */
+  function archiveTitle(): string {
+    const now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((n) => String(n).padStart(2, "0"))
+      .join("-");
+    const what = wholeVault() ? null : title();
+    return `${what ?? hooks.vaultName()} ${day}`;
+  }
+
+  /** What an archive of the chosen notes holds, for the exporter. */
+  function archiveInput(): ArchiveInput {
+    const history = historyBox.checked;
+    if (wholeVault()) {
+      return { chosen: "vault", name: null, notes: [], history, trash: trashBox.checked };
+    }
+    const notes = chosenNotes();
+    const list = whatList.checked ? selection.list : null;
+    const kinds: Partial<Record<string, ArchiveChosen>> = {
+      tag: "tag",
+      smart: "smart-folder",
+      search: "search",
+    };
+    const chosen = (list && kinds[list.kind]) ?? "notes";
+    // A tag folder is named "#radio" or "#radio ∩ #qrp"; the manifest has no `#`.
+    const name =
+      chosen === "notes" || list === null
+        ? null
+        : chosen === "tag"
+          ? list.label.replace(/(^|\s)#/g, "$1")
+          : list.name;
+    return { chosen, name, notes, history, trash: false };
+  }
+
+  /** The archive's switches as the dialog starts them for what is chosen:
+   * history and trash for the whole vault, neither for notes (ADR-0061 rule 3). */
+  function archiveDefaults(): void {
+    historyBox.checked = whatVault.checked;
+    trashBox.checked = whatVault.checked;
   }
 
   /** The book of the open note, or `null` if it links to no other note. */
@@ -265,12 +351,16 @@ export function createExport(hooks: ExportHooks): {
           ? t.export.allNotes(list.notes.length)
           : t.export.listNotes(list.label, list.notes.length, list.inTrash);
     }
-    bookRow.hidden = note === null || book === null;
+    bookRow.hidden = archiving() || note === null || book === null;
     whatBook.disabled = bookRow.hidden;
     if (note && book) bookLabel.textContent = t.export.asBook(note.title, book.notes.length);
+    vaultRow.hidden = !archiving();
+    whatVault.disabled = vaultRow.hidden;
+    vaultLabel.textContent = t.export.wholeVault(hooks.vaultName());
     if (whatBook.disabled && whatBook.checked) whatNote.checked = true;
-    if (whatNote.disabled) whatList.checked = true;
-    if (whatList.disabled && !whatBook.checked) whatNote.checked = true;
+    if (whatVault.disabled && whatVault.checked) whatList.checked = true;
+    if (whatNote.disabled && !whatVault.checked) whatList.checked = true;
+    if (whatList.disabled && !whatBook.checked && !whatVault.checked) whatNote.checked = true;
 
     const several = chosenNotes().length > 1;
     const copies = format() === COPIES_ATTACHMENTS;
@@ -293,13 +383,18 @@ export function createExport(hooks: ExportHooks): {
     // Checked and fixed while a table of contents needs them.
     pageNumbersBox.checked = withContents() || pageNumbersChosen;
     pageNumbersBox.disabled = busy || withContents();
+    keepTagsRow.hidden = archiving();
+    abcSourceRow.hidden = archiving();
+    archiveBox.hidden = !archiving();
+    trashRow.hidden = !wholeVault();
 
     const chosen = chosenNotes();
-    const unsaved = note?.unsaved === true && chosen.includes(note.path);
+    const nothing = chosen.length === 0 && !wholeVault();
+    const unsaved = note?.unsaved === true && (wholeVault() || chosen.includes(note.path));
     unsavedText.hidden = !unsaved;
     unsavedText.textContent = unsaved ? t.export.unsaved(note.title) : "";
-    startButton.disabled = busy || chosen.length === 0 || (printing && !canPrint);
-    shareButton.disabled = busy || chosen.length === 0;
+    startButton.disabled = busy || nothing || (printing && !canPrint);
+    shareButton.disabled = busy || nothing;
 
     heading.textContent = printing ? t.export.printTitle : t.export.title;
     formatRow.hidden = printing;
@@ -313,7 +408,7 @@ export function createExport(hooks: ExportHooks): {
       // On macOS Share… exports and shares in one go; on iOS Export does.
       shareButton.hidden = printing || !canShare || shared;
       // On iOS Print… sits beside Export; the Mac has File › Print….
-      printButton.hidden = printing || !shared || !canPrint;
+      printButton.hidden = printing || !shared || !canPrint || archiving();
       printButton.disabled = busy || chosen.length === 0;
     }
   }
@@ -321,7 +416,7 @@ export function createExport(hooks: ExportHooks): {
   function saveSettings(): void {
     const settings: Settings = {
       // The export's choice, which printing does not change.
-      format: formatSelect.value as ExportFormat,
+      format: formatSelect.value as Choice,
       layout: layoutZip.checked ? "zip" : layoutMany.checked ? "filePerNote" : "singleFile",
       paper: paperSelect.value as ExportPaper,
       keepTagLine: keepTags.checked,
@@ -361,6 +456,8 @@ export function createExport(hooks: ExportHooks): {
     whatNote.checked = start === "note";
     whatList.checked = start === "list";
     whatBook.checked = false;
+    whatVault.checked = false;
+    archiveDefaults();
     if (!hooks.vaultOpen()) {
       update();
       showError(t.export.noVault);
@@ -379,6 +476,9 @@ export function createExport(hooks: ExportHooks): {
       canShare = share;
       canPrint = formats.includes("pdf");
       const settings = loadSettings();
+      const archive = document.createElement("option");
+      archive.value = ARCHIVE;
+      archive.textContent = t.export.archiveFormat;
       formatSelect.replaceChildren(
         ...formats.map((value) => {
           const option = document.createElement("option");
@@ -389,13 +489,15 @@ export function createExport(hooks: ExportHooks): {
             : FORMAT_LABELS[value];
           return option;
         }),
+        archive,
       );
       noPandoc.textContent =
         pandocProblem === null ? t.export.pandocMissing : t.export.pandocFails(pandocProblem);
       // Pandoc is for the desktop only (ADR-0025), so its absence is no news on iOS.
       pandocNote = pandoc === null && !shared;
       if (printing && !canPrint) showError(t.export.printUnavailable);
-      if (settings.format && formats.includes(settings.format)) {
+      const known: Choice[] = [...formats, ARCHIVE];
+      if (settings.format && known.includes(settings.format)) {
         formatSelect.value = settings.format;
       }
       paperSelect.value = settings.paper === "letter" ? "letter" : "a4";
@@ -432,6 +534,7 @@ export function createExport(hooks: ExportHooks): {
   /** Exports, to a place picked or, `toShare`, to the app's own: whether it did.
    * In print mode, into the app's own place, then to the print panel. */
   async function start(toShare = false): Promise<boolean> {
+    if (archiving()) return startArchive(toShare);
     showError(null);
     saveSettings();
     setBusy(true);
@@ -514,6 +617,96 @@ export function createExport(hooks: ExportHooks): {
     }
   }
 
+  /** Writes a Schnipsle archive, to a place picked or, `toShare`, to the
+   * app's own: whether it did (ADR-0061). */
+  async function startArchive(toShare: boolean): Promise<boolean> {
+    showError(null);
+    saveSettings();
+    setBusy(true);
+    let unlisten: (() => void) | null = null;
+    try {
+      const picked = await invoke<string | null>("pick_export", {
+        format: null,
+        layout: "zip",
+        title: archiveTitle(),
+        share: toShare,
+      });
+      if (picked === null) return false;
+      sharing = toShare || shared;
+      // The list may have changed while the save dialog was open.
+      selection = await hooks.selection();
+      const input = archiveInput();
+      if (input.chosen !== "vault" && input.notes.length === 0) {
+        showError(t.export.notesGone);
+        return false;
+      }
+      progressBox.hidden = false;
+      progressBar.removeAttribute("value");
+      progressText.textContent = t.export.preparingArchive;
+      unlisten = await listen<ArchiveProgress>("archive-progress", ({ payload }) => {
+        if (payload.kind === "downloading") {
+          progressBar.removeAttribute("value");
+          progressText.textContent = t.export.downloading(payload.left);
+        } else {
+          progressBar.max = Math.max(payload.total, 1);
+          progressBar.value = payload.done;
+          progressText.textContent = t.export.archiving(payload.done, payload.total);
+        }
+      });
+      const result = await invoke<ArchiveReport>("export_archive", { input, to: picked });
+      target = picked;
+      showArchiveResult(result, picked);
+      return true;
+    } catch (e) {
+      const err = asError(e);
+      // Refused before anything was written, or waited in vain for iCloud: said in full.
+      const whole = err.kind === "insideVault" || err.kind === "archiveNotDownloaded";
+      showError(whole ? err.message : t.export.archiveFailed(err.message));
+      return false;
+    } finally {
+      unlisten?.();
+      progressBox.hidden = true;
+      progressBar.removeAttribute("value");
+      setBusy(false);
+    }
+  }
+
+  /** The report of an archive. */
+  function showArchiveResult(result: ArchiveReport, to: string): void {
+    choose.hidden = true;
+    startButton.hidden = true;
+    printButton.hidden = true;
+    cancelButton.textContent = t.common.close;
+    report.hidden = false;
+    const name = to.split("/").pop() ?? to;
+    summary.textContent = shared
+      ? t.export.archivedShared(result.notes, result.bytes, name)
+      : sharing
+        ? t.export.archivedToShare(result.notes, result.bytes, name)
+        : t.export.archived(result.notes, result.bytes, to);
+    numberedText.hidden = true;
+    warningsList.hidden = result.leftOut.length === 0;
+    warningsList.replaceChildren(
+      ...result.leftOut.map((path) => {
+        const item = document.createElement("li");
+        item.textContent = t.export.leftOut(path);
+        return item;
+      }),
+    );
+    const count = result.problems.length;
+    if (count > 0) summary.textContent += t.export.archiveLinks(count);
+    problemsTable.hidden = count === 0;
+    problems.replaceChildren(
+      ...result.problems.map((problem) => problemRow(problem, ARCHIVE_PROBLEM_LABELS)),
+    );
+    shareButton.hidden = !canShare;
+    // A place of the app's own is not one to show.
+    revealButton.hidden = sharing;
+    revealButton.textContent = /Mac/.test(navigator.userAgent)
+      ? t.export.showInFinder
+      : t.export.showInFolder;
+  }
+
   /** The report of an export; `printed` for a print, whether it printed. */
   function showResult(
     result: ExportReport,
@@ -568,7 +761,7 @@ export function createExport(hooks: ExportHooks): {
       summary.textContent += t.export.different(count);
     }
     problemsTable.hidden = count === 0;
-    problems.replaceChildren(...result.problems.map(problemRow));
+    problems.replaceChildren(...result.problems.map((problem) => problemRow(problem)));
     shareButton.hidden = target === null || !canShare;
     // A place of the app's own is not one to show.
     revealButton.hidden = target === null || sharing;
@@ -577,7 +770,10 @@ export function createExport(hooks: ExportHooks): {
       : t.export.showInFolder;
   }
 
-  function problemRow(problem: ExportProblem): HTMLTableRowElement {
+  function problemRow(
+    problem: ExportProblem,
+    labels: Partial<Record<ExportProblemKind, (target: string) => string>> = PROBLEM_LABELS,
+  ): HTMLTableRowElement {
     const row = document.createElement("tr");
     const note = document.createElement("td");
     const button = document.createElement("button");
@@ -591,7 +787,7 @@ export function createExport(hooks: ExportHooks): {
     });
     note.append(button);
     const what = document.createElement("td");
-    what.textContent = PROBLEM_LABELS[problem.kind](problem.target);
+    what.textContent = (labels[problem.kind] ?? PROBLEM_LABELS[problem.kind])(problem.target);
     row.append(note, what);
     return row;
   }
@@ -626,16 +822,15 @@ export function createExport(hooks: ExportHooks): {
     }
   }
 
-  for (const control of [
-    whatNote,
-    whatList,
-    whatBook,
-    layoutOne,
-    layoutMany,
-    layoutZip,
-    formatSelect,
-  ]) {
+  for (const control of [whatBook, layoutOne, layoutMany, layoutZip]) {
     control.addEventListener("change", update);
+  }
+  // What is chosen, and the format, set the archive's switches anew.
+  for (const control of [whatNote, whatList, whatVault, formatSelect]) {
+    control.addEventListener("change", () => {
+      archiveDefaults();
+      update();
+    });
   }
   contentsBox.addEventListener("change", () => {
     if (!asBook()) contentsChosen = contentsBox.checked;

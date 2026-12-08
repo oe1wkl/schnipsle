@@ -14,6 +14,13 @@ const count = (n: number, one: string, other: string): string =>
   `${String(n)} ${forms(n, one, other)}`;
 /** A quoted name. */
 const q = (name: string): string => `“${name}”`;
+/** A size in bytes, as Finder shows it (1 kB = 1000 bytes). */
+const size = (bytes: number): string =>
+  bytes < 1_000_000
+    ? `${String(Math.max(1, Math.round(bytes / 1000)))} KB`
+    : bytes < 1_000_000_000
+      ? `${(bytes / 1_000_000).toFixed(1)} MB`
+      : `${(bytes / 1_000_000_000).toFixed(2)} GB`;
 
 export const en = {
   common: {
@@ -50,6 +57,16 @@ export const en = {
     tagIntoItself: () => "A tag cannot be moved into one of its own subtags",
     updateCheck: (detail: string) => `Could not look for updates: ${detail}`,
     updateInstall: (detail: string) => `The update could not be installed: ${detail}`,
+    /** The files an archive waited for in vain, one per line (ADR-0061). */
+    archiveNotDownloaded: (paths: string) => {
+      const names = paths.split("\n");
+      const one = names.length === 1;
+      return (
+        `The archive was not written: ${one ? "this file is" : "these files are"} still only ` +
+        `in iCloud: ${names.join(", ")}. Try again once iCloud has downloaded ` +
+        `${one ? "it" : "them"}.`
+      );
+    },
   },
 
   app: {
@@ -791,6 +808,36 @@ export const en = {
     printed: "Printed.",
     notPrinted: "Not printed.",
     printUnavailable: "Printing is not available on this computer yet.",
+    // The Schnipsle archive (ADR-0061): the vault's own files in a zip.
+    archiveFormat: "Schnipsle archive (to move or back up notes)",
+    archiveAbout:
+      "An archive holds the notes as they are, with their attachments, in a zip file. " +
+      "Unpacked, it is a vault Schnipsle can open.",
+    archiveHistory: "With the history (the earlier versions of the notes)",
+    archiveTrash: "With the trash",
+    wholeVault: (name: string) => `The whole vault ${q(name)}, as a backup`,
+    downloading: (n: number) => `Waiting for ${count(n, "file", "files")} from iCloud…`,
+    archiving: (done: number, total: number) =>
+      `Writing the archive: ${size(done)} of ${size(total)}…`,
+    archived: (n: number, bytes: number, to: string) =>
+      `Archived ${count(n, "note", "notes")} into ${to} (${size(bytes)}).`,
+    archivedShared: (n: number, bytes: number, name: string) =>
+      `Archived ${count(n, "note", "notes")} into ${q(name)} (${size(bytes)}). Share it to ` +
+      `save it in Files or send it.`,
+    archivedToShare: (n: number, bytes: number, name: string) =>
+      `Archived ${count(n, "note", "notes")} into ${q(name)} (${size(bytes)}) to share.`,
+    leftOut: (path: string) =>
+      `Not in the archive, as it is no ordinary file (such as a symbolic link): ${path}`,
+    archiveFailed: (message: string) => `${message}. The archive was not written.`,
+    preparingArchive: "Looking at what goes into the archive…",
+    archiveLinks: (n: number) =>
+      ` ${count(n, "link leads", "links lead")} to what the archive does not hold, ` +
+      `${forms(n, "which stays", "which stay")} as written:`,
+    archiveProblem: {
+      noteNotExported: (target: string) => `Link to a note not in the archive: ${target}`,
+      attachmentNotIncluded: (target: string) =>
+        `Link to a file that is no attachment, not in the archive: ${target}`,
+    },
   },
 
   settings: {

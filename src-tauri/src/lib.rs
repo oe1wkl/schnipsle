@@ -1277,6 +1277,7 @@ pub fn run() {
             exporting::exports_are_shared,
             exporting::pick_export,
             exporting::export_notes,
+            exporting::export_archive,
             exporting::export_scores,
             exporting::book_of,
             exporting::reveal_export,

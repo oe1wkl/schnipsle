@@ -12,12 +12,23 @@
 // engraved for the export are kept in `window.engravedScores`, what the export was asked
 // for in `window.lastExport`. `?print` opens it as File › Print… does (ADR-0059);
 // `?cancelprint` cancels in the print panel; what was printed is in `window.lastPrint`.
+// A Schnipsle archive (ADR-0061) waits for files from iCloud with `?icloud`, fails
+// waiting with `?stalled`, and reports a symbolic link it left out with `?leftout`;
+// what it was asked for is in `window.lastArchive`.
 import scoreAbc from "../../../tests/fixtures/format/5.6-index/score.abc?raw";
 import type { EngravedScore } from "../score";
-import type { ExportProblem, ExportReport } from "../types";
+import type { ArchiveReport, ExportProblem, ExportReport } from "../types";
 
 const params = new URLSearchParams(location.search);
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The listeners of events, by the id Tauri's stand-in gave them. */
+const callbacks = new Map<number, (message: unknown) => void>();
+let nextCallback = 1;
+
+function emit(event: string, payload: unknown): void {
+  for (const callback of callbacks.values()) callback({ event, id: 0, payload });
+}
 
 function problem(
   title: string,
@@ -134,6 +145,45 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
           };
       return report;
     }
+    case "export_archive": {
+      Object.assign(window, { lastArchive: { input: args?.input, to: args?.to } });
+      if (params.has("icloud") || params.has("stalled")) {
+        for (const left of [3, 3, 2, 1]) {
+          emit("archive-progress", { kind: "downloading", left });
+          await wait(400);
+        }
+        if (params.has("stalled")) {
+          // As `asError` gets it from the command.
+          throw Object.assign(new Error("Files are not downloaded from iCloud"), {
+            kind: "archiveNotDownloaded",
+            currentHash: null,
+            value: "notes/radio/logbook.md\nattachments/ab/ab01.pdf",
+          });
+        }
+      }
+      const total = 48_300_000;
+      for (let done = 0; done <= total; done += total / 6) {
+        emit("archive-progress", { kind: "writing", done, total });
+        await wait(250);
+      }
+      if (params.has("failed")) throw new Error("The disk is full");
+      const report: ArchiveReport = {
+        notes: (args?.input as { chosen?: string } | undefined)?.chosen === "vault" ? 412 : 3,
+        files: 57,
+        bytes: 31_420_000,
+        problems: params.has("clean")
+          ? []
+          : [
+              problem("Club history", "club-history.md", "noteNotExported", "founders.md"),
+              problem("Antenna tuner", "antenna-tuner.md", "noteNotExported", "Logbook"),
+              problem("Antenna tuner", "antenna-tuner.md", "attachmentNotIncluded", "photo.jpg"),
+            ],
+        leftOut: params.has("leftout") ? ["notes/secret.md"] : [],
+      };
+      return report;
+    }
+    case "plugin:event|listen":
+      return 1;
     case "reveal_export":
       document.title = `Would show ${String(args?.path)}`;
       return null;
@@ -145,7 +195,14 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
 Object.assign(window, {
   __TAURI_INTERNALS__: {
     invoke: (cmd: string, args?: Record<string, unknown>) => answer(cmd, args),
+    transformCallback: (callback: (message: unknown) => void) => {
+      const id = nextCallback++;
+      callbacks.set(id, callback);
+      return id;
+    },
+    unregisterCallback: (id: number) => callbacks.delete(id),
   },
+  __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
 });
 
 const page = new DOMParser().parseFromString(
@@ -156,6 +213,7 @@ document.body.replaceChildren(...page.body.childNodes);
 const { createExport } = await import("../export");
 const exporter = createExport({
   vaultOpen: () => true,
+  vaultName: () => "Field Notes",
   selection: () =>
     Promise.resolve({
       note: params.has("nonote")
@@ -166,6 +224,7 @@ const exporter = createExport({
             unsaved: params.has("unsaved"),
           },
       list: {
+        kind: "tag",
         notes: ["antenna-tuner.md", "bread-rolls.md", "club-history.md"],
         inTrash: 1,
         name: "#projekte",

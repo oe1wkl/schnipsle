@@ -4,7 +4,7 @@
 - `Field Notes 2026-12-08.zip` is the same archive, zipped: one folder, UTF-8 names.
 - `vault-before/` is a vault to import the archive into.
 - `vault-after/` is that vault after the import, with its import log.
-- `crates/import/tests/archive_fixtures.rs` checks that these fixtures agree with each other. The archive's export and import are not built yet.
+- `crates/import/tests/archive_fixtures.rs` checks that these fixtures agree with each other. `crates/export/tests/archive.rs` archives the unpacked archive again and finds the same files. The import is not built yet.
 
 The import is run with the time `2026-12-08T09:15:00Z`. Its ids, in the order they are made, are `01KC0RN0000000000000000001` for the run, then `01KC0NEW000000000000000001`. It writes the notes in the order of their paths in the archive, then the archive's trash.
 

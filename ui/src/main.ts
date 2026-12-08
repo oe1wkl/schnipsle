@@ -101,6 +101,8 @@ let saving: Promise<void> = Promise.resolve();
 /** Why the open vault is read-only; `null` if it is writable or none is open. */
 let readOnly: string | null = null;
 let vaultIsOpen = false;
+/** The open vault's name, as the sidebar shows it. */
+let vaultName = "";
 /** Whether the open vault was checked for a newer manual (ADR-0048 rule 8). */
 let manualChecked = false;
 /** The notes outside notes/ last shown, and those the user said "Not now" to. */
@@ -320,6 +322,7 @@ function vaultOpened(info: VaultInfo): void {
   ui.manualUpdate.hidden = true;
   manualChecked = false;
   ui.vaultName.textContent = info.name;
+  vaultName = info.name;
   ui.vaultHint.textContent = info.place ? placeText(info.place) : info.path;
   // Where a pointer can rest on the place (the Mac), it shows the full path,
   // so that the folder can still be found; the iPhone's path means nothing.
@@ -1725,6 +1728,7 @@ const imports = createImports({
 
 const exporter = createExport({
   vaultOpen: () => vaultIsOpen,
+  vaultName: () => vaultName,
   // Saved first, as the export reads the files; saving can also rename the note.
   selection: async () => {
     await leaveNote();
@@ -1741,6 +1745,7 @@ const exporter = createExport({
         listMode === "trash"
           ? null
           : {
+              kind: filter.kind,
               notes: entries.filter((e) => !hitsInTrash.has(e.path)).map((e) => e.path),
               inTrash: hitsInTrash.size,
               name: listName(filter),

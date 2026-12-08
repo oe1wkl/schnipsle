@@ -530,3 +530,31 @@ fn names_keep_their_letters() {
     assert_eq!(headers.len(), 3);
     assert!(headers.iter().all(|&at| flags(at) & 0x0800 != 0));
 }
+
+/// N-01: unpacked, an archive is a vault with the notes of the vault it came from.
+#[test]
+fn an_unpacked_archive_opens_as_a_vault() {
+    let (place, vault) = vault();
+    let (zip, _) = archive(&vault, &whole(true, true), "Field Notes 2026-12-08.zip");
+    let unpacked = place.path().join("unpacked");
+    ZipArchive::new(fs::File::open(&zip).unwrap())
+        .unwrap()
+        .extract(&unpacked)
+        .unwrap();
+    let copy = Vault::open(unpacked.join("Field Notes 2026-12-08")).unwrap();
+    assert!(copy.read_only().is_none());
+    let mut paths: Vec<String> = copy
+        .list_notes()
+        .unwrap()
+        .into_iter()
+        .map(|n| n.path)
+        .collect();
+    paths.sort();
+    assert_eq!(paths, ["logbook.md", "radio/antenna.md", "radio/tuner.md"]);
+    assert_eq!(copy.list_trash().unwrap().len(), 1);
+    assert_eq!(
+        copy.snapshots("01KC0NTE00000000000000000A").unwrap().len(),
+        1
+    );
+    assert_ne!(copy.identity().unwrap().id, vault.identity().unwrap().id);
+}

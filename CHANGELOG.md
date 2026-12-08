@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Schnipsle archive:** a new format in the export dialog, on the Mac, iPhone and iPad. It keeps the notes as they are, with the attachments they link to, in one zip file: a backup, or a way to take notes to another vault. It takes the open note, the notes in the list, or the whole vault with its settings and smart folders. With the history, the earlier versions of the notes come along (on for the whole vault), and the whole vault can take the trash, too. The archive is named after what was chosen and the day, such as `My Notes 2026-12-08.zip`; unpacked, it is a vault that Schnipsle opens. Files only in iCloud are downloaded first, and an archive is never written without one of them. Schnipsle cannot import an archive yet.
+
 ## [0.9.2] - 2026-12-06
 
 Print comes to the Mac, iPhone and iPad, and scores play again after the Mac slept.

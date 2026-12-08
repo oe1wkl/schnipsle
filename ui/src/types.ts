@@ -318,6 +318,29 @@ export interface ExportChoices {
   /** An export can be shared afterwards (`share_export`): macOS and iOS. */
   share: boolean;
 }
+/** What a Schnipsle archive holds (schnipsle-core `Chosen`, ADR-0061). */
+export type ArchiveChosen = "vault" | "notes" | "tag" | "smart-folder" | "search";
+/** What `export_archive` takes (schnipsle-export `ArchiveInput`). */
+export interface ArchiveInput {
+  chosen: ArchiveChosen;
+  name: string | null;
+  notes: string[];
+  history: boolean;
+  trash: boolean;
+}
+/** What `export_archive` returns (schnipsle-export `ArchiveReport`). */
+export interface ArchiveReport {
+  notes: number;
+  files: number;
+  bytes: number;
+  /** Links to notes and files the archive does not hold. */
+  problems: ExportProblem[];
+  /** Files of the vault it cannot hold, below the vault. */
+  leftOut: string[];
+}
+/** The `archive-progress` events of `export_archive`. */
+export type ArchiveProgress =
+  { kind: "downloading"; left: number } | { kind: "writing"; done: number; total: number };
 /** Where the notes go (schnipsle-export `Layout`). */
 export type ExportLayout = "singleFile" | "folder" | "filePerNote" | "zip";
 /** The paper of a format with pages (schnipsle-export `Paper`). */
