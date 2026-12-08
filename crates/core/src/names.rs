@@ -246,11 +246,11 @@ mod tests {
         vault.create_note("radio/Beacon.md", "# Beacon\n").unwrap();
         assert_eq!(
             vault
-                .free_path_beside("radio/beacon.md", |_| false)
-                .unwrap()
-                .to_lowercase(),
-            "radio/beacon-2.md"
+                .free_path_beside("radio/Beacon.md", |_| false)
+                .unwrap(),
+            "radio/Beacon-2.md"
         );
+        // Reserved paths are compared in lower case, whatever the file system.
         assert_eq!(
             vault
                 .free_path_beside("radio/Beacon.md", |p| p == "radio/beacon-2.md")
