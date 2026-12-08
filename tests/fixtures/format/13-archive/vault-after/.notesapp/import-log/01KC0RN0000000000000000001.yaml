@@ -2,8 +2,8 @@ format: 1
 id: 01KC0RN0000000000000000001
 source: schnipsle-archive
 input: Field Notes 2026-12-08.zip
-started: 2026-12-08T09:15:00Z
-finished: 2026-12-08T09:15:00Z
+started: "2026-12-08T09:15:00Z"
+finished: "2026-12-08T09:15:00Z"
 undone: null
 notes:
   - source_id: 01KC0NTE00000000000000000A
@@ -27,7 +27,7 @@ notes:
     action: updated
     hash: 18f9e4d70896dde736ca5442cd8aeda74c58809fa0f93d85cd23dc7569fa0495
     replaced: 20261208T091500Z
-  - source_id: path:scratch.md
+  - source_id: "path:scratch.md"
     id: 01KC0NEW000000000000000001
     path: notes/scratch.md
     action: added

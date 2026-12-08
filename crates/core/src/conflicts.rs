@@ -318,8 +318,10 @@ impl Vault {
 
     /// What orders a note and its copies by age: the `created` of the front
     /// matter, then when the file was created on this file system, then the
-    /// length of its path, since a copy's name has a number added.
-    fn created_key(&self, path: &str, text: &str) -> (Option<String>, u64, usize) {
+    /// length of its path, since a copy's name has a number added
+    /// (ADR-0053). `path` is relative to `notes/`, `text` the note's file.
+    #[must_use]
+    pub fn created_key(&self, path: &str, text: &str) -> (Option<String>, u64, usize) {
         (
             front_matter::get(text, "created"),
             self.resolve(path).map_or(0, |f| created_ms(&f)),

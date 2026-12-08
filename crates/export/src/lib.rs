@@ -7,8 +7,13 @@
 //! into a syntax tree every format can write: [`HtmlExporter`] writes HTML,
 //! [`PdfExporter`] has that HTML printed, [`OdtExporter`] writes ODT, and
 //! [`PandocExporter`] has Markdown converted to DOCX and EPUB.
+//!
+//! The Schnipsle archive ([ADR-0061](../../docs/adr/0061-the-schnipsle-archive.md))
+//! is no converted document but the vault's own files in a zip:
+//! [`plan_archive`] and [`write_archive`].
 
 mod anchors;
+mod archive;
 mod document;
 mod docx_package;
 mod docx_reference;
@@ -32,6 +37,7 @@ use schnipsle_core::vault::{Result, Vault};
 use serde::{Deserialize, Serialize};
 
 pub use anchors::{Anchor, AnchorKind, Line, Place};
+pub use archive::{ArchiveInput, ArchivePlan, ArchiveReport, plan_archive, write_archive};
 pub use html::HtmlExporter;
 pub use music::{Score, ScoreBlock};
 pub use odt::OdtExporter;

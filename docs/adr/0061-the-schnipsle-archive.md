@@ -1,6 +1,6 @@
 # ADR-0061: The Schnipsle archive: a vault in a zip file, imported with its ids
 
-- Status: Proposed
+- Status: Accepted; rule 14 amended on 2026-12-08: files outside `notes/`, `attachments/` and `.notesapp/` are skipped and named, no longer refused, so a whole-vault archive with unknown files (rule 4) can be imported; so is the `__MACOSX/` folder that Finder's Compress adds beside the archive's folder
 - Date: 2026-12-08
 - Deciders: Willi Kraml
 - Related: F-20, N-01, N-04, ADR-0006, ADR-0009, ADR-0011, ADR-0012, ADR-0019, ADR-0042, ADR-0049, ADR-0050, ADR-0053, format.md §4, §6–§9, §12, §13
@@ -67,7 +67,10 @@ M8 adds documents to the vault: about 2 GB of scanned papers in the owner's vaul
     - updated notes get the version that was replaced.
 
     Notes the import put into the trash, copied snapshots and copied attachments stay. They hold no text that is not elsewhere, and removing them would delete files the import cannot tell apart from the vault's own.
-14. **Safety of the zip:** if an entry lies outside the archive's folder (absolute paths, `..`), is a symbolic link, or is not under `notes/`, `attachments/` or `.notesapp/`, the import stops before writing anything and names it. Entries are read straight from the zip, so a 2 GB archive needs no unpacked copy.
+14. **Safety of the zip:**
+    - If an entry lies outside the archive's folder (absolute paths, `..`) or is a symbolic link, the import stops before writing anything and names it. The one exception is a `__MACOSX/` folder beside the archive's folder: Finder's Compress adds it when an unpacked archive is zipped again. Its entries are not read, and the report names the folder.
+    - An entry in the folder but not under `notes/`, `attachments/` or `.notesapp/`, such as an unknown file of a whole-vault archive (rule 4), is not read. The import goes on, and its report names the entry.
+    - Entries are read straight from the zip, so a 2 GB archive needs no unpacked copy.
 
 ## Options considered
 
@@ -100,7 +103,7 @@ M8 adds documents to the vault: about 2 GB of scanned papers in the owner's vaul
   - An archive changed on both sides adds copies that the user settles one by one.
   - Notes moved out without their history (the default for a selection), changed elsewhere and brought back come back as copies beside them. The history in the archive is what tells the import that the vault's text is an earlier version.
   - Archives from a newer format are refused until the app is updated (§13.2).
-- **With this ADR:** format.md 0.19 §13, and fixtures in `tests/fixtures/format/13-archive/`, checked against each other by `crates/import/tests/archive_fixtures.rs`.
+- **With this ADR:** format.md 0.19 §13 (rule 11 amended in 0.20), and fixtures in `tests/fixtures/format/13-archive/`, checked against each other by `crates/import/tests/archive_fixtures.rs`.
 - **Follow-up work:**
   - The exporter, in `crates/export` (writing the zip as it goes, not in a staging folder, so a 2 GB vault does not need 2 GB more space).
   - The importer, in `crates/import`.

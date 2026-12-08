@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The fixtures of format.md §13 (ADR-0061) in
-//! `tests/fixtures/format/13-archive/`, checked against each other until the
-//! archive's export and import exist: the zip holds the unpacked archive, the
-//! archive and both vaults open as vaults, the histories hold what the
-//! matching rules of §13.3 rule 2 need, and the expected import log agrees
-//! with the vault after the import.
+//! `tests/fixtures/format/13-archive/`, checked against each other; the
+//! import itself is tested in `archive.rs`. The zip holds the unpacked
+//! archive, the archive and both vaults open as vaults, the histories hold
+//! what the matching rules of §13.3 rule 2 need, and the expected import log
+//! agrees with the vault after the import.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -297,6 +297,25 @@ fn the_import_log_agrees_with_the_vault_after() {
             );
         }
     }
+}
+
+/// §13.3 rule 11: a file outside `notes/`, `attachments/` and `.notesapp/`,
+/// such as a whole-vault archive holds, is skipped, not imported.
+#[test]
+fn a_file_outside_the_vault_folders_is_not_imported() {
+    let outside = |root: &Path| -> Vec<String> {
+        files(root)
+            .into_keys()
+            .filter(|rel| {
+                !["notes/", "attachments/", ".notesapp/"]
+                    .iter()
+                    .any(|dir| rel.starts_with(dir))
+            })
+            .collect()
+    };
+    assert_eq!(outside(&archive()), ["README.txt"]);
+    assert!(outside(&before()).is_empty());
+    assert!(outside(&after()).is_empty());
 }
 
 /// §13.3 rule 11: the unsafe zip has an entry that leaves its folder.

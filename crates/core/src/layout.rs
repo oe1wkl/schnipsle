@@ -85,17 +85,24 @@ impl VaultIdentity {
         })
     }
 
-    /// A new identity: current format, new id, created now.
-    fn new() -> Result<Self> {
+    /// A new identity: current format, new id, `name`, created now. Also for
+    /// the copy of a vault in an archive, which must never be taken for the
+    /// vault it came from (ADR-0061).
+    ///
+    /// # Errors
+    /// If the system has no random numbers for the id.
+    pub fn fresh(name: Option<String>) -> Result<Self> {
         Ok(Self {
             format: FORMAT,
             id: new_ulid()?,
-            name: None,
+            name,
             created: Some(rfc3339_utc(now_ms())),
         })
     }
 
-    fn to_yaml(&self) -> String {
+    /// The content of `vault.yaml` (format.md §2).
+    #[must_use]
+    pub fn to_yaml(&self) -> String {
         let mut yaml = format!("format: {}\nid: {}\n", self.format, self.id);
         if let Some(name) = &self.name {
             let _ = writeln!(yaml, "name: {}", flat_yaml::quote(name));
@@ -207,7 +214,7 @@ impl Vault {
         }
         let mut tmp = Some(TempFile::write(
             &file,
-            VaultIdentity::new()?.to_yaml().as_bytes(),
+            VaultIdentity::fresh(None)?.to_yaml().as_bytes(),
         )?);
         let placed = bare.coordinated(Access::Write, &file, |file| {
             Ok(tmp.take().ok_or_else(accessor_ran_twice)?.place_new(file)?)
@@ -323,7 +330,7 @@ mod tests {
 
     #[test]
     fn written_identity_reads_back() {
-        let mut identity = VaultIdentity::new().unwrap();
+        let mut identity = VaultIdentity::fresh(None).unwrap();
         identity.name = Some("Willi's \"notes\"".into());
         assert_eq!(VaultIdentity::parse(&identity.to_yaml()).unwrap(), identity);
     }

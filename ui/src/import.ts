@@ -8,13 +8,17 @@
 // For Apple Notes the dates and folders come from apple-notes-metadata.json,
 // which the app writes by running the metadata script on request. Simplenote
 // is one zip file; notes from its trash go to the trash. HTML and Markdown
-// are a folder of files or a single file.
+// are a folder of files or a single file. A Schnipsle archive (format.md
+// §13.3) is a zip file or the folder unpacked from it; it takes no tags, its
+// notes may also be copies beside notes here, and the report says what else
+// it brings (history, attachments, smart folders) and what it leaves out.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { asError, el } from "./dom";
 import { t } from "./strings";
 import type {
+  ArchiveImportSummary,
   ImportNotice,
   ImportOutcome,
   ImportPlan,
@@ -32,12 +36,17 @@ const PICK_LABELS: Record<ImportSource, string> = t.import.pick;
 
 const REASON_LABELS: Record<SkipReason, string> = t.import.reason;
 
-/** Adds first, then updates, then skipped notes; otherwise in export order. */
-const ACTION_ORDER: Record<PlannedAction, number> = { add: 0, update: 1, skip: 2 };
+/** Adds first, then updates, copies, skipped notes; otherwise in export order. */
+const ACTION_ORDER: Record<PlannedAction, number> = { add: 0, update: 1, copy: 2, skip: 3 };
+
+/** Sources that offer a single file as well as a folder. */
+const WITH_FILE: ImportSource[] = ["html", "markdown", "schnipsle-archive"];
 
 const dialog = el("import-dialog") as HTMLDialogElement;
 const sourceSelect = el("import-source") as HTMLSelectElement;
 const tagsInput = el("import-tags") as HTMLInputElement;
+const tagsRow = el("import-tags-row");
+const tagsHelp = el("import-tags-help");
 const choose = el("import-choose");
 const pickButton = el("import-pick") as HTMLButtonElement;
 const pickFileButton = el("import-pick-file") as HTMLButtonElement;
@@ -82,6 +91,11 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     return sourceSelect.value as ImportSource;
   }
 
+  /** A Schnipsle archive: its zip file is the main choice, the folder the other. */
+  function archive(): boolean {
+    return source() === "schnipsle-archive";
+  }
+
   function showError(message: string | null): void {
     errorText.textContent = message ?? "";
     errorText.hidden = message === null;
@@ -112,7 +126,11 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     planned = false;
     pathText.textContent = "";
     pickButton.textContent = PICK_LABELS[source()];
-    pickFileButton.hidden = source() !== "html" && source() !== "markdown";
+    pickFileButton.hidden = !WITH_FILE.includes(source());
+    pickFileButton.textContent = archive() ? t.import.chooseUnpacked : t.import.chooseFile;
+    // An archive's notes come in as they are, without tags (§13.3 rule 1).
+    tagsRow.hidden = archive();
+    tagsHelp.hidden = archive();
     showHelp(true);
     choose.hidden = false;
     metadataBox.hidden = true;
@@ -200,7 +218,7 @@ export function createImport(hooks: ImportHooks): { open(): void } {
       const preview = await invoke<ImportPreview>("plan_import", {
         source: source(),
         path: folder,
-        tags: tagsInput.value,
+        tags: archive() ? "" : tagsInput.value,
       });
       if (mine !== run) {
         // Cancelled meanwhile: forget the plan this result left in the app.
@@ -212,7 +230,7 @@ export function createImport(hooks: ImportHooks): { open(): void } {
       showReport(preview.plan, false);
       setBusy(false);
       const writes = preview.plan.items.filter((i) => i.action !== "skip").length;
-      startButton.disabled = writes === 0;
+      startButton.disabled = writes + extras(preview.plan.archive) === 0;
     } catch (e) {
       if (mine !== run) return;
       // An earlier dry run may still wait in the app; it is not what is shown now.
@@ -296,20 +314,53 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     return plan.items.filter((i) => i.action === action).length;
   }
 
+  /** What an archive adds besides notes: snapshots, attachments, smart folders. */
+  function extras(archive: ArchiveImportSummary | undefined): number {
+    if (archive === undefined) return 0;
+    return archive.snapshots + archive.attachments + archive.smartFolders.length;
+  }
+
+  /** The report lines about an archive: where it is from, what else it brings, what not. */
+  function archiveNotices(plan: ImportPlan, done: boolean): ImportNotice[] {
+    const archive = plan.archive;
+    if (archive === undefined) return [];
+    const date = new Date(archive.created);
+    const written = Number.isNaN(date.getTime()) ? archive.created : date.toLocaleDateString();
+    const messages = [t.import.archiveFrom(archive.vaultName, written)];
+    const parts = [
+      ...(archive.snapshots > 0 ? [t.import.archiveVersions(archive.snapshots)] : []),
+      ...(archive.attachments > 0 ? [t.import.archiveAttachments(archive.attachments)] : []),
+      ...(archive.smartFolders.length > 0
+        ? [t.import.archiveSmartFolders(archive.smartFolders)]
+        : []),
+    ].join(", ");
+    if (parts !== "") {
+      messages.push(done ? t.import.archiveCopied(parts) : t.import.archiveAlso(parts));
+    }
+    if (archive.trashKnown > 0) messages.push(t.import.archiveTrashKnown(archive.trashKnown));
+    if (archive.leftOut.length > 0) messages.push(t.import.archiveLeftOut(archive.leftOut));
+    if (archive.mismatched.length > 0) {
+      messages.push(t.import.archiveMismatched(archive.mismatched));
+    }
+    return messages.map((message) => ({ sourceId: null, title: null, message }));
+  }
+
   function showReport(plan: ImportPlan, done: boolean): void {
     const added = count(plan, "add");
     const updated = count(plan, "update");
+    const copies = count(plan, "copy");
     const skipped = count(plan, "skip");
     const trashed = plan.items.filter((i) => i.trashed === true).length;
     const parts = [
-      ...(added > 0 || updated === 0 ? [t.import.added(added)] : []),
+      ...(added > 0 || updated + copies === 0 ? [t.import.added(added)] : []),
       ...(trashed > 0 ? [t.import.intoTrash(trashed)] : []),
       ...(updated > 0 ? [t.import.updated(updated)] : []),
+      ...(copies > 0 ? [t.import.copies(copies)] : []),
       ...(skipped > 0 ? [t.import.skipped(skipped)] : []),
     ].join(", ");
     if (done) {
       summary.textContent = t.import.imported(parts);
-    } else if (added + updated === 0) {
+    } else if (added + updated + copies + extras(plan.archive) === 0) {
       summary.textContent = t.import.nothing(plan.items.length);
     } else {
       summary.textContent = t.import.plan(plan.items.length, plan.input, parts);
@@ -325,13 +376,15 @@ export function createImport(hooks: ImportHooks): { open(): void } {
               message: t.import.tagsAdded(tagged.map((tag) => `#${tag}`).join(" ")),
             },
           ];
-    notices.replaceChildren(...[...tagNotice, ...plan.notices].map(noticeItem));
+    notices.replaceChildren(
+      ...[...tagNotice, ...archiveNotices(plan, done), ...plan.notices].map(noticeItem),
+    );
     const sorted = plan.items
       .map((item, index) => ({ item, index }))
       .sort(
         (a, b) => ACTION_ORDER[a.item.action] - ACTION_ORDER[b.item.action] || a.index - b.index,
       );
-    items.replaceChildren(...sorted.map(({ item }) => row(item, done)));
+    items.replaceChildren(...sorted.map(({ item }) => row(item, done, plan.source)));
   }
 
   function noticeItem(notice: ImportNotice): HTMLLIElement {
@@ -345,7 +398,7 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     return li;
   }
 
-  function row(item: PlanItem, done: boolean): HTMLTableRowElement {
+  function row(item: PlanItem, done: boolean, from: ImportSource): HTMLTableRowElement {
     const tr = document.createElement("tr");
     tr.className = item.action;
     const title = document.createElement("td");
@@ -370,7 +423,12 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     action.textContent = trashed ? t.import.newIntoTrash : ACTION_LABELS[item.action];
     const detail = document.createElement("td");
     if (item.action === "skip") {
-      detail.textContent = item.reason === null ? "" : REASON_LABELS[item.reason];
+      detail.textContent =
+        item.reason === null
+          ? ""
+          : item.reason === "inTrash" && from === "schnipsle-archive"
+            ? t.import.inTrashHere
+            : REASON_LABELS[item.reason];
     } else {
       detail.textContent = item.path ?? "";
       detail.className = "path";
@@ -389,8 +447,9 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     return tr;
   }
 
-  pickButton.addEventListener("click", () => void pick());
-  pickFileButton.addEventListener("click", () => void pick(true));
+  // An archive is a zip file first; the other sources a folder first.
+  pickButton.addEventListener("click", () => void pick(archive()));
+  pickFileButton.addEventListener("click", () => void pick(!archive()));
   metadataButton.addEventListener("click", () => void readMetadata());
   startButton.addEventListener("click", () => void start());
   cancelButton.addEventListener("click", () => void close());

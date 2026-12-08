@@ -18,6 +18,9 @@ pub enum Source {
     Html,
     /// A folder of Markdown files.
     Markdown,
+    /// A Schnipsle archive (format.md §13): read by [`crate::archive::plan`],
+    /// not by an adapter.
+    SchnipsleArchive,
 }
 
 impl Source {
@@ -29,10 +32,12 @@ impl Source {
             Self::Simplenote => "simplenote",
             Self::Html => "html",
             Self::Markdown => "markdown",
+            Self::SchnipsleArchive => "schnipsle-archive",
         }
     }
 
-    /// The folder in `notes/` its notes go to.
+    /// The folder in `notes/` its notes go to; an archive's notes keep their
+    /// paths instead.
     #[must_use]
     pub fn folder(self) -> &'static str {
         match self {
@@ -40,6 +45,7 @@ impl Source {
             Self::Simplenote => "Simplenote",
             Self::Html => "HTML",
             Self::Markdown => "Markdown",
+            Self::SchnipsleArchive => "Schnipsle archive",
         }
     }
 }

@@ -1,21 +1,21 @@
 ---
 id: 01M8EAJZW0N8XSTV3YEPT2TDT1
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-12-08T18:00:00+01:00
 ---
 
 # Import
 
-**File › Import…** on the Mac brings notes from other apps into the open vault: from Apple Notes, Simplenote, web pages saved as HTML, and Markdown files from other editors. The iPhone has no import; notes imported on the Mac reach it through iCloud.
+**File › Import…** on the Mac brings notes from other apps into the open vault: from Apple Notes, Simplenote, web pages saved as HTML, and Markdown files from other editors. It also brings notes from another vault, or a backup, in a Schnipsle archive. The iPhone has no import; notes imported on the Mac reach it through iCloud.
 
 An import never changes the source, never replaces a note you changed in Schnipsle, and can be undone.
 
 ## How an import goes
 
 1. Choose the app under **From**, and read the steps shown for it.
-2. Optionally, write tags into **Add tags**, such as `#import/2026-11`. Every imported note gets them, so you find the whole batch in one tag folder and can sort it out from there.
+2. Optionally, write tags into **Add tags**, such as `#import/2026-11`. Every imported note gets them, so you find the whole batch in one tag folder and can sort it out from there. A Schnipsle archive takes no tags.
 3. Choose the folder or file to import (**Choose folder…**, **Choose file…** or **Choose zip file…**).
-4. Schnipsle reads it and lists every note with what it would do: **New**, **Update** or **Skipped**, and where the note would go, or why not. Nothing is written yet.
+4. Schnipsle reads it and lists every note with what it would do: **New**, **Update**, **Copy beside** (only from an archive) or **Skipped**, and where the note would go, or why not. Nothing is written yet.
 5. **Import** writes the notes, with a progress bar. Afterwards the list shows each note, and a click opens it. Imported notes can be searched at once.
 
 Each note keeps the dates it had in the other app, where the app exports them. The notes are written into a folder of their own inside `notes`, named after the app, such as `notes/Simplenote`. The folders a note was in become tags, on a line at the end of the note: a note from the folder "Radio" in "Projects" gets `#Projects/Radio`. Tags from **Add tags** and tags the other app keeps go on the same line. A tag the text has already is not added again.
@@ -63,6 +63,22 @@ Songs in ChordPro (`.cho`, `.crd`, `.chopro`, `.chordpro`) become notes with the
 
 To use a folder of Markdown notes as it is, without copying it, open it as a vault instead: see [Vaults and files](vaults-and-files.md).
 
+## From a Schnipsle archive
+
+Choose the zip file that **Schnipsle archive** in the export dialog wrote ([Export](export.md)), or the folder unpacked from it. Unlike the other imports, the notes come in as they are: with their dates, at the paths they had in their vault, and without tags added. Their attachments come along, as do the earlier versions and smart folders the archive holds.
+
+Schnipsle recognises a note this vault has already, even if it was moved or renamed:
+
+- the same note is skipped;
+- if the version here is an earlier one of the archive's, the note is updated, and the version here goes into its history first;
+- if the archive's version is an earlier one of the note here, the note is skipped;
+- if both changed, the archive's version goes beside the note as a copy. The note then shows both versions to choose from, as when it was changed on two devices ([Sync with iCloud](sync-with-icloud.md));
+- a note that is in the trash here stays there. Restore it and import again to compare it with the archive's version.
+
+Notes in the archive's trash that this vault does not know go into the trash here. Earlier versions, attachments and smart folders are only added, never replaced; a smart folder whose name is taken gets a number. Files outside the notes, attachments and history, such as a text file kept in the vault's folder, are not imported, and the list names them. An archive with a file that would land outside its folder, or with a link to another place, is refused as a whole.
+
+Importing the same archive again brings nothing twice.
+
 ## Undoing an import
 
 **File › Imports…** lists the imports into the open vault, newest first, each with the tags it added and what it brought in. **Undo…** first shows what undoing would do:
@@ -70,6 +86,8 @@ To use a folder of Markdown notes as it is, without copying it, open it as a vau
 - notes the import added go to the trash;
 - notes it updated get their version from before the import back, from the history;
 - notes you have changed here since stay as they are.
+
+After an archive, the copies it put beside notes go to the trash as well. The earlier versions, attachments and smart folders it added stay, as do the notes it put into the trash.
 
 **Undo import** then does that, and marks the import as undone. Nothing is deleted for good: the notes are in the trash ([History and trash](history-and-trash.md)).
 

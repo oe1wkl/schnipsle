@@ -74,4 +74,4 @@ This folder records every significant architectural decision of the project, one
 | [0058](0058-the-iphone-app-on-testflight-and-the-app-store.md) | The iPhone app on TestFlight and the App Store | Accepted | 2026-12-02 |
 | [0059](0059-printing-notes.md) | Printing notes: the PDF of the export, handed to the system's print panel | Accepted | 2026-12-05 |
 | [0060](0060-the-manual-update-offers-only-text-that-changed.md) | The manual update offers a changed note only text that changed | Accepted | 2026-12-05 |
-| [0061](0061-the-schnipsle-archive.md) | The Schnipsle archive: a vault in a zip file, imported with its ids | Proposed | 2026-12-08 |
+| [0061](0061-the-schnipsle-archive.md) | The Schnipsle archive: a vault in a zip file, imported with its ids | Accepted | 2026-12-08 |

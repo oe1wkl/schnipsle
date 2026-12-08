@@ -61,7 +61,97 @@ pub enum LinkTarget {
     File(String),
 }
 
+/// What [`Vault::copy_attachment`] did with an attachment of another vault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopiedAttachment {
+    /// It was written.
+    Copied,
+    /// The vault has it already; nothing was written.
+    Present,
+    /// Its content does not match its name (format.md §6); nothing was written.
+    Mismatch,
+}
+
+/// The SHA-256 (hex) the file at `path` (relative to the vault root) is named
+/// after, if `path` is where [`Vault::add_attachment`] stores a file
+/// (format.md §6): `attachments/<h0h1>/<sha256-hex>.<ext>`. `None` for any
+/// other path, a sidecar `<file>.yaml` included.
+#[must_use]
+pub fn attachment_hash(path: &str) -> Option<&str> {
+    let name = path.rsplit('/').next()?;
+    let (hash, _) = name.split_once('.')?;
+    let hex = hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    (hex && stored_path(hash, &extension_of(name)?) == path).then_some(hash)
+}
+
 impl Vault {
+    /// Copies an attachment of another vault, such as an archive (format.md
+    /// §13.3 rule 7), from `source` to `path` (relative to the vault root),
+    /// without holding it in memory. Nothing is written if the vault has the
+    /// file already, or if its content does not match its name; `source` is
+    /// not read then.
+    ///
+    /// # Errors
+    /// [`VaultError::ReadOnly`], or I/O errors reading `source` or writing.
+    pub fn copy_attachment(
+        &self,
+        path: &str,
+        source: &mut dyn io::Read,
+    ) -> Result<CopiedAttachment> {
+        self.check_writable()?;
+        let Some(hash) = attachment_hash(path) else {
+            return Ok(CopiedAttachment::Mismatch);
+        };
+        let target = self.full_path(path);
+        if target.exists() || placeholder_of(&target).exists() {
+            return Ok(CopiedAttachment::Present);
+        }
+        if let Some(dir) = target.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let (tmp, written) = TempFile::copy_from(&target, source)?;
+        if written != hash {
+            return Ok(CopiedAttachment::Mismatch);
+        }
+        let mut tmp = Some(tmp);
+        let placed = self.coordinated(Access::Write, &target, |file| {
+            Ok(tmp.take().ok_or_else(accessor_ran_twice)?.place_new(file)?)
+        });
+        match placed {
+            Ok(()) => Ok(CopiedAttachment::Copied),
+            Err(VaultError::Io(e)) if e.kind() == io::ErrorKind::AlreadyExists => {
+                Ok(CopiedAttachment::Present)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Copies the sidecar `<file>.yaml` of an attachment of another vault
+    /// (format.md §13.3 rule 7) to `path`, unless the vault has one; `true`
+    /// if it was written.
+    ///
+    /// # Errors
+    /// [`VaultError::ReadOnly`], [`VaultError::InvalidPath`] if `path` is not
+    /// an attachment's sidecar, or I/O errors.
+    pub fn copy_attachment_record(&self, path: &str, bytes: &[u8]) -> Result<bool> {
+        self.check_writable()?;
+        if path
+            .strip_suffix(".yaml")
+            .and_then(attachment_hash)
+            .is_none()
+        {
+            return Err(VaultError::InvalidPath(path.to_owned()));
+        }
+        let target = self.full_path(path);
+        if placeholder_of(&target).exists() {
+            return Ok(false);
+        }
+        if let Some(dir) = target.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        self.place_new_file(&target, bytes)
+    }
+
     /// Stores `bytes` as an attachment (format.md §6) for the note at
     /// `note_path` (relative to `notes/`) and returns the Markdown that links
     /// to it. `file_name` is the original name; its extension is kept, and
@@ -311,6 +401,65 @@ mod tests {
     use crate::layout::VAULT_FILE;
 
     const PNG: &[u8] = b"\x89PNG fake image";
+
+    #[test]
+    fn attachments_of_another_vault_are_copied_only_if_their_content_matches() {
+        let (dir, vault) = vault();
+        let hash = sha256_hex(PNG);
+        let path = format!("attachments/{}/{hash}.png", &hash[..2]);
+        assert_eq!(attachment_hash(&path), Some(hash.as_str()));
+        for other in [
+            format!("{path}.yaml"),
+            path.replace(".png", ".PNG"),
+            format!("attachments/00/{hash}.png"),
+            format!("notes/{}/{hash}.png", &hash[..2]),
+            "attachments/ab/readme.txt".to_owned(),
+        ] {
+            assert_eq!(attachment_hash(&other), None, "{other}");
+        }
+
+        let mut wrong: &[u8] = b"other content";
+        assert_eq!(
+            vault.copy_attachment(&path, &mut wrong).unwrap(),
+            CopiedAttachment::Mismatch
+        );
+        assert!(!dir.path().join(&path).exists());
+        let mut right = PNG;
+        assert_eq!(
+            vault.copy_attachment(&path, &mut right).unwrap(),
+            CopiedAttachment::Copied
+        );
+        assert_eq!(fs::read(dir.path().join(&path)).unwrap(), PNG);
+        let mut again = PNG;
+        assert_eq!(
+            vault.copy_attachment(&path, &mut again).unwrap(),
+            CopiedAttachment::Present
+        );
+        // Nothing but the attachment itself is left in its folder.
+        assert_eq!(
+            fs::read_dir(dir.path().join(&path).parent().unwrap())
+                .unwrap()
+                .count(),
+            1
+        );
+
+        let record = format!("{path}.yaml");
+        assert!(
+            vault
+                .copy_attachment_record(&record, b"name: a.png\n")
+                .unwrap()
+        );
+        assert!(
+            !vault
+                .copy_attachment_record(&record, b"name: b.png\n")
+                .unwrap()
+        );
+        assert_eq!(
+            fs::read(dir.path().join(&record)).unwrap(),
+            b"name: a.png\n"
+        );
+        assert!(vault.copy_attachment_record(&path, b"x").is_err());
+    }
 
     fn vault() -> (tempfile::TempDir, Vault) {
         let dir = tempfile::tempdir().unwrap();

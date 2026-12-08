@@ -8,18 +8,45 @@
 //! Files, sent or printed. On macOS Share… does the same, with the share menu.
 //! Several notes can also go into a zip archive, one file per note. Print makes
 //! the PDF as a shared export does and hands it to the print panel (ADR-0059).
+//! A Schnipsle archive (ADR-0061) is the vault's own files in a zip: files only
+//! in iCloud are downloaded first, then the zip is written as the files are read.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use schnipsle_core::book::Book;
+use schnipsle_core::vault::Vault;
 use schnipsle_export::{
-    Format, HtmlExporter, Input, Layout, OdtExporter, Options, PandocExporter, Report, ScoreBlock,
-    export_to,
+    ArchiveInput, ArchivePlan, ArchiveReport, Format, HtmlExporter, Input, Layout, OdtExporter,
+    Options, PandocExporter, Report, ScoreBlock, export_to, plan_archive, write_archive,
 };
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter as _, State};
 
-use crate::{AppState, CmdResult, with_vault};
+use crate::{AppState, CmdResult, CommandError, with_vault};
+
+/// How long an archive waits for iCloud while no file arrives (ADR-0061 rule 5).
+const DOWNLOAD_STALLS_AFTER: Duration = Duration::from_mins(1);
+
+/// How often an archive looks whether its files arrived from iCloud.
+const DOWNLOAD_CHECK_EVERY: Duration = Duration::from_secs(1);
+
+/// The most files only in iCloud an error names.
+const NOT_DOWNLOADED_NAMED: usize = 10;
+
+/// How often an archive reports its progress while it writes.
+const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+
+/// What an archive is doing, sent as `archive-progress` events.
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum ArchiveProgress {
+    /// Waiting for `left` files from iCloud.
+    Downloading { left: usize },
+    /// Written `done` of `total` bytes.
+    Writing { done: u64, total: u64 },
+}
 
 /// What the dialog can offer on this computer.
 #[derive(Serialize)]
@@ -67,17 +94,19 @@ pub async fn export_choices(app: AppHandle) -> ExportChoices {
 }
 
 /// Asks where the export goes: a file for one document, which the save dialog
-/// asks about replacing, otherwise a folder. `None` if the user cancelled. To
-/// be shared ([`share_export`] afterwards), as with `share` on macOS and always
-/// on iOS, nothing is asked: the place is in a folder of the app's own.
+/// asks about replacing, a zip archive, otherwise a folder. `None` if the user
+/// cancelled. To be shared ([`share_export`] afterwards), as with `share` on
+/// macOS and always on iOS, nothing is asked: the place is in a folder of the
+/// app's own. `format` names one document; a Schnipsle archive has none.
 #[tauri::command]
 pub async fn pick_export(
     app: AppHandle,
-    format: Format,
+    format: Option<Format>,
     layout: Layout,
     title: Option<String>,
     share: Option<bool>,
 ) -> CmdResult<Option<String>> {
+    let format = format.unwrap_or(Format::Html);
     if share == Some(true) || cfg!(mobile) {
         let to =
             schnipsle_export::share_target(&share_base(&app)?, title.as_deref(), format, layout)
@@ -298,6 +327,122 @@ pub async fn export_notes(
         );
         Ok(report)
     })
+}
+
+/// Writes a Schnipsle archive of `input` to the zip file `to` (ADR-0061),
+/// sending `archive-progress` events: while files only in iCloud are
+/// downloaded, then while the zip is written.
+#[tauri::command]
+pub async fn export_archive(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: ArchiveInput,
+    to: String,
+) -> CmdResult<ArchiveReport> {
+    let vault = with_vault(&state, |vault| Ok(vault.clone()))?;
+    let to = PathBuf::from(to);
+    schnipsle_export::check_target(&vault, &to).map_err(|e| CommandError {
+        kind: "insideVault",
+        ..CommandError::other(e)
+    })?;
+    // Reading and waiting for iCloud block: not on the runtime's own threads.
+    tauri::async_runtime::spawn_blocking(move || {
+        let start = Instant::now();
+        let plan = downloaded(&app, &vault, &input)?;
+        let info = app.package_info();
+        let writer = format!("{} {}", info.name, info.version);
+        let mut last: Option<Instant> = None;
+        let mut progress = |done: u64, total: u64| {
+            if done == total || last.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
+                last = Some(Instant::now());
+                let _ = app.emit("archive-progress", ArchiveProgress::Writing { done, total });
+            }
+        };
+        let report = write_archive(&vault, &input, &plan, &to, &writer, &mut progress)?;
+        crate::measuring::record(
+            "export",
+            start.elapsed(),
+            crate::measuring::Detail {
+                format: Some("archive".to_owned()),
+                ..crate::measuring::notes(report.notes)
+            },
+        );
+        Ok(report)
+    })
+    .await
+    .map_err(CommandError::other)?
+}
+
+/// The plan of an archive once iCloud has downloaded every file it holds
+/// (ADR-0061 rule 5). Planned again after each file arrives, as a note just
+/// downloaded can link to attachments that are not here either.
+///
+/// # Errors
+/// `archiveNotDownloaded`, naming the files, if none arrived for a while.
+fn downloaded(app: &AppHandle, vault: &Vault, input: &ArchiveInput) -> CmdResult<ArchivePlan> {
+    let mut requested = BTreeSet::new();
+    let mut waiting: BTreeSet<String> = BTreeSet::new();
+    let mut since = Instant::now();
+    loop {
+        let plan = plan_archive(vault, input)?;
+        let missing: BTreeSet<String> = plan
+            .not_downloaded()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if missing.is_empty() {
+            return Ok(plan);
+        }
+        if waiting.iter().any(|path| !missing.contains(path)) {
+            since = Instant::now(); // one arrived
+        }
+        if since.elapsed() >= DOWNLOAD_STALLS_AFTER {
+            return Err(not_downloaded(&missing));
+        }
+        for path in &missing {
+            if requested.insert(path.clone()) {
+                crate::request_download(app, &vault.full_path(path));
+            }
+        }
+        let _ = app.emit(
+            "archive-progress",
+            ArchiveProgress::Downloading {
+                left: missing.len(),
+            },
+        );
+        waiting = missing;
+        std::thread::sleep(DOWNLOAD_CHECK_EVERY);
+    }
+}
+
+/// The error for files iCloud did not download: their paths below the vault,
+/// one per line in `value`, the first [`NOT_DOWNLOADED_NAMED`] of them.
+fn not_downloaded(missing: &BTreeSet<String>) -> CommandError {
+    let named: Vec<&str> = missing
+        .iter()
+        .take(NOT_DOWNLOADED_NAMED)
+        .map(String::as_str)
+        .collect();
+    let more = missing.len() - named.len();
+    let more = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    let message = format!(
+        "{} not downloaded from iCloud, so the archive was not written: {}{more}",
+        if missing.len() == 1 {
+            "A file is"
+        } else {
+            "Files are"
+        },
+        named.join(", ")
+    );
+    CommandError {
+        kind: "archiveNotDownloaded",
+        value: Some(named.join("\n")),
+        ..CommandError::other(message)
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]

@@ -1,12 +1,12 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-05T12:00:00+01:00
+modified: 2026-12-08T18:00:00+01:00
 ---
 
 # Export
 
-An export turns notes into documents for people who do not use Schnipsle: a web page, a PDF to print or send, a file for a word processor, or an e-book. The notes themselves stay as they are.
+An export turns notes into documents for people who do not use Schnipsle: a web page, a PDF to print or send, a file for a word processor, or an e-book. The notes themselves stay as they are. A Schnipsle archive, below, is different: it keeps the notes as they are, as a backup or to take them to another vault.
 
 ## Starting an export
 
@@ -42,6 +42,20 @@ Any note can be a book; nothing marks it as one. A tag such as `#book` keeps you
 Word and EPUB are made by Pandoc, a free program that Schnipsle uses if it is on your Mac; it is not part of Schnipsle. Install it, for example with Homebrew (`brew install pandoc`), and the two formats appear in the dialog. [Settings](settings.md) shows which Pandoc is used, and lets you choose another.
 
 ODT, Word and EPUB name the free Noto fonts, Noto Sans for the text and Noto Sans Mono for code, but do not carry them. Where they are not installed, the program that opens the file shows a font of its own; to see the documents as meant, install Noto Sans and Noto Sans Mono from Google Fonts. PDF carries the fonts it uses.
+
+## A Schnipsle archive
+
+A Schnipsle archive holds no documents but the notes themselves: their files as they are, with the attachments they link to, in one zip file. Keep one as a backup of your vault, or take notes to another vault with it. Choose **Schnipsle archive** as the format.
+
+- **What goes in:** the open note, the notes in the list, or **the whole vault**, which this format offers as a third choice. The whole vault is every file in it: notes, attachments, smart folders, settings and the logs of imports, but no hidden files.
+- **With the history:** the earlier versions of the notes ([History and trash](history-and-trash.md)), and the attachments they link to. On for the whole vault, off for notes.
+- **With the trash:** for the whole vault, and on.
+- **The name** is what you chose and the day, such as `My Notes 2026-12-08.zip`. The zip holds one folder of that name.
+- **Unpacked**, that folder is a vault, which **Open Vault…** opens ([Vaults and files](vaults-and-files.md)). It gets an identity of its own, so it is never taken for the vault it came from.
+- **Files only in iCloud** are downloaded first, and the dialog says how many it waits for. If iCloud does not deliver them, the archive is not written, and the dialog names them: an archive never leaves a file out without saying so.
+- **Links** to notes and files the archive does not hold stay as written. The report lists them.
+
+To bring the notes into another vault, or back into this one, import the archive on the Mac: **File › Import…**, from **Schnipsle archive** ([Import](import.md)). Notes the vault has already are recognised, and nothing there is replaced unless it is an earlier version of the archive's.
 
 ## Choices
 
@@ -80,6 +94,8 @@ After an export, Schnipsle lists what is different in the export from the notes,
 - a link to a note that is not in the export, which becomes plain text;
 - a link of a book note that the book leaves out, and why;
 - a score that could not be engraved, which is shown as its ABC source.
+
+After an archive, the report says how many notes it holds and how large it is, and lists the links that lead to what it does not hold.
 
 On the Mac, **Show in Finder** shows the export. The report can share it, too.
 

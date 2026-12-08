@@ -776,6 +776,12 @@ button.danger {
   margin-bottom: 4px;
   padding: 0;
 }
+/* The switches of a Schnipsle archive (ADR-0061). */
+.export-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 /* The settings view (ADR-0039). */
 .settings-dialog {
   width: min(560px, calc(100vw - 32px));

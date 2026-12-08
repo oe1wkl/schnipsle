@@ -5,6 +5,7 @@
 //! This crate must build and test on every platform without a `WebView`.
 
 pub mod abc;
+pub mod archive;
 pub mod attachments;
 pub mod book;
 pub mod chordpro;
@@ -41,6 +42,7 @@ pub mod trash;
 pub mod vault;
 pub mod watch;
 
+pub use archive::{Chosen, Manifest, ManifestError};
 pub use attachments::{AddedAttachment, LinkTarget};
 pub use conflicts::{
     ConflictVersion, KnownNote, KnownNotes, NoIdLookup, NoSyncConflicts, NotesById, RawVersion,

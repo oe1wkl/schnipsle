@@ -169,6 +169,21 @@ pub fn with_pinned(text: &str, pinned: bool) -> String {
     join(parts.bom, &lines, nl, parts.body)
 }
 
+/// Whether two versions of a note are the same text but for `modified`
+/// and `pinned` in their front matter (ADR-0053): settling a version stamps
+/// a new `modified`, and pinning is not a change of the text.
+#[must_use]
+pub fn same_text(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let (a, b) = (with_pinned(a, false), with_pinned(b, false));
+    match get(&b, "modified") {
+        Some(modified) if get(&a, "modified").is_some() => set(&a, "modified", &modified) == b,
+        _ => a == b,
+    }
+}
+
 fn join(bom: &str, lines: &[String], nl: &str, body: &str) -> String {
     let mut out = String::with_capacity(body.len() + 100);
     out.push_str(bom);
@@ -221,6 +236,18 @@ mod tests {
     const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     const T1: &str = "2026-10-15T21:29:37Z";
     const T2: &str = "2026-10-16T08:00:00Z";
+
+    #[test]
+    fn texts_are_the_same_but_for_modified_and_pinned() {
+        let a = format!("---\nid: {ID}\nmodified: {T1}\n---\nText\n");
+        let b = format!("---\nid: {ID}\nmodified: {T2}\npinned: true\n---\nText\n");
+        assert!(same_text(&a, &b) && same_text(&b, &a));
+        assert!(!same_text(&a, &b.replace("Text", "Other")));
+        assert!(!same_text(&a, &a.replace(ID, "01ARZ3NDEKTSV4RRFFQ69G5FAW")));
+        // Without `modified` on one side only, they differ.
+        assert!(!same_text(&a, &format!("---\nid: {ID}\n---\nText\n")));
+        assert!(same_text("plain", "plain"));
+    }
 
     #[test]
     fn adds_a_block_to_a_plain_note() {

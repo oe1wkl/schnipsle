@@ -414,9 +414,10 @@
               <option value="simplenote" data-text="import.source.simplenote"></option>
               <option value="html" data-text="import.source.html"></option>
               <option value="markdown" data-text="import.source.markdown"></option>
+              <option value="schnipsle-archive" data-text="import.source.archive"></option>
             </select>
           </label>
-          <label class="import-tags">
+          <label id="import-tags-row" class="import-tags">
             <span data-text="import.tagsLabel"></span>
             <input
               id="import-tags"
@@ -447,6 +448,10 @@
           <div id="import-help-markdown" class="import-help">
             <p data-text="import.help.markdown"></p>
             <p data-text="import.help.markdownPictures"></p>
+          </div>
+          <div id="import-help-schnipsle-archive" class="import-help">
+            <p data-text="import.help.archive"></p>
+            <p data-text="import.help.archiveMatch"></p>
           </div>
           <div class="import-pick">
             <button id="import-pick" type="button" data-text="import.chooseFolder"></button>
@@ -512,12 +517,27 @@
               <input id="export-what-list" type="radio" name="export-what" value="list" />
               <span id="export-list-label"></span>
             </label>
+            <label id="export-vault-row" hidden>
+              <input id="export-what-vault" type="radio" name="export-what" value="vault" />
+              <span id="export-vault-label"></span>
+            </label>
           </fieldset>
           <label id="export-format-row">
             <span data-text="export.formatLabel"></span>
             <select id="export-format"></select>
           </label>
           <p id="export-no-pandoc" class="muted" data-text="export.noPandoc" hidden></p>
+          <div id="export-archive" class="export-archive" hidden>
+            <p class="muted" data-text="export.archiveAbout"></p>
+            <label>
+              <input id="export-history" type="checkbox" />
+              <span data-text="export.archiveHistory"></span>
+            </label>
+            <label id="export-trash-row">
+              <input id="export-trash" type="checkbox" />
+              <span data-text="export.archiveTrash"></span>
+            </label>
+          </div>
           <fieldset id="export-files">
             <legend data-text="export.files"></legend>
             <label>
@@ -553,11 +573,11 @@
             <input id="export-page-numbers" type="checkbox" />
             <span data-text="export.pageNumbers"></span>
           </label>
-          <label>
+          <label id="export-keep-tags-row">
             <input id="export-keep-tags" type="checkbox" />
             <span data-text="export.keepTags"></span>
           </label>
-          <label>
+          <label id="export-abc-source-row">
             <input id="export-abc-source" type="checkbox" />
             <span data-text="export.abcSource"></span>
           </label>

@@ -154,6 +154,43 @@ impl Vault {
         )))
     }
 
+    /// `path` (relative to `notes/`) if no note is there, else the same name
+    /// with `-2`, `-3`, … (format.md §3), passing over paths `reserved` says
+    /// are spoken for (compared in lowercase): where a note of another vault
+    /// keeps its path (format.md §13.3).
+    ///
+    /// # Errors
+    /// [`VaultError::InvalidPath`] or [`VaultError::AlreadyExists`] if no
+    /// name is free.
+    pub fn free_path_beside(&self, path: &str, reserved: impl Fn(&str) -> bool) -> Result<String> {
+        self.resolve(path)?;
+        let (folder, stem) = split_path(path);
+        for n in 1..=MAX_SUFFIX {
+            let candidate = candidate(folder, stem, n);
+            let full = self.resolve(&candidate)?;
+            if !reserved(&candidate.to_lowercase())
+                && !full.exists()
+                && !placeholder_of(&full).exists()
+            {
+                return Ok(candidate);
+            }
+        }
+        Err(VaultError::AlreadyExists(candidate(
+            folder, stem, MAX_SUFFIX,
+        )))
+    }
+
+    /// Creates a note with exactly `text` (see [`Vault::create_note_as_is`])
+    /// at `path`, or at the first free `-2`, `-3`, … name beside it.
+    ///
+    /// # Errors
+    /// [`VaultError::InvalidPath`] or I/O errors.
+    pub fn create_note_beside(&self, path: &str, text: &str) -> Result<NewNote> {
+        self.resolve(path)?;
+        let (folder, stem) = split_path(path);
+        create_unique(folder, stem, |path| self.create_note_as_is(path, text))
+    }
+
     /// After the user leaves a note: if its title is no longer `title_at_open`,
     /// renames the file to match the new title, in the same folder (format.md
     /// §3). Returns the note's path, new or unchanged. A file that already
@@ -195,6 +232,37 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = Vault::create(dir.path()).unwrap();
         (dir, vault)
+    }
+
+    #[test]
+    fn a_note_keeps_its_path_or_gets_a_number_beside_it() {
+        let (_dir, vault) = vault();
+        assert_eq!(
+            vault
+                .free_path_beside("radio/Beacon.md", |_| false)
+                .unwrap(),
+            "radio/Beacon.md"
+        );
+        vault.create_note("radio/Beacon.md", "# Beacon\n").unwrap();
+        assert_eq!(
+            vault
+                .free_path_beside("radio/Beacon.md", |_| false)
+                .unwrap(),
+            "radio/Beacon-2.md"
+        );
+        // Reserved paths are compared in lower case, whatever the file system.
+        assert_eq!(
+            vault
+                .free_path_beside("radio/Beacon.md", |p| p == "radio/beacon-2.md")
+                .unwrap(),
+            "radio/Beacon-3.md"
+        );
+        let created = vault
+            .create_note_beside("radio/Beacon.md", "as is")
+            .unwrap();
+        assert_eq!(created.path, "radio/Beacon-2.md");
+        assert_eq!(created.saved.text, "as is");
+        assert!(vault.free_path_beside("../x.md", |_| false).is_err());
     }
 
     #[test]

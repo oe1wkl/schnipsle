@@ -4,7 +4,7 @@
 - `Field Notes 2026-12-08.zip` is the same archive, zipped: one folder, UTF-8 names.
 - `vault-before/` is a vault to import the archive into.
 - `vault-after/` is that vault after the import, with its import log.
-- `crates/import/tests/archive_fixtures.rs` checks that these fixtures agree with each other. The archive's export and import are not built yet.
+- `crates/import/tests/archive_fixtures.rs` checks that these fixtures agree with each other. `crates/import/tests/archive.rs` imports the zip and the unpacked archive into a copy of `vault-before` and finds `vault-after`, file for file. `crates/export/tests/archive.rs` archives the unpacked archive again and finds the same files.
 
 The import is run with the time `2026-12-08T09:15:00Z`. Its ids, in the order they are made, are `01KC0RN0000000000000000001` for the run, then `01KC0NEW000000000000000001`. It writes the notes in the order of their paths in the archive, then the archive's trash.
 
@@ -25,6 +25,7 @@ The archive also holds:
 - an attachment whose content does not match its name (`attachments/00/000…0.txt`). Rule 7: it is not copied.
 - smart folders. Rule 8: `Radio` is skipped (same `id`), `QRP` is added, and `Contests` is added as `Contests 2`.
 - `settings.yaml` and an import log. Rule 8: neither is imported.
+- an unknown file at the top of its folder (`README.txt`), as a whole-vault archive of a vault with such a file holds (§13.1 rule 4). Rule 11: it is not imported, the import goes on, and its report names the file.
 
 Snapshots (`*.md.zst`) are compared by their text, not by their bytes: another zstd writer may compress the same text differently.
 

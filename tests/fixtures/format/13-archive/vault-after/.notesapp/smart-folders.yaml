@@ -18,5 +18,4 @@ folders:
   - id: 01KC0SF0000000000000000003
     name: Contests 2
     query: "#contest"
-    parent: null
     sort: modified-desc

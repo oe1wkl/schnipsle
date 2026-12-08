@@ -14,6 +14,13 @@ const count = (n: number, one: string, other: string): string =>
   `${String(n)} ${forms(n, one, other)}`;
 /** A quoted name. */
 const q = (name: string): string => `“${name}”`;
+/** A size in bytes, as Finder shows it (1 kB = 1000 bytes). */
+const size = (bytes: number): string =>
+  bytes < 1_000_000
+    ? `${String(Math.max(1, Math.round(bytes / 1000)))} KB`
+    : bytes < 1_000_000_000
+      ? `${(bytes / 1_000_000).toFixed(1)} MB`
+      : `${(bytes / 1_000_000_000).toFixed(2)} GB`;
 
 export const en = {
   common: {
@@ -50,6 +57,16 @@ export const en = {
     tagIntoItself: () => "A tag cannot be moved into one of its own subtags",
     updateCheck: (detail: string) => `Could not look for updates: ${detail}`,
     updateInstall: (detail: string) => `The update could not be installed: ${detail}`,
+    /** The files an archive waited for in vain, one per line (ADR-0061). */
+    archiveNotDownloaded: (paths: string) => {
+      const names = paths.split("\n");
+      const one = names.length === 1;
+      return (
+        `The archive was not written: ${one ? "this file is" : "these files are"} still only ` +
+        `in iCloud: ${names.join(", ")}. Try again once iCloud has downloaded ` +
+        `${one ? "it" : "them"}.`
+      );
+    },
   },
 
   app: {
@@ -521,6 +538,7 @@ export const en = {
       simplenote: "Simplenote",
       html: "HTML files",
       markdown: "Markdown files",
+      archive: "Schnipsle archive",
     },
     help: {
       appleNotes: "Two steps, because the export from Notes leaves out dates and folders:",
@@ -551,6 +569,14 @@ export const en = {
         "Pictures and files the notes link to in the folder are copied into the vault. Songs in " +
         "ChordPro (.cho, .crd, .chopro, .chordpro) become notes with their title and the song as " +
         "a chordpro block.",
+      archive:
+        "Choose a Schnipsle archive: the zip file that Export › Schnipsle archive writes, or the " +
+        "folder unpacked from it. Notes come in as they are, with their dates, their attachments " +
+        "and, if the archive has it, their history.",
+      archiveMatch:
+        "A note this vault has already is recognised: it is updated only if the version here is " +
+        "an earlier one of the archive’s, and if both changed, the archive’s version goes beside " +
+        "it as a copy. Nothing here is lost; the dry run shows what happens to each note.",
     },
     tagsLabel: "Add tags",
     tagsExample: "#import/2026-11",
@@ -560,6 +586,7 @@ export const en = {
     tagsAdded: (tags: string) => `Every note gets ${tags}.`,
     chooseFolder: "Choose folder…",
     chooseFile: "Choose file…",
+    chooseUnpacked: "Choose unpacked folder…",
     readMetadata: "Read dates and folders from Notes",
     column: {
       note: "Note",
@@ -570,6 +597,7 @@ export const en = {
     action: {
       add: "New",
       update: "Update",
+      copy: "Copy beside",
       skip: "Skipped",
     },
     pick: {
@@ -577,6 +605,7 @@ export const en = {
       simplenote: "Choose zip file…",
       html: "Choose folder…",
       markdown: "Choose folder…",
+      "schnipsle-archive": "Choose zip file…",
     },
     reason: {
       duplicate: "In the export twice; imported once",
@@ -587,7 +616,12 @@ export const en = {
       inTrash: "Imported before and in the trash here",
       changedMeanwhile: "Changed here during the import, so kept as it is",
       failed: "Could not be written",
+      same: "The same note is here already",
+      newerHere: "Changed here since; the archive has an earlier version",
+      importedBefore: "Imported from an archive before and still here",
     },
+    /** An archive's note whose id only the trash here has (format.md §13.3 rule 2.3). */
+    inTrashHere: "In the trash here; restore it to import it again",
     noVault: "Open a vault first: the notes are imported into it.",
     reading: "Reading the export…",
     metadataFound:
@@ -609,6 +643,8 @@ export const en = {
     added: (n: number) => `${String(n)} new`,
     intoTrash: (n: number) => `${String(n)} of them into the trash`,
     updated: (n: number) => `${String(n)} updated`,
+    copies: (n: number) =>
+      `${String(n)} ${forms(n, "copy beside the note here", "copies beside the notes here")}`,
     skipped: (n: number) => `${String(n)} skipped`,
     imported: (parts: string) => `Imported: ${parts}.`,
     nothing: (n: number) =>
@@ -617,6 +653,22 @@ export const en = {
       `${count(n, "note", "notes")} in ${input}: ${parts}. Nothing is written until you choose ` +
       `Import.`,
     newIntoTrash: "New, into the trash",
+    archiveFrom: (vault: string | null, date: string) =>
+      vault === null ? `Archived on ${date}.` : `From the vault ${q(vault)}, archived on ${date}.`,
+    archiveAlso: (parts: string) => `It also brings ${parts}.`,
+    archiveCopied: (parts: string) => `Also added: ${parts}.`,
+    archiveVersions: (n: number) =>
+      `${String(n)} ${forms(n, "version in the history", "versions in the history")}`,
+    archiveAttachments: (n: number) => count(n, "attachment", "attachments"),
+    archiveSmartFolders: (names: string[]) =>
+      `the smart ${forms(names.length, "folder", "folders")} ${names.map(q).join(", ")}`,
+    archiveLeftOut: (names: string[]) =>
+      `Not imported, as an archive brings only notes, attachments and history: ${names.join(", ")}.`,
+    archiveMismatched: (names: string[]) =>
+      `Not copied, as their content does not match their name: ${names.join(", ")}.`,
+    archiveTrashKnown: (n: number) =>
+      `${count(n, "note", "notes")} from the archive’s trash ${forms(n, "is", "are")} known ` +
+      `here and ${forms(n, "stays as it is", "stay as they are")}.`,
   },
 
   imports: {
@@ -632,6 +684,7 @@ export const en = {
       simplenote: "Simplenote",
       html: "HTML",
       markdown: "Markdown",
+      "schnipsle-archive": "Schnipsle archive",
     },
     action: {
       trash: "Into the trash",
@@ -791,6 +844,36 @@ export const en = {
     printed: "Printed.",
     notPrinted: "Not printed.",
     printUnavailable: "Printing is not available on this computer yet.",
+    // The Schnipsle archive (ADR-0061): the vault's own files in a zip.
+    archiveFormat: "Schnipsle archive (to move or back up notes)",
+    archiveAbout:
+      "An archive holds the notes as they are, with their attachments, in a zip file. " +
+      "Unpacked, it is a vault Schnipsle can open.",
+    archiveHistory: "With the history (the earlier versions of the notes)",
+    archiveTrash: "With the trash",
+    wholeVault: (name: string) => `The whole vault ${q(name)}, as a backup`,
+    downloading: (n: number) => `Waiting for ${count(n, "file", "files")} from iCloud…`,
+    archiving: (done: number, total: number) =>
+      `Writing the archive: ${size(done)} of ${size(total)}…`,
+    archived: (n: number, bytes: number, to: string) =>
+      `Archived ${count(n, "note", "notes")} into ${to} (${size(bytes)}).`,
+    archivedShared: (n: number, bytes: number, name: string) =>
+      `Archived ${count(n, "note", "notes")} into ${q(name)} (${size(bytes)}). Share it to ` +
+      `save it in Files or send it.`,
+    archivedToShare: (n: number, bytes: number, name: string) =>
+      `Archived ${count(n, "note", "notes")} into ${q(name)} (${size(bytes)}) to share.`,
+    leftOut: (path: string) =>
+      `Not in the archive, as it is no ordinary file (such as a symbolic link): ${path}`,
+    archiveFailed: (message: string) => `${message}. The archive was not written.`,
+    preparingArchive: "Looking at what goes into the archive…",
+    archiveLinks: (n: number) =>
+      ` ${count(n, "link leads", "links lead")} to what the archive does not hold, ` +
+      `${forms(n, "which stays", "which stay")} as written:`,
+    archiveProblem: {
+      noteNotExported: (target: string) => `Link to a note not in the archive: ${target}`,
+      attachmentNotIncluded: (target: string) =>
+        `Link to a file that is no attachment, not in the archive: ${target}`,
+    },
   },
 
   settings: {

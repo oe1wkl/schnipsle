@@ -14,11 +14,12 @@ use schnipsle_core::{
 };
 use serde::Serialize;
 
+use crate::archive::{ArchiveSummary, ArchiveWork};
 use crate::note::{AttachmentData, Batch, ImportedNote, Notice, Source};
 use crate::prepare::{self, Keys};
 
 /// How many log entries are written ahead of their notes at a time.
-const LOG_BATCH: usize = 25;
+pub(crate) const LOG_BATCH: usize = 25;
 
 /// The problem for an update of a note the source has in its trash: an
 /// import never deletes a note it wrote before (§12.1 rule 6).
@@ -97,8 +98,12 @@ impl From<std::io::Error> for ImportError {
 pub enum PlannedAction {
     /// Add it as a new note.
     Add,
-    /// Replace the version an earlier import wrote (§12.3).
+    /// Replace the version an earlier import wrote (§12.3), or for an
+    /// archive an earlier version of the note (§13.3 rule 2.4).
     Update,
+    /// An archive's note written beside the vault's as a copy with the same
+    /// `id`, as both changed (§13.3 rule 2.6).
+    Copy,
     /// Leave it out, for the reason given.
     Skip,
 }
@@ -124,6 +129,15 @@ pub enum SkipReason {
     ChangedMeanwhile,
     /// Writing it failed; the problem says why.
     Failed,
+    /// An archive's note that is here already, the same but for `modified`
+    /// and `pinned` (§13.3 rules 2.2 and 2.6).
+    Same,
+    /// An archive's note whose text is an earlier version of the note here
+    /// (§13.3 rule 2.5).
+    NewerHere,
+    /// An archive's note without `id` that an earlier archive import added
+    /// and that is still here (§13.3 rule 4).
+    ImportedBefore,
 }
 
 /// One note in the report. Serialized with camelCase names.
@@ -184,11 +198,37 @@ pub struct Plan {
     /// Serialized only when there are any.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// For an archive: what it adds besides notes, and what it leaves out.
+    /// Serialized only for an archive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive: Option<ArchiveSummary>,
     #[serde(skip)]
     prepared: Vec<Prepared>,
+    #[serde(skip)]
+    archive_work: Option<Box<ArchiveWork>>,
 }
 
 impl Plan {
+    /// The plan of an archive import (see [`crate::archive`]).
+    pub(crate) fn for_archive(
+        input: String,
+        items: Vec<PlanItem>,
+        notices: Vec<Notice>,
+        summary: ArchiveSummary,
+        work: ArchiveWork,
+    ) -> Self {
+        Self {
+            source: Source::SchnipsleArchive,
+            input,
+            items,
+            notices,
+            tags: Vec::new(),
+            archive: Some(summary),
+            prepared: Vec::new(),
+            archive_work: Some(Box::new(work)),
+        }
+    }
+
     /// How many notes have `action`.
     #[must_use]
     pub fn count(&self, action: PlannedAction) -> usize {
@@ -414,7 +454,9 @@ pub fn plan_tagged(
         items,
         notices,
         tags: tags.to_vec(),
+        archive: None,
         prepared,
+        archive_work: None,
     })
 }
 
@@ -628,6 +670,9 @@ pub fn apply_with_progress(
     env: &dyn Env,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Outcome, ImportError> {
+    if let Some(work) = plan.archive_work.take() {
+        return crate::archive::apply(vault, plan, *work, env, progress);
+    }
     let prepared = std::mem::take(&mut plan.prepared);
     if prepared.is_empty() {
         return Ok(Outcome {
