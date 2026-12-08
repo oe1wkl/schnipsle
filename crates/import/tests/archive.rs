@@ -420,6 +420,36 @@ fn entries_outside_the_folder_stop_the_import() {
     assert_eq!(plan.count(PlannedAction::Add), 1);
 }
 
+/// Rule 11: the `__MACOSX/` folder that Finder's Compress adds beside the
+/// archive's folder is left out and named; the archive is imported.
+#[test]
+fn finder_s_macosx_folder_is_left_out() {
+    let (dir, vault) = vault_before();
+    let zip = zip_with(
+        dir.path(),
+        "again.zip",
+        &[
+            ("A/.notesapp/archive.yaml", MANIFEST),
+            ("A/notes/a.md", b"# A\n"),
+            ("__MACOSX/A/notes/._a.md", b"\x00\x05\x16\x07"),
+            ("__MACOSX/A/._notes", b"\x00\x05\x16\x07"),
+        ],
+    );
+    let plan = archive::plan(&vault, &zip).unwrap();
+    assert_eq!(plan.archive.as_ref().unwrap().left_out, ["__MACOSX/"]);
+    assert_eq!(plan.count(PlannedAction::Add), 1);
+    // Anything else beside the folder still stops the import.
+    let other = zip_with(
+        dir.path(),
+        "other.zip",
+        &[
+            ("A/.notesapp/archive.yaml", MANIFEST),
+            ("__MACOSXX/a.md", b"# A\n"),
+        ],
+    );
+    assert!(refused(&vault, &other).contains("“__MACOSXX/a.md” lies outside"));
+}
+
 /// Rule 11: a symbolic link stops the import, in a zip and in a folder.
 #[test]
 #[cfg(unix)]

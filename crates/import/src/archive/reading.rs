@@ -23,6 +23,9 @@ pub(super) const NOTESAPP: &str = ".notesapp/";
 pub(super) const HISTORY: &str = ".notesapp/history/";
 pub(super) const TRASH: &str = ".notesapp/trash/";
 pub(super) const SMART_FOLDERS: &str = ".notesapp/smart-folders.yaml";
+/// The folder Finder's Compress adds beside the archive's folder, with the
+/// resource forks and attributes of the files (`._name`): skipped (rule 11).
+pub(super) const MACOSX: &str = "__MACOSX/";
 
 /// Where the archive's files are.
 #[derive(Debug, Clone)]
@@ -142,15 +145,16 @@ pub(super) fn not_an_archive(input: &Path, why: &str) -> ImportError {
 }
 
 /// Opens the archive at `input`, a zip or a folder, and lists its files
-/// (relative to its folder), after the safety checks of rule 11.
-pub(super) fn locate(input: &Path) -> Result<(Location, Vec<String>), ImportError> {
+/// (relative to its folder), after the safety checks of rule 11; and whether
+/// a zip has a `__MACOSX/` folder beside the archive's, which is skipped.
+pub(super) fn locate(input: &Path) -> Result<(Location, Vec<String>, bool), ImportError> {
     if input.is_dir() {
         if !full_path(input, ARCHIVE_FILE).is_file() {
             return Err(not_an_archive(input, "it has no .notesapp/archive.yaml"));
         }
         let mut files = Vec::new();
         walk(input, input, &mut files)?;
-        return Ok((Location::Folder(input.to_owned()), files));
+        return Ok((Location::Folder(input.to_owned()), files, false));
     }
     let cannot = |e: &dyn std::fmt::Display| {
         ImportError::Source(format!("{} cannot be read: {e}", display_name(input)))
@@ -192,9 +196,14 @@ pub(super) fn locate(input: &Path) -> Result<(Location, Vec<String>), ImportErro
     let prefix = format!("{folder}/");
     let mut entries = HashMap::new();
     let mut files = Vec::new();
+    let mut macosx = false;
     for (name, index, is_dir) in &names {
         let Some(rel) = name.strip_prefix(&prefix) else {
             if name.trim_end_matches('/') == *folder {
+                continue;
+            }
+            if name.starts_with(MACOSX) {
+                macosx = true;
                 continue;
             }
             return Err(unsafe_entry(
@@ -214,7 +223,7 @@ pub(super) fn locate(input: &Path) -> Result<(Location, Vec<String>), ImportErro
         entries,
         seen,
     };
-    Ok((location, files))
+    Ok((location, files, macosx))
 }
 
 /// Lists the files below `dir` of the unpacked archive at `root`.
@@ -278,10 +287,13 @@ fn hidden(path: &str) -> bool {
 }
 
 /// Sorts the archive's `files` (relative to its folder) by what the import
-/// does with them.
-pub(super) fn contents(files: &[String]) -> Contents {
+/// does with them; `macosx`: a `__MACOSX/` folder beside it is left out.
+pub(super) fn contents(files: &[String], macosx: bool) -> Contents {
     let mut c = Contents::default();
     let mut outside = BTreeSet::new();
+    if macosx {
+        outside.insert(MACOSX.to_owned());
+    }
     let mut trash_md = BTreeSet::new();
     let mut trash_yaml = BTreeSet::new();
     let all: HashSet<&str> = files.iter().map(String::as_str).collect();

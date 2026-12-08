@@ -188,8 +188,8 @@ fn imported(vault: &Vault, notices: &mut Vec<Notice>) -> Result<Imported, Import
 /// format, or has an entry that leaves its folder or is a symbolic link
 /// (rule 11); [`ImportError::Vault`] if the vault cannot be read.
 pub fn plan(vault: &Vault, input: &Path) -> Result<Plan, ImportError> {
-    let (location, files) = locate(input)?;
-    let contents = contents(&files);
+    let (location, files, macosx) = locate(input)?;
+    let contents = contents(&files, macosx);
     let mut opened = Opened::open(&location)?;
     let manifest = read_manifest(input, &mut opened)?;
     let mut notices = Vec::new();
