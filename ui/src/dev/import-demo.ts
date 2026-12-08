@@ -3,7 +3,8 @@
 // Tauri: the app's page is loaded for its elements, and a stand-in for
 // Tauri's IPC answers the import commands with a sample report shaped like
 // the golden files in tests/fixtures/import/apple-notes/expected/; smaller
-// ones for Simplenote, with a note from its trash, for HTML and for Markdown.
+// ones for Simplenote, with a note from its trash, for HTML and for Markdown;
+// for a Schnipsle archive the report of tests/fixtures/format/13-archive/.
 // With `?imports` it shows File › Imports… instead, with three runs to undo.
 import type {
   ImportOutcome,
@@ -185,6 +186,53 @@ const markdownPlan: ImportPlan = {
 let current = plan;
 
 /** `?metadata=no` starts without the metadata file. */
+/** The fixture archive imported into `vault-before` (format.md §13.3). */
+const archivePlan: ImportPlan = {
+  source: "schnipsle-archive",
+  input: "Field Notes 2026-12-08.zip",
+  items: [
+    ["A", "Antenna", "add", null, "radio/antenna.md"],
+    ["G", "Beacon", "add", null, "radio/beacon-2.md"],
+    ["E", "Contest log", "copy", null, "radio/contest-2.md"],
+    ["D", "Logbook", "skip", "newerHere", "radio/logbook.md"],
+    ["F", "Old rig", "skip", "inTrash", null],
+    ["C", "QRP kit", "update", null, "qrp/qrp-kit.md"],
+    ["B", "Tuner", "skip", "same", "radio/tuner.md"],
+    ["", "Scratch", "add", null, "scratch.md"],
+  ].map(([id, title, action, reason, path]) => ({
+    sourceId: id === "" ? "path:scratch.md" : `01KC0NTE00000000000000000${String(id)}`,
+    title: String(title),
+    action: action as PlanItem["action"],
+    reason: reason as PlanItem["reason"],
+    path: path ?? null,
+    problems: [],
+  })),
+  notices: [],
+  archive: {
+    vaultName: "Field Notes",
+    created: "2026-12-08T10:15:00+01:00",
+    chosen: "vault",
+    name: null,
+    snapshots: 2,
+    attachments: 1,
+    smartFolders: ["QRP", "Contests 2"],
+    trashKnown: 0,
+    leftOut: ["README.txt"],
+    mismatched: [
+      "attachments/00/0000000000000000000000000000000000000000000000000000000000000000.txt",
+    ],
+  },
+};
+archivePlan.items.push({
+  sourceId: "01KC0NTE00000000000000000J",
+  title: "Old antenna",
+  action: "add",
+  reason: null,
+  path: "radio/old-antenna.md",
+  problems: [],
+  trashed: true,
+});
+
 let hasMetadata = new URLSearchParams(location.search).get("metadata") !== "no";
 const callbacks = new Map<number, (message: unknown) => void>();
 let nextCallback = 1;
@@ -353,6 +401,11 @@ async function answer(cmd: string, args: Record<string, unknown> = {}): Promise<
           ? "/Users/me/Saved pages/Pizza dough.html"
           : "/Users/me/Saved pages";
       }
+      if (args.source === "schnipsle-archive") {
+        return args.file === true
+          ? "/Users/me/Downloads/Field Notes 2026-12-08.zip"
+          : "/Users/me/Downloads/Field Notes 2026-12-08";
+      }
       return "/Users/me/Schnipsle-Import";
     case "check_import_tags":
       return typedTags(args.tags);
@@ -366,7 +419,9 @@ async function answer(cmd: string, args: Record<string, unknown> = {}): Promise<
           ? htmlPlan
           : args.source === "markdown"
             ? markdownPlan
-            : plan;
+            : args.source === "schnipsle-archive"
+              ? archivePlan
+              : plan;
       return {
         plan: { ...current, tags },
         path: String(args.path),

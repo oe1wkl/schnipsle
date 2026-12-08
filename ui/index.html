@@ -414,9 +414,10 @@
               <option value="simplenote" data-text="import.source.simplenote"></option>
               <option value="html" data-text="import.source.html"></option>
               <option value="markdown" data-text="import.source.markdown"></option>
+              <option value="schnipsle-archive" data-text="import.source.archive"></option>
             </select>
           </label>
-          <label class="import-tags">
+          <label id="import-tags-row" class="import-tags">
             <span data-text="import.tagsLabel"></span>
             <input
               id="import-tags"
@@ -447,6 +448,10 @@
           <div id="import-help-markdown" class="import-help">
             <p data-text="import.help.markdown"></p>
             <p data-text="import.help.markdownPictures"></p>
+          </div>
+          <div id="import-help-schnipsle-archive" class="import-help">
+            <p data-text="import.help.archive"></p>
+            <p data-text="import.help.archiveMatch"></p>
           </div>
           <div class="import-pick">
             <button id="import-pick" type="button" data-text="import.chooseFolder"></button>

@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-08T13:00:00+01:00
+modified: 2026-12-08T18:00:00+01:00
 ---
 
 # Export
@@ -55,7 +55,7 @@ A Schnipsle archive holds no documents but the notes themselves: their files as 
 - **Files only in iCloud** are downloaded first, and the dialog says how many it waits for. If iCloud does not deliver them, the archive is not written, and the dialog names them: an archive never leaves a file out without saying so.
 - **Links** to notes and files the archive does not hold stay as written. The report lists them.
 
-Schnipsle cannot import an archive into a vault yet. Until it can, unpack the archive and open it as a vault.
+To bring the notes into another vault, or back into this one, import the archive on the Mac: **File › Import…**, from **Schnipsle archive** ([Import](import.md)). Notes the vault has already are recognised, and nothing there is replaced unless it is an earlier version of the archive's.
 
 ## Choices
 

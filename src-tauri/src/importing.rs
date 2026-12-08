@@ -3,15 +3,17 @@
 //! desktop only: pick the export, a dry run whose report the UI shows, then
 //! the import of exactly that plan with progress events, and the index
 //! updated for the notes it wrote. File › Imports… lists the runs, and one
-//! can be undone after its own dry run (format.md §12.4).
+//! can be undone after its own dry run (format.md §12.4). A Schnipsle
+//! archive (ADR-0061, format.md §13.3) has its own dry run but is imported,
+//! logged and undone the same way.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use schnipsle_core::ImportLogError;
 use schnipsle_import::{
-    ImportError, ImportRun, Outcome, Plan, Source, SystemEnv, Undo, UndoAction, apple_notes, html,
-    markdown, simplenote,
+    ImportError, ImportRun, Outcome, Plan, Source, SystemEnv, Undo, UndoAction, apple_notes,
+    archive, html, markdown, simplenote,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, State};
@@ -61,7 +63,8 @@ struct Progress {
 
 /// Lets the user pick the export of `source`: the folder of an Apple Notes
 /// export, the zip (or `notes.json`) of a Simplenote export, a folder of
-/// HTML or Markdown files or, with `file`, one of them. `None` if cancelled.
+/// HTML or Markdown files or, with `file`, one of them; a Schnipsle archive's
+/// zip with `file`, else the folder unpacked from it. `None` if cancelled.
 #[tauri::command]
 pub async fn pick_import(
     app: AppHandle,
@@ -75,6 +78,9 @@ pub async fn pick_import(
         let picked = match source {
             Source::Simplenote => dialog
                 .add_filter("Simplenote export", &["zip", "json"])
+                .blocking_pick_file(),
+            Source::SchnipsleArchive if file == Some(true) => dialog
+                .add_filter("Schnipsle archive", &["zip"])
                 .blocking_pick_file(),
             Source::Html if file == Some(true) => dialog
                 .add_filter("HTML file", &["html", "htm"])
@@ -129,8 +135,8 @@ pub fn check_import_tags(tags: String) -> CmdResult<Vec<String>> {
 
 /// The dry run: reads the export at `path` and plans the import into the
 /// open vault, with the tags typed in `tags` added to every note
-/// (format.md §12.1 rule 5). Writes nothing; the plan waits for
-/// [`apply_import`].
+/// (format.md §12.1 rule 5); an archive takes no tags (§13.3 rule 1).
+/// Writes nothing; the plan waits for [`apply_import`].
 #[tauri::command]
 pub async fn plan_import(
     state: State<'_, AppState>,
@@ -141,16 +147,20 @@ pub async fn plan_import(
     let tags = typed_tags(tags.as_deref())?;
     let input = PathBuf::from(&path);
     let batch = match source {
-        Source::AppleNotes => apple_notes::read(&input)?,
-        Source::Simplenote => simplenote::read(&input)?,
-        Source::Html => html::read(&input)?,
-        Source::Markdown => markdown::read(&input)?,
+        Source::AppleNotes => Some(apple_notes::read(&input)?),
+        Source::Simplenote => Some(simplenote::read(&input)?),
+        Source::Html => Some(html::read(&input)?),
+        Source::Markdown => Some(markdown::read(&input)?),
+        Source::SchnipsleArchive => None,
     };
     let has_metadata =
         source == Source::AppleNotes && input.join(apple_notes::METADATA_FILE).is_file();
     with_vault(&state, |v| {
         schnipsle_import::check_input(v, &input)?;
-        let plan = schnipsle_import::plan_tagged(v, &batch, &tags, &SystemEnv)?;
+        let plan = match &batch {
+            Some(batch) => schnipsle_import::plan_tagged(v, batch, &tags, &SystemEnv)?,
+            None => archive::plan(v, &input)?,
+        };
         *state.import.0.lock().map_err(CommandError::other)? =
             Some((v.root().to_owned(), plan.clone()));
         Ok(ImportPreview {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The fixtures of format.md §13 (ADR-0061) in
-//! `tests/fixtures/format/13-archive/`, checked against each other until the
-//! archive's export and import exist: the zip holds the unpacked archive, the
-//! archive and both vaults open as vaults, the histories hold what the
-//! matching rules of §13.3 rule 2 need, and the expected import log agrees
-//! with the vault after the import.
+//! `tests/fixtures/format/13-archive/`, checked against each other; the
+//! import itself is tested in `archive.rs`. The zip holds the unpacked
+//! archive, the archive and both vaults open as vaults, the histories hold
+//! what the matching rules of §13.3 rule 2 need, and the expected import log
+//! agrees with the vault after the import.
 
 use std::collections::BTreeMap;
 use std::fs;

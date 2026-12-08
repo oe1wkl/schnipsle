@@ -219,9 +219,12 @@ export interface SearchHit {
 }
 
 /** Where an import reads from (schnipsle-import `Source`). */
-export type ImportSource = "apple-notes" | "simplenote" | "html" | "markdown";
-/** What an import does with a note (schnipsle-import `PlannedAction`). */
-export type PlannedAction = "add" | "update" | "skip";
+export type ImportSource = "apple-notes" | "simplenote" | "html" | "markdown" | "schnipsle-archive";
+/**
+ * What an import does with a note (schnipsle-import `PlannedAction`); `copy`
+ * is an archive's note written beside the note here (format.md §13.3 rule 2.6).
+ */
+export type PlannedAction = "add" | "update" | "copy" | "skip";
 /** Why a note is not imported (schnipsle-import `SkipReason`, format.md §12.3). */
 export type SkipReason =
   | "duplicate"
@@ -231,7 +234,12 @@ export type SkipReason =
   | "missing"
   | "inTrash"
   | "changedMeanwhile"
-  | "failed";
+  | "failed"
+  // An archive's note (format.md §13.3): here already, older than here, or
+  // without id and imported before.
+  | "same"
+  | "newerHere"
+  | "importedBefore";
 /** One note in an import report (schnipsle-import `PlanItem`). */
 export interface PlanItem {
   sourceId: string;
@@ -258,6 +266,29 @@ export interface ImportPlan {
   notices: ImportNotice[];
   /** Tags added to every note, without `#` (format.md §12.1 rule 5); left out when none. */
   tags?: string[];
+  /** For a Schnipsle archive: what it adds besides notes, and what it leaves out. */
+  archive?: ArchiveImportSummary;
+}
+/** What an archive adds besides notes (schnipsle-import `ArchiveSummary`, format.md §13.3). */
+export interface ArchiveImportSummary {
+  /** The vault the notes come from. */
+  vaultName: string | null;
+  /** When the archive was written, RFC 3339. */
+  created: string;
+  chosen: ArchiveChosen | null;
+  name: string | null;
+  /** History snapshots to copy; after the import, those copied. */
+  snapshots: number;
+  /** Attachments to copy; after the import, those copied. */
+  attachments: number;
+  /** Smart folders added, by the names they get. */
+  smartFolders: string[];
+  /** Notes in the archive's trash this vault knows: they stay as they are. */
+  trashKnown: number;
+  /** Files not imported: outside notes/, attachments/ and .notesapp/ (a folder ends in `/`). */
+  leftOut: string[];
+  /** Attachments whose content does not match their name: not copied. */
+  mismatched: string[];
 }
 /** What `plan_import` returns. */
 export interface ImportPreview {
