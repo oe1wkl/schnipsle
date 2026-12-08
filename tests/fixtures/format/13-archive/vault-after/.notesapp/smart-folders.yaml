@@ -1,0 +1,22 @@
+format: 1
+folders:
+  - id: 01KC0SF0000000000000000001
+    name: Radio
+    query: "#radio"
+    parent: null
+    sort: modified-desc
+  - id: 01KC0SF0000000000000000009
+    name: Contests
+    query: "#contest -#done"
+    parent: null
+    sort: modified-desc
+  - id: 01KC0SF0000000000000000002
+    name: QRP
+    query: "#radio/qrp"
+    parent: 01KC0SF0000000000000000001
+    sort: title-asc
+  - id: 01KC0SF0000000000000000003
+    name: Contests 2
+    query: "#contest"
+    parent: null
+    sort: modified-desc
