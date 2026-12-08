@@ -96,32 +96,100 @@ impl Vault {
     /// # Errors
     /// [`VaultError::InvalidId`] if `id` is not a ULID, or I/O errors.
     pub fn snapshot(&self, id: &str, content: impl AsRef<[u8]>) -> Result<String> {
+        self.snapshot_at(id, content, now_ms())
+    }
+
+    /// [`Vault::snapshot`], named after `time_ms` (milliseconds since the
+    /// Unix epoch) instead of now: for an import, whose clock tests replace.
+    ///
+    /// # Errors
+    /// As for [`Vault::snapshot`].
+    pub fn snapshot_at(&self, id: &str, content: impl AsRef<[u8]>, time_ms: u64) -> Result<String> {
         self.check_writable()?;
         let id = checked_id(id)?;
-        let dir = self.root().join(HISTORY_DIR).join(&id);
-        fs::create_dir_all(&dir)?;
         // ruzstd only implements its fastest level; the others panic.
         let compressed = compress_to_vec(content.as_ref(), CompressionLevel::Fastest);
-        let stamp = compact_utc(now_ms());
-        for n in 0..1000 {
+        self.place_snapshot(&id, &compact_utc(time_ms), &compressed, &|_| false)?
+            .ok_or_else(|| io::Error::other("too many snapshots in the same second").into())
+    }
+
+    /// Copies a snapshot of the note with `id` from another vault, such as an
+    /// archive (format.md §13.3 rule 6): `compressed` is the file named `name`
+    /// there, stored byte for byte. Nothing is stored if a snapshot of the same
+    /// second already has its text (snapshots are compared by their text, as
+    /// another zstd writer may compress the same text differently). If `name`
+    /// is taken by another text, the snapshot gets the next free `-n` name.
+    /// Returns the new snapshot's path relative to the vault root.
+    ///
+    /// # Errors
+    /// [`VaultError::InvalidId`], [`VaultError::InvalidPath`] for a name that
+    /// is not a snapshot's, I/O errors, including a snapshot that cannot be
+    /// decompressed.
+    pub fn add_snapshot(&self, id: &str, name: &str, compressed: &[u8]) -> Result<Option<String>> {
+        self.check_writable()?;
+        let id = checked_id(id)?;
+        let (stamp, _) = sort_key(name);
+        if name.starts_with('.')
+            || name.contains(['/', '\\'])
+            || !name.ends_with(".md.zst")
+            || stamp.is_empty()
+        {
+            return Err(VaultError::InvalidPath(name.to_owned()));
+        }
+        let text = snapshot_text(compressed)?;
+        let mut same_second = Vec::new();
+        for there in self.snapshots(&id)? {
+            if sort_key(&there).0 == stamp {
+                if self.read_snapshot(&id, &there).is_ok_and(|t| t == text) {
+                    return Ok(None);
+                }
+                same_second.push(there);
+            }
+        }
+        let wanted = name.trim_end_matches(".md.zst");
+        let taken = |candidate: &str| same_second.iter().any(|n| n == candidate);
+        if !taken(name) {
+            let first = self.place_snapshot(&id, wanted, compressed, &|n| n > 0)?;
+            if first.is_some() {
+                return Ok(first);
+            }
+        }
+        self.place_snapshot(&id, stamp, compressed, &|n| {
+            n == 0 || taken(&format!("{stamp}-{n}.md.zst"))
+        })
+    }
+
+    /// Puts `compressed` at the first free `<stem>.md.zst`, `<stem>-1.md.zst`,
+    /// … in the history of `id` (checked), passing over the numbers `skip`
+    /// says; `None` if none of 1000 names is free.
+    fn place_snapshot(
+        &self,
+        id: &str,
+        stem: &str,
+        compressed: &[u8],
+        skip: &dyn Fn(u32) -> bool,
+    ) -> Result<Option<String>> {
+        let dir = self.root().join(HISTORY_DIR).join(id);
+        fs::create_dir_all(&dir)?;
+        for n in (0..1000).filter(|n| !skip(*n)) {
             let name = if n == 0 {
-                format!("{stamp}.md.zst")
+                format!("{stem}.md.zst")
             } else {
-                format!("{stamp}-{n}.md.zst")
+                format!("{stem}-{n}.md.zst")
             };
             let target = dir.join(&name);
-            let mut tmp = Some(TempFile::write(&target, &compressed)?);
+            let mut tmp = Some(TempFile::write(&target, compressed)?);
             let placed = self.coordinated(Access::Write, &target, |file| {
                 let tmp = tmp.take().ok_or_else(accessor_ran_twice)?;
                 Ok(tmp.place_new(file)?)
             });
             match placed {
-                Ok(()) => return Ok(format!("{HISTORY_DIR}/{id}/{name}")),
+                Ok(()) => return Ok(Some(format!("{HISTORY_DIR}/{id}/{name}"))),
                 Err(VaultError::Io(e)) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e),
             }
         }
-        Err(io::Error::other("too many snapshots in the same second").into())
+        Ok(None)
     }
 
     /// Stores the note at `path` (relative to `notes/`) as a snapshot under
@@ -386,13 +454,20 @@ impl Vault {
         }
         let path = self.root().join(HISTORY_DIR).join(id).join(name);
         self.coordinated(Access::Read, &path, |file| {
-            let bytes = fs::read(file)?;
-            let mut decoder = StreamingDecoder::new(bytes.as_slice()).map_err(io::Error::other)?;
-            let mut text = String::new();
-            decoder.read_to_string(&mut text)?;
-            Ok(text)
+            Ok(snapshot_text(&fs::read(file)?)?)
         })
     }
+}
+
+/// The text of a snapshot file (format.md §7): `compressed` decompressed.
+///
+/// # Errors
+/// An I/O error if it is not zstd or not UTF-8 text.
+pub fn snapshot_text(compressed: &[u8]) -> io::Result<String> {
+    let mut decoder = StreamingDecoder::new(compressed).map_err(io::Error::other)?;
+    let mut text = String::new();
+    decoder.read_to_string(&mut text)?;
+    Ok(text)
 }
 
 /// Validates an id from a note file and normalizes it to upper case, so it is
@@ -455,6 +530,70 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = Vault::create(dir.path()).unwrap();
         (dir, vault)
+    }
+
+    #[test]
+    fn snapshots_of_another_vault_are_copied_once_and_never_replace_one() {
+        let (dir, vault) = vault();
+        let other = |text: &str| compress_to_vec(text.as_bytes(), CompressionLevel::Fastest);
+        let name = "20261105T183000Z.md.zst";
+        assert_eq!(
+            vault.add_snapshot(ID, name, &other("first")).unwrap(),
+            Some(format!("{HISTORY_DIR}/{ID}/{name}"))
+        );
+        // The same text again, under its name or another of that second.
+        assert_eq!(vault.add_snapshot(ID, name, &other("first")).unwrap(), None);
+        assert_eq!(
+            vault
+                .add_snapshot(ID, "20261105T183000Z-4.md.zst", &other("first"))
+                .unwrap(),
+            None
+        );
+        // Another text under a taken name gets the next free one; twice, once.
+        let second = vault.add_snapshot(ID, name, &other("second")).unwrap();
+        assert_eq!(
+            second,
+            Some(format!("{HISTORY_DIR}/{ID}/20261105T183000Z-1.md.zst"))
+        );
+        assert_eq!(
+            vault.add_snapshot(ID, name, &other("second")).unwrap(),
+            None
+        );
+        assert_eq!(vault.read_snapshot(ID, name).unwrap(), "first");
+        assert_eq!(
+            vault
+                .read_snapshot(ID, "20261105T183000Z-1.md.zst")
+                .unwrap(),
+            "second"
+        );
+        // Stored byte for byte.
+        let bytes = other("first");
+        assert_eq!(
+            fs::read(dir.path().join(HISTORY_DIR).join(ID).join(name)).unwrap(),
+            bytes
+        );
+        for bad in ["../x.md.zst", ".hidden.md.zst", "x.md", ".md.zst"] {
+            assert!(matches!(
+                vault.add_snapshot(ID, bad, &bytes),
+                Err(VaultError::InvalidPath(_))
+            ));
+        }
+        assert!(
+            vault
+                .add_snapshot(ID, "20261105T190000Z.md.zst", b"not zstd")
+                .is_err()
+        );
+        assert_eq!(vault.snapshots(ID).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_snapshot_can_be_named_after_a_given_time() {
+        let (_dir, vault) = vault();
+        let ms = 1_796_721_300_000; // 2026-12-08T09:15:00Z
+        let path = vault.snapshot_at(ID, "text", ms).unwrap();
+        assert_eq!(path, format!("{HISTORY_DIR}/{ID}/20261208T091500Z.md.zst"));
+        let again = vault.snapshot_at(ID, "text", ms).unwrap();
+        assert!(again.ends_with("/20261208T091500Z-1.md.zst"), "{again}");
     }
 
     #[test]

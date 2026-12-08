@@ -1133,6 +1133,29 @@ pub(crate) fn modified_ms(meta: &fs::Metadata) -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// SHA-256 of everything `source` yields, as lowercase hex, without holding
+/// it in memory.
+///
+/// # Errors
+/// I/O errors reading `source`.
+pub fn sha256_hex_of(source: &mut dyn io::Read) -> io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        match source.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buffer[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let mut hex = String::with_capacity(64);
+    for b in hasher.finalize() {
+        let _ = write!(hex, "{b:02x}");
+    }
+    Ok(hex)
+}
+
 /// SHA-256 of `bytes` as lowercase hex.
 #[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -1168,6 +1191,45 @@ impl TempFile {
     /// # Errors
     /// I/O errors; nothing is left behind.
     pub fn write(target: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let (tmp, mut file) = Self::create(target)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(tmp)
+    }
+
+    /// Copies everything `source` yields to a new temporary file in the folder
+    /// of `target`, without holding it in memory; returns it with the SHA-256
+    /// of its content as hex.
+    ///
+    /// # Errors
+    /// I/O errors, reading or writing; nothing is left behind.
+    pub fn copy_from(target: &Path, source: &mut dyn io::Read) -> io::Result<(Self, String)> {
+        let (tmp, file) = Self::create(target)?;
+        let mut out = io::BufWriter::new(file);
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            let n = match source.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            };
+            hasher.update(&buffer[..n]);
+            out.write_all(&buffer[..n])?;
+        }
+        out.into_inner()
+            .map_err(io::IntoInnerError::into_error)?
+            .sync_all()?;
+        let mut hex = String::with_capacity(64);
+        for b in hasher.finalize() {
+            let _ = write!(hex, "{b:02x}");
+        }
+        Ok((tmp, hex))
+    }
+
+    /// A new, empty temporary file beside `target`, removed when dropped.
+    fn create(target: &Path) -> io::Result<(Self, fs::File)> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = target.parent().unwrap_or_else(|| Path::new("."));
         let name = target
@@ -1181,13 +1243,11 @@ impl TempFile {
                 COUNTER.fetch_add(1, Ordering::Relaxed)
             )),
         };
-        let mut file = fs::OpenOptions::new()
+        let file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&tmp.path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(tmp)
+        Ok((tmp, file))
     }
 
     /// Renames the file over `target`, replacing what is there.

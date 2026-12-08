@@ -292,7 +292,12 @@ impl SmartFolders {
         Ok(id)
     }
 
-    fn add_with_id(
+    /// [`SmartFolders::add`] with a given `id`, for a folder of another
+    /// vault (format.md §13.3 rule 8). The caller checks that no folder has it.
+    ///
+    /// # Errors
+    /// As [`SmartFolders::add`].
+    pub fn add_with_id(
         &mut self,
         id: &str,
         name: &str,

@@ -42,6 +42,13 @@ pub struct TrashedNote {
     pub deleted: String,
 }
 
+/// The `original_path` of a trash record (`<key>.yaml`, format.md §8):
+/// where the note was, relative to the vault root.
+#[must_use]
+pub fn original_path_of(record: &str) -> Option<String> {
+    record_value(record, "original_path")
+}
+
 impl Vault {
     /// Moves a note to the trash, unchanged; returns its trash entry.
     ///
@@ -86,6 +93,36 @@ impl Vault {
         })
     }
 
+    /// Puts a note from the trash of another vault, such as an archive
+    /// (format.md §13.3 rule 5), into this trash byte for byte: `note` is its
+    /// `.md` file and `record` its `.yaml`. It is filed under its `id`, with
+    /// `-n` added if that key is taken (format.md §8). Returns its trash entry.
+    ///
+    /// # Errors
+    /// [`VaultError::ReadOnly`], [`VaultError::InvalidId`] if `id` is not a
+    /// ULID, or I/O errors; nothing is in the trash then.
+    pub fn add_trashed(&self, id: &str, note: &[u8], record: &[u8]) -> Result<TrashedNote> {
+        self.check_writable()?;
+        if !is_ulid(id) {
+            return Err(VaultError::InvalidId(id.to_owned()));
+        }
+        let text = String::from_utf8_lossy(note);
+        let record_text = String::from_utf8_lossy(record);
+        let original_path = record_value(&record_text, "original_path").unwrap_or_default();
+        let key = self.file_record(&id.to_ascii_uppercase(), record, &mut |target| {
+            let mut tmp = Some(TempFile::write(target, note)?);
+            self.coordinated(Access::Write, target, |file| {
+                Ok(tmp.take().ok_or_else(accessor_ran_twice)?.place_new(file)?)
+            })
+        })?;
+        Ok(TrashedNote {
+            title: title_of(&text, file_stem(&original_path)),
+            key,
+            original_path,
+            deleted: record_value(&record_text, "deleted").unwrap_or_default(),
+        })
+    }
+
     /// Files a note deleted from `path` in the trash under the first free
     /// key from `id`: writes its record, then calls `put` with where the
     /// note goes, which fails with `AlreadyExists` if that is taken.
@@ -96,15 +133,32 @@ impl Vault {
         id: &str,
         put: &mut dyn FnMut(&Path) -> Result<()>,
     ) -> Result<TrashedNote> {
-        let dir = self.root().join(TRASH_DIR);
-        fs::create_dir_all(&dir)?;
         let deleted = rfc3339_utc(now_ms());
         let original_path = format!("{NOTES_DIR}/{path}");
         let record = format!(
             "deleted: {deleted}\noriginal_path: {}\n",
             yaml_quote(&original_path)
         );
+        let key = self.file_record(id, record.as_bytes(), put)?;
+        Ok(TrashedNote {
+            title: title_of(text, file_stem(path)),
+            key,
+            original_path,
+            deleted,
+        })
+    }
 
+    /// Writes `record` as `<key>.yaml` under the first free key from `id`,
+    /// then calls `put` with where the note goes, which fails with
+    /// `AlreadyExists` if that is taken. Returns the key.
+    fn file_record(
+        &self,
+        id: &str,
+        record: &[u8],
+        put: &mut dyn FnMut(&Path) -> Result<()>,
+    ) -> Result<String> {
+        let dir = self.root().join(TRASH_DIR);
+        fs::create_dir_all(&dir)?;
         for n in 1..=MAX_SUFFIX {
             let key = if n == 1 {
                 id.to_owned()
@@ -114,7 +168,7 @@ impl Vault {
             let yaml = dir.join(format!("{key}.yaml"));
             // The record first: a crash before the move leaves only a stray
             // record, never a trashed note that forgot where it came from.
-            let mut tmp = Some(TempFile::write(&yaml, record.as_bytes())?);
+            let mut tmp = Some(TempFile::write(&yaml, record)?);
             let placed = self.coordinated(Access::Write, &yaml, |file| {
                 Ok(tmp.take().ok_or_else(accessor_ran_twice)?.place_new(file)?)
             });
@@ -123,12 +177,7 @@ impl Vault {
                 other => other?,
             }
             return match put(&dir.join(format!("{key}.md"))) {
-                Ok(()) => Ok(TrashedNote {
-                    title: title_of(text, file_stem(path)),
-                    key,
-                    original_path,
-                    deleted,
-                }),
+                Ok(()) => Ok(key),
                 Err(e) => {
                     let _ = fs::remove_file(&yaml);
                     if matches!(&e, VaultError::Io(io) if io.kind() == io::ErrorKind::AlreadyExists)
@@ -311,6 +360,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = Vault::create(dir.path()).unwrap();
         (dir, vault)
+    }
+
+    #[test]
+    fn a_trashed_note_of_another_vault_comes_in_byte_for_byte() {
+        let (dir, vault) = vault();
+        let note = format!("---\r\nid: {ID}\r\n---\r\n# Old rig\r\n").into_bytes();
+        let record = b"deleted: 2026-11-20T10:00:00Z\noriginal_path: notes/radio/old-rig.md\n";
+        let trashed = vault.add_trashed(ID, &note, record).unwrap();
+        assert_eq!(trashed.key, ID);
+        assert_eq!(trashed.title, "Old rig");
+        assert_eq!(trashed.original_path, "notes/radio/old-rig.md");
+        assert_eq!(trashed.deleted, "2026-11-20T10:00:00Z");
+        let trash = dir.path().join(TRASH_DIR);
+        assert_eq!(fs::read(trash.join(format!("{ID}.md"))).unwrap(), note);
+        assert_eq!(fs::read(trash.join(format!("{ID}.yaml"))).unwrap(), record);
+        // The key is taken now: the next one with the id is numbered.
+        let second = vault.add_trashed(ID, b"other", record).unwrap();
+        assert_eq!(second.key, format!("{ID}-2"));
+        assert!(matches!(
+            vault.add_trashed("not-an-id", b"x", record),
+            Err(VaultError::InvalidId(_))
+        ));
     }
 
     #[test]
