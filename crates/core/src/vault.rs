@@ -775,6 +775,52 @@ impl Vault {
         }
     }
 
+    /// Reads the file at `path`, relative to the vault root with `/`, byte for
+    /// byte, as files are copied into an archive (ADR-0061).
+    ///
+    /// # Errors
+    /// As [`Vault::copy_file`].
+    pub fn read_file(&self, path: &str) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.copy_file(path, &mut bytes)?;
+        Ok(bytes)
+    }
+
+    /// Copies the file at `path`, relative to the vault root with `/`, byte for
+    /// byte into `out`, without holding it in memory: how a file of any size
+    /// goes into an archive (ADR-0061). Returns the number of bytes copied.
+    ///
+    /// # Errors
+    /// [`VaultError::InvalidPath`] for a path that is empty, absolute or leaves
+    /// the vault, and for anything but a file (a symbolic link is not followed);
+    /// [`VaultError::NotDownloaded`] if the file is only in iCloud; I/O errors,
+    /// e.g. if it is not there. Bytes copied before an error stay in `out`.
+    pub fn copy_file(&self, path: &str, out: &mut dyn io::Write) -> Result<u64> {
+        let invalid = || VaultError::InvalidPath(path.to_owned());
+        if path.is_empty() || path.starts_with('/') || path.contains('\\') {
+            return Err(invalid());
+        }
+        let mut full = self.root.clone();
+        for part in path.split('/') {
+            if matches!(part, "" | "." | "..") {
+                return Err(invalid());
+            }
+            full.push(part);
+        }
+        // Checked before coordinating: a coordinated read of a file only in
+        // iCloud waits for its download, which can take forever offline.
+        if not_downloaded(&full) {
+            return Err(VaultError::NotDownloaded(path.to_owned()));
+        }
+        if fs::symlink_metadata(&full).is_ok_and(|meta| !meta.is_file()) {
+            return Err(invalid());
+        }
+        self.coordinated(Access::Read, &full, |file| {
+            let mut source = fs::File::open(file)?;
+            Ok(io::copy(&mut source, out)?)
+        })
+    }
+
     /// Maps a note path (relative to `notes/`) to a file path, rejecting
     /// anything that could leave `notes/` or is not a Markdown note.
     pub(crate) fn resolve(&self, path: &str) -> Result<PathBuf> {
@@ -1054,8 +1100,10 @@ pub(crate) fn placeholder_note_name(name: &str) -> Option<&str> {
 }
 
 /// Whether the file at `full` is on this device only as iCloud's stand-in:
-/// dataless itself, or missing with a `.Name.icloud` placeholder next to it.
-pub(crate) fn not_downloaded(full: &Path) -> bool {
+/// dataless itself, or missing with a `.Name.icloud` placeholder next to it
+/// (ADR-0050).
+#[must_use]
+pub fn not_downloaded(full: &Path) -> bool {
     match fs::symlink_metadata(full) {
         Ok(meta) => meta.is_file() && is_dataless(&meta),
         Err(_) => placeholder_of(full).exists(),
@@ -1214,6 +1262,65 @@ mod tests {
         assert_eq!(title_of("##\n", "fallback"), "fallback");
         assert_eq!(title_of("# Closed heading ##\n", "x"), "Closed heading");
         assert_eq!(title_of(&"a".repeat(200), "x").chars().count(), 120);
+    }
+
+    #[test]
+    fn files_are_copied_byte_for_byte_and_only_from_inside_the_vault() {
+        let (dir, vault) = vault();
+        let root = dir.path();
+        let bytes = [0xFF_u8, 0xFE, b'\r', b'\n', 0];
+        fs::create_dir_all(root.join(".notesapp/history/X")).unwrap();
+        fs::write(root.join(".notesapp/history/X/a.md.zst"), bytes).unwrap();
+        fs::write(root.join("notes/Grün.md"), "# Grün\r\n").unwrap();
+        assert_eq!(
+            vault.read_file(".notesapp/history/X/a.md.zst").unwrap(),
+            bytes
+        );
+        assert_eq!(
+            vault.read_file("notes/Grün.md").unwrap(),
+            "# Grün\r\n".as_bytes()
+        );
+        let mut out = b"before ".to_vec();
+        assert_eq!(vault.copy_file("notes/Grün.md", &mut out).unwrap(), 9);
+        assert_eq!(out, "before # Grün\r\n".as_bytes());
+
+        for bad in [
+            "",
+            "/etc/hosts",
+            "notes/../../x",
+            "notes//a.md",
+            "./notes",
+            "a\\b",
+            "notes",
+        ] {
+            assert!(
+                matches!(vault.read_file(bad), Err(VaultError::InvalidPath(_))),
+                "{bad}"
+            );
+        }
+        assert!(matches!(
+            vault.read_file("notes/missing.md"),
+            Err(VaultError::Io(e)) if e.kind() == io::ErrorKind::NotFound
+        ));
+        fs::write(root.join("notes/.later.md.icloud"), "").unwrap();
+        assert!(matches!(
+            vault.read_file("notes/later.md"),
+            Err(VaultError::NotDownloaded(p)) if p == "notes/later.md"
+        ));
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            fs::write(outside.path().join("secret.txt"), "secret").unwrap();
+            std::os::unix::fs::symlink(
+                outside.path().join("secret.txt"),
+                root.join("attachments-link.txt"),
+            )
+            .unwrap();
+            assert!(matches!(
+                vault.read_file("attachments-link.txt"),
+                Err(VaultError::InvalidPath(_))
+            ));
+        }
     }
 
     #[test]

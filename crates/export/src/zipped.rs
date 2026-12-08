@@ -17,10 +17,11 @@ use zip::{CompressionMethod, DateTime, ZipWriter};
 use crate::output::replace_file;
 use crate::{Exporter, Input, Layout, Options, Report};
 
-/// Files whose content is compressed already, stored as they are.
-const COMPRESSED: [&str; 17] = [
+/// Files whose content is compressed already, stored as they are; `zst` for
+/// the snapshots of a note's history (format.md §7).
+const COMPRESSED: [&str; 18] = [
     "png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "pdf", "odt", "docx", "epub", "zip",
-    "mp3", "m4a", "aac", "mp4", "mov",
+    "mp3", "m4a", "aac", "mp4", "mov", "zst",
 ];
 
 /// Exports `input` with `exporter` into the zip archive `to`. Without a note to
@@ -56,39 +57,53 @@ fn pack(folder: &Path, name: &str, time: SystemTime) -> io::Result<Vec<u8>> {
     let mut files = Vec::new();
     collect(folder, "", &mut files)?;
     files.sort();
-    let seconds = time
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let mut base = FullFileOptions::default()
-        .last_modified_time(dos_time(seconds))
-        .unix_permissions(0o644);
-    // The time in UTC as well, which unpacking on macOS and Linux prefers to
-    // the local time without a zone that the zip format has.
-    let mut stamp = vec![1_u8];
-    stamp.extend_from_slice(&u32::try_from(seconds).unwrap_or(u32::MAX).to_le_bytes());
-    base.add_extra_field(0x5455, &stamp, false)
-        .map_err(io::Error::other)?;
+    let base = dated(seconds_of(time))?;
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for path in files {
         let bytes = fs::read(folder.join(&path))?;
-        let extension = Path::new(&path)
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        let method = if COMPRESSED.contains(&extension.as_str()) {
-            CompressionMethod::Stored
-        } else {
-            CompressionMethod::Deflated
-        };
         let options = base
             .clone()
-            .compression_method(method)
+            .compression_method(method_for(&path))
             .large_file(bytes.len() >= 0xFFFF_FFFF);
         zip.start_file(format!("{name}/{path}"), options)
             .map_err(io::Error::other)?;
         zip.write_all(&bytes)?;
     }
     Ok(zip.finish().map_err(io::Error::other)?.into_inner())
+}
+
+/// Seconds since 1970 of `time`; 0 before.
+pub(crate) fn seconds_of(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// The options of a zip entry dated `seconds` since 1970: in the local time
+/// without a zone that the zip format has, and in UTC as well, which unpacking
+/// on macOS and Linux prefers.
+pub(crate) fn dated(seconds: u64) -> io::Result<FullFileOptions<'static, 'static>> {
+    let mut options = FullFileOptions::default()
+        .last_modified_time(dos_time(seconds))
+        .unix_permissions(0o644);
+    let mut stamp = vec![1_u8];
+    stamp.extend_from_slice(&u32::try_from(seconds).unwrap_or(u32::MAX).to_le_bytes());
+    options
+        .add_extra_field(0x5455, &stamp, false)
+        .map_err(io::Error::other)?;
+    Ok(options)
+}
+
+/// How to pack the file at `path`: stored if its content is compressed already.
+pub(crate) fn method_for(path: &str) -> CompressionMethod {
+    let extension = Path::new(path)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if COMPRESSED.contains(&extension.as_str()) {
+        CompressionMethod::Stored
+    } else {
+        CompressionMethod::Deflated
+    }
 }
 
 /// The files under `folder`, by their path from it with `/`.
