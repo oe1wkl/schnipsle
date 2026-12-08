@@ -1,6 +1,6 @@
 # ADR-0061: The Schnipsle archive: a vault in a zip file, imported with its ids
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 - Deciders: Willi Kraml
 - Related: F-20, N-01, N-04, ADR-0006, ADR-0009, ADR-0011, ADR-0012, ADR-0019, ADR-0042, ADR-0049, ADR-0050, ADR-0053, format.md §4, §6–§9, §12, §13
