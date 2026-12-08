@@ -299,6 +299,25 @@ fn the_import_log_agrees_with_the_vault_after() {
     }
 }
 
+/// §13.3 rule 11: a file outside `notes/`, `attachments/` and `.notesapp/`,
+/// such as a whole-vault archive holds, is skipped, not imported.
+#[test]
+fn a_file_outside_the_vault_folders_is_not_imported() {
+    let outside = |root: &Path| -> Vec<String> {
+        files(root)
+            .into_keys()
+            .filter(|rel| {
+                !["notes/", "attachments/", ".notesapp/"]
+                    .iter()
+                    .any(|dir| rel.starts_with(dir))
+            })
+            .collect()
+    };
+    assert_eq!(outside(&archive()), ["README.txt"]);
+    assert!(outside(&before()).is_empty());
+    assert!(outside(&after()).is_empty());
+}
+
 /// §13.3 rule 11: the unsafe zip has an entry that leaves its folder.
 #[test]
 fn the_unsafe_zip_has_an_entry_outside_its_folder() {

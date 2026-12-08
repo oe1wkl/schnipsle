@@ -25,6 +25,7 @@ The archive also holds:
 - an attachment whose content does not match its name (`attachments/00/000…0.txt`). Rule 7: it is not copied.
 - smart folders. Rule 8: `Radio` is skipped (same `id`), `QRP` is added, and `Contests` is added as `Contests 2`.
 - `settings.yaml` and an import log. Rule 8: neither is imported.
+- an unknown file at the top of its folder (`README.txt`), as a whole-vault archive of a vault with such a file holds (§13.1 rule 4). Rule 11: it is not imported, the import goes on, and its report names the file.
 
 Snapshots (`*.md.zst`) are compared by their text, not by their bytes: another zstd writer may compress the same text differently.
 
