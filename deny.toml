@@ -28,6 +28,8 @@ allow = [
   "Unicode-DFS-2016",
   # File-level copyleft, compatible with Apache-2.0 and the App Store (used by Tauri's HTML tooling).
   "MPL-2.0",
+  # Boost: permissive, needs no notice in the compiled app; xxhash-rust, used by notify 9.
+  "BSL-1.0",
 ]
 
 # Mozilla's root certificates, as data under a permissive licence. Only TLS on
