@@ -203,10 +203,12 @@ pub fn plan(vault: &Vault, input: &Path) -> Result<Plan, ImportError> {
         opened,
         contents: &contents,
         imported,
-        here,
+        here: here.notes,
+        ids_here: here.ids,
         firsts: firsts(&notes),
         first_written: HashMap::new(),
         planned: HashMap::new(),
+        updated: HashSet::new(),
         reserved: HashSet::new(),
         items: Vec::new(),
         notes: Vec::new(),
@@ -294,13 +296,22 @@ fn read_manifest(input: &Path, opened: &mut Opened<'_>) -> Result<Manifest, Impo
     })
 }
 
-/// The vault's notes with one of `ids`, by `id`, oldest first (ADR-0053).
+/// The vault's notes as the dry run needs them.
+struct Here {
+    /// Those with an `id` of the archive, by `id`, oldest first (ADR-0053).
+    notes: HashMap<String, Vec<VaultNote>>,
+    /// The `id`s of them all.
+    ids: HashSet<String>,
+}
+
+/// The vault's notes with one of `ids`, and the `id`s of all its notes.
 fn notes_here(
     vault: &Vault,
     ids: &HashSet<&str>,
     notices: &mut Vec<Notice>,
-) -> Result<HashMap<String, Vec<VaultNote>>, ImportError> {
+) -> Result<Here, ImportError> {
     let mut here: HashMap<String, Vec<(_, VaultNote)>> = HashMap::new();
+    let mut all = HashSet::new();
     let mut not_downloaded = 0;
     for entry in vault.list_notes()? {
         if !entry.available {
@@ -313,6 +324,7 @@ fn notes_here(
         let Some(id) = front_matter::get(&note.text, "id").map(|id| id.to_ascii_uppercase()) else {
             continue;
         };
+        all.insert(id.clone());
         if ids.contains(id.as_str()) {
             let key = vault.created_key(&entry.path, &note.text);
             here.entry(id).or_default().push((
@@ -331,13 +343,14 @@ fn notes_here(
              compare them. A note of the archive with the id of one of them is added beside it."
         )));
     }
-    Ok(here
+    let notes = here
         .into_iter()
         .map(|(id, mut notes)| {
             notes.sort_by(|a, b| a.0.cmp(&b.0));
             (id, notes.into_iter().map(|(_, n)| n).collect())
         })
-        .collect())
+        .collect();
+    Ok(Here { notes, ids: all })
 }
 
 /// The path of the first of the archive's notes with each `id`: by

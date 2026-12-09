@@ -12,8 +12,10 @@
 //!    updated only if it is unchanged here and newer in the source (§12.3).
 //!    Nothing is written; the [`Plan`] is the report to show.
 //! 2. [`apply`] writes what the plan says: attachments, then each note,
-//!    atomically and coordinated, a history snapshot before every update,
-//!    and the import log (§12.2) ahead of the notes it lists.
+//!    atomically and coordinated, with the import log (§12.2) ahead of the
+//!    notes it lists. An update's current version goes into the history
+//!    before its log entry, which names it, so undo can give it back
+//!    however far the import got.
 //!
 //! The caller updates the search index for the paths in the [`Outcome`] in
 //! one go.

@@ -125,7 +125,7 @@ pub enum SkipReason {
     /// Imported before, and the note is in the trash here: deleted here, or
     /// trashed by the import as it was in the source's trash (§12.1 rule 6).
     InTrash,
-    /// Changed here between the dry run and the import.
+    /// Changed, moved or deleted here between the dry run and the import.
     ChangedMeanwhile,
     /// Writing it failed; the problem says why.
     Failed,
@@ -162,6 +162,20 @@ pub struct PlanItem {
     /// (§12.1 rule 6). Serialized only when true.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub trashed: bool,
+}
+
+impl PlanItem {
+    /// Skips the note after all, for `reason`, with the problem if any.
+    pub(crate) fn skip(&mut self, (reason, problem): (SkipReason, Option<String>)) {
+        self.action = PlannedAction::Skip;
+        self.reason = Some(reason);
+        self.problems.extend(problem);
+    }
+}
+
+/// A note that could not be written: skipped as failed, with the error.
+pub(crate) fn failed(e: &dyn fmt::Display) -> (SkipReason, Option<String>) {
+    (SkipReason::Failed, Some(e.to_string()))
 }
 
 /// A note ready to be written.
@@ -673,7 +687,7 @@ pub fn apply_with_progress(
     if let Some(work) = plan.archive_work.take() {
         return crate::archive::apply(vault, plan, *work, env, progress);
     }
-    let prepared = std::mem::take(&mut plan.prepared);
+    let mut prepared = std::mem::take(&mut plan.prepared);
     if prepared.is_empty() {
         return Ok(Outcome {
             run_id: None,
@@ -693,38 +707,34 @@ pub fn apply_with_progress(
     vault.write_import_log(&mut log)?;
     let mut written = Vec::new();
     let mut trashed = Vec::new();
+    let total = prepared.len();
     let mut done = 0;
     let mut position = 0; // of the next entry in the log
-    for chunk in prepared.chunks(LOG_BATCH) {
-        for p in chunk {
-            log.push(&p.entry);
+    for chunk in prepared.chunks_mut(LOG_BATCH) {
+        let mut ready = Vec::with_capacity(chunk.len());
+        for p in chunk.iter_mut() {
+            match prepare_update(vault, p) {
+                Ok(()) => {
+                    log.push(&p.entry);
+                    ready.push(true);
+                }
+                Err(reason) => {
+                    plan.items[p.item].skip(reason);
+                    ready.push(false);
+                }
+            }
         }
         vault.write_import_log(&mut log)?;
-        for p in chunk {
-            let result = write_one(vault, p);
+        for (p, ready) in chunk.iter().zip(ready) {
             let item = &mut plan.items[p.item];
-            match result {
-                Ok(entry) => {
+            match ready.then(|| write_one(vault, p)) {
+                None => {} // skipped before the log was written
+                Some(Ok(entry)) => {
                     item.path = entry.path.strip_prefix("notes/").map(str::to_owned);
                     let path = item.path.clone().unwrap_or_default();
                     // Logged as added either way: undo finds it in the trash
                     // already, and a re-import counts it as deleted here.
-                    let in_trash = if p.trash {
-                        match vault.trash_note(&path) {
-                            Ok(t) => Some(t.key),
-                            Err(e) => {
-                                item.trashed = false;
-                                item.problems.push(format!(
-                                    "It could not be moved to the trash ({e}), so it is with the \
-                                     other notes."
-                                ));
-                                None
-                            }
-                        }
-                    } else {
-                        None
-                    };
-                    match in_trash {
+                    match p.trash.then(|| to_trash(vault, &path, item)).flatten() {
                         Some(key) => trashed.push(key),
                         None => written.push(Written {
                             path,
@@ -734,15 +744,13 @@ pub fn apply_with_progress(
                     log.update(position, &entry);
                     position += 1;
                 }
-                Err(reason) => {
-                    item.action = PlannedAction::Skip;
-                    item.reason = Some(reason.0);
-                    item.problems.extend(reason.1);
+                Some(Err(reason)) => {
+                    item.skip(reason);
                     log.remove(position);
                 }
             }
             done += 1;
-            progress(done, prepared.len());
+            progress(done, total);
         }
         vault.write_import_log(&mut log)?;
     }
@@ -756,9 +764,49 @@ pub fn apply_with_progress(
     })
 }
 
+/// For an update, before its log entry is written: stores the note's current
+/// version in the history and names it in the entry (`replaced`), so undo
+/// can give it back however far the import gets. A note changed, moved or
+/// deleted since the dry run is skipped.
+fn prepare_update(vault: &Vault, p: &mut Prepared) -> Result<(), (SkipReason, Option<String>)> {
+    let Some(expected) = &p.expected_hash else {
+        return Ok(());
+    };
+    let current = match vault.read_note_text(&p.folder) {
+        Ok(current) if &current.hash == expected => current,
+        Ok(_) => return Err((SkipReason::ChangedMeanwhile, None)),
+        Err(VaultError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err((SkipReason::ChangedMeanwhile, None));
+        }
+        Err(e) => return Err(failed(&e)),
+    };
+    let snapshot = vault
+        .snapshot(&p.entry.id, current.text.as_bytes())
+        .map_err(|e| failed(&e))?;
+    let name = snapshot.rsplit('/').next().unwrap_or_default();
+    p.entry.replaced = Some(name.trim_end_matches(".md.zst").to_owned());
+    Ok(())
+}
+
+/// Moves the new note at `path` to the trash (§12.1 rule 6) and returns its
+/// key there; `None`, with a problem for `item`, if it stays with the notes.
+fn to_trash(vault: &Vault, path: &str, item: &mut PlanItem) -> Option<String> {
+    match vault.trash_note(path) {
+        Ok(t) => Some(t.key),
+        Err(e) => {
+            item.trashed = false;
+            item.problems.push(format!(
+                "It could not be moved to the trash ({e}), so it is with the other notes."
+            ));
+            None
+        }
+    }
+}
+
 /// Writes one note with its attachments; returns its log entry as written.
+/// An update's current version is in the history already
+/// ([`prepare_update`]).
 fn write_one(vault: &Vault, p: &Prepared) -> Result<LogEntry, (SkipReason, Option<String>)> {
-    let failed = |e: &dyn fmt::Display| (SkipReason::Failed, Some(e.to_string()));
     let note_folder = match &p.expected_hash {
         Some(_) => folder_of(&p.folder),
         None => &p.folder,
@@ -771,15 +819,6 @@ fn write_one(vault: &Vault, p: &Prepared) -> Result<LogEntry, (SkipReason, Optio
     }
     let mut entry = p.entry.clone();
     if let Some(expected) = &p.expected_hash {
-        let current = vault.read_note_text(&p.folder).map_err(|e| failed(&e))?;
-        if &current.hash != expected {
-            return Err((SkipReason::ChangedMeanwhile, None));
-        }
-        let snapshot = vault
-            .snapshot(&entry.id, current.text.as_bytes())
-            .map_err(|e| failed(&e))?;
-        let name = snapshot.rsplit('/').next().unwrap_or_default();
-        entry.replaced = Some(name.trim_end_matches(".md.zst").to_owned());
         match vault.replace_note_as_is(&p.folder, &p.text, expected) {
             Ok(_) => {}
             Err(VaultError::Conflict { .. }) => return Err((SkipReason::ChangedMeanwhile, None)),

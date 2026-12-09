@@ -2,6 +2,13 @@
 //! Writing what the dry run of an archive planned (format.md §13.3):
 //! attachments and snapshots first, then the notes and the trash with the
 //! import log ahead of them, then the smart folders.
+//!
+//! The log lists a batch of notes before they are written, so a note the
+//! import wrote is always in it, also if the app is killed part way. An
+//! update's current version goes into the history before that, so its entry
+//! names the snapshot (`replaced`) and undo can give it back.
+
+use std::io;
 
 use schnipsle_core::attachments::CopiedAttachment;
 use schnipsle_core::smart_folders::SmartFolder;
@@ -13,9 +20,7 @@ use super::matching::merge;
 use super::reading::{HISTORY, NOTES, Opened};
 use super::{ArchiveSummary, ArchiveWork, Kind, NoteWork, TrashWork};
 use crate::note::{Notice, Source};
-use crate::pipeline::{
-    Env, ImportError, LOG_BATCH, Outcome, Plan, PlannedAction, SkipReason, Written,
-};
+use crate::pipeline::{Env, ImportError, LOG_BATCH, Outcome, Plan, SkipReason, Written, failed};
 
 /// Counts the steps of an import for the progress bar.
 struct Steps<'a> {
@@ -37,6 +42,7 @@ impl Steps<'_> {
 /// of it.
 ///
 /// # Errors
+/// [`ImportError::Vault`] for a read-only vault, before anything is written;
 /// [`ImportError::Source`] if the zip changed since the dry run;
 /// [`ImportError::Log`] if the import log cannot be written.
 pub(crate) fn apply(
@@ -46,6 +52,9 @@ pub(crate) fn apply(
     env: &dyn Env,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Outcome, ImportError> {
+    if let Some(why) = vault.read_only() {
+        return Err(VaultError::ReadOnly(why.to_owned()).into());
+    }
     let mut opened = Opened::open(&work.location)?;
     let mut steps = Steps {
         done: 0,
@@ -163,6 +172,7 @@ fn write_logged(
     let mut trashed = Vec::new();
     let mut position = 0; // of the next entry in the log
     for chunk in jobs.chunks_mut(LOG_BATCH) {
+        let mut ready = Vec::with_capacity(chunk.len());
         for job in chunk.iter_mut() {
             // A note without `id` gets one now, after the run's (rule 4).
             if let Job::Note(note) = job
@@ -173,12 +183,25 @@ fn write_logged(
                 note.entry.id = id;
                 note.entry.hash = sha256_hex(note.text.as_bytes());
             }
-            log.push(job.entry());
+            match job.prepare(vault, env) {
+                Ok(()) => {
+                    log.push(job.entry());
+                    ready.push(true);
+                }
+                Err(reason) => {
+                    plan.items[job.item()].skip(reason);
+                    ready.push(false);
+                }
+            }
         }
         vault.write_import_log(&mut log)?;
-        for job in chunk.iter() {
+        for (job, ready) in chunk.iter().zip(ready) {
+            if !ready {
+                steps.step();
+                continue;
+            }
             let item = &mut plan.items[job.item()];
-            match job.write(vault, env) {
+            match job.write(vault) {
                 Ok(Wrote::Note(entry)) => {
                     let path = entry.path.strip_prefix(NOTES).unwrap_or(&entry.path);
                     item.path = Some(path.to_owned());
@@ -193,10 +216,8 @@ fn write_logged(
                     trashed.push(key);
                     position += 1;
                 }
-                Err((reason, problem)) => {
-                    item.action = PlannedAction::Skip;
-                    item.reason = Some(reason);
-                    item.problems.extend(problem);
+                Err(reason) => {
+                    item.skip(reason);
                     log.remove(position);
                 }
             }
@@ -274,11 +295,41 @@ impl Job {
         }
     }
 
+    /// Before the log lists an update: checks that the note is still the
+    /// version planned and stores that version in the history (rule 2.4),
+    /// so the entry can name it as `replaced`.
+    fn prepare(
+        &mut self,
+        vault: &Vault,
+        env: &dyn Env,
+    ) -> Result<(), (SkipReason, Option<String>)> {
+        let Self::Note(note) = self else {
+            return Ok(());
+        };
+        let Kind::Update(expected) = &note.kind else {
+            return Ok(());
+        };
+        let current = match vault.read_note_text(&note.path) {
+            Ok(current) if &current.hash == expected => current,
+            // Changed, deleted or moved since the dry run.
+            Ok(_) => return Err((SkipReason::ChangedMeanwhile, None)),
+            Err(VaultError::Io(e)) if e.kind() == io::ErrorKind::NotFound => {
+                return Err((SkipReason::ChangedMeanwhile, None));
+            }
+            Err(e) => return Err(failed(&e)),
+        };
+        let snapshot = vault
+            .snapshot_at(&note.entry.id, current.text.as_bytes(), env.now_ms())
+            .map_err(|e| failed(&e))?;
+        let name = snapshot.rsplit('/').next().unwrap_or_default();
+        note.entry.replaced = Some(name.trim_end_matches(".md.zst").to_owned());
+        Ok(())
+    }
+
     /// Writes the note: an add or a copy at the first free name from its
-    /// path, an update only over the version planned, after that version
-    /// went into the history (rule 2.4).
-    fn write(&self, vault: &Vault, env: &dyn Env) -> Result<Wrote, (SkipReason, Option<String>)> {
-        let failed = |e: &dyn std::fmt::Display| (SkipReason::Failed, Some(e.to_string()));
+    /// path, an update only over the version planned, which
+    /// [`Job::prepare`] stored in the history.
+    fn write(&self, vault: &Vault) -> Result<Wrote, (SkipReason, Option<String>)> {
         let note = match self {
             Self::Trash(t) => {
                 return vault
@@ -297,15 +348,6 @@ impl Job {
                 entry.path = format!("{NOTES}{}", created.path);
             }
             Kind::Update(expected) => {
-                let current = vault.read_note_text(&note.path).map_err(|e| failed(&e))?;
-                if &current.hash != expected {
-                    return Err((SkipReason::ChangedMeanwhile, None));
-                }
-                let snapshot = vault
-                    .snapshot_at(&entry.id, current.text.as_bytes(), env.now_ms())
-                    .map_err(|e| failed(&e))?;
-                let name = snapshot.rsplit('/').next().unwrap_or_default();
-                entry.replaced = Some(name.trim_end_matches(".md.zst").to_owned());
                 match vault.replace_note_as_is(&note.path, &note.text, expected) {
                     Ok(_) => {}
                     Err(VaultError::Conflict { .. }) => {
