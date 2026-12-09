@@ -160,9 +160,8 @@ fn uri(href: &str) -> Vec<u8> {
 }
 
 /// A length to a hundredth of a point.
-#[allow(clippy::cast_possible_truncation)] // page lengths
 fn rounded(value: f64) -> Object {
-    Object::Real(((value * 100.0).round() / 100.0) as f32)
+    Object::Real((value * 100.0).round() / 100.0)
 }
 
 /// For the tests: a dictionary of a link annotation, by page.

@@ -78,7 +78,7 @@ with a hard break.
 
 - A page on the web: [Schnipsle](https://github.com/oe1wkl/schnipsle)
 - An address: [write to the club](mailto:club@example.org)
-- A bare one: [www.example.org](http://www.example.org) and <https://example.org/qrp>
+- A bare one: [www\.example.org](http://www.example.org) and <https://example.org/qrp>
 - A footnote.[^note-welcome-1]
 
 ### Tags in the text

@@ -1,0 +1,101 @@
+# Keeps the third-party licence page (ADR-0054) in step with Dependabot's updates.
+# Dependabot changes the manifests and lock files but cannot run `pnpm licences`, so
+# CI's licence-list job failed on every update of a dependency that ships in the app.
+# Here the page is written for the pull request's head and, if it changed, committed
+# to Dependabot's branch.
+#
+# A push made with GITHUB_TOKEN starts no workflow, so the last step starts CI on the
+# new commit by hand (`workflow_dispatch` is the exception to that rule); its checks
+# then show on the pull request. `@dependabot rebase` or `recreate` drops the commit,
+# and this workflow adds it again.
+name: Dependabot licence list
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-licences-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs the updated dependencies' tooling, so it gets a read-only token only.
+  page:
+    name: Write the licence page
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The page reads the packages' licence files; no install script is needed for that.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      # The same cargo-about as the check in ci.yml: its fallback texts are part of the page.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: cargo fetch --locked
+      - run: node scripts/third-party-licences.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: third-party-licences
+          path: ui/public/third-party-licences.html
+          retention-days: 1
+
+  # Runs no dependency code: it only commits the page written above.
+  commit:
+    name: Commit the licence page
+    needs: page
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the page to Dependabot's branch
+      actions: write # start CI on the new commit
+    env:
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      # The branch moved on since this run started: its own run will handle it.
+      - name: Still at the pull request's head
+        id: head
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD)" = "$EXPECTED" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The branch moved on; leaving it to the newer run."
+          fi
+      - if: steps.head.outputs.current == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: third-party-licences
+          path: ui/public
+      - name: Commit and start CI
+        if: steps.head.outputs.current == 'true'
+        run: |
+          if git diff --quiet -- ui/public/third-party-licences.html; then
+            echo "The licence page is up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ui/public/third-party-licences.html
+          git commit -s -m "build(deps): update the third-party licence list"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh workflow run ci.yml --ref "$BRANCH"
