@@ -1,0 +1,18 @@
+format: 1
+id: 01KC1RN0000000000000000001
+source: schnipsle-archive
+input: Field Notes 2026-12-09.zip
+started: "2026-12-09T09:00:00Z"
+finished: "2026-12-09T09:00:00Z"
+undone: null
+notes:
+  - source_id: 01KC0NTE00000000000000000Z
+    id: 01KC0NTE00000000000000000Z
+    path: notes/sked.md          # deleted here since
+    action: added
+    hash: 2c46009c129b71924860a2fd854ea57581924ee2ec3c660fe73e2e43417a6d51
+  - source_id: 01KC0NTE00000000000000000Z
+    id: 01KC0NTE00000000000000000Z
+    path: notes/sked-2.md        # its copy (§13.3 rule 3), in the trash since
+    action: added
+    hash: ae31c05f81f8b7cd3d3cba8cde841ec327a297963587d6251a6b1b7c21689100

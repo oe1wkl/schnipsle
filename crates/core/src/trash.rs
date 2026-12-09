@@ -246,23 +246,52 @@ impl Vault {
         if !is_ulid(id) {
             return None;
         }
-        let id = id.to_ascii_uppercase();
-        let dir = self.root().join(TRASH_DIR);
-        if dir.join(format!("{id}.md")).is_file() {
-            return Some(id);
+        let key = id.to_ascii_uppercase();
+        if self
+            .root()
+            .join(TRASH_DIR)
+            .join(format!("{key}.md"))
+            .is_file()
+        {
+            return Some(key);
         }
+        self.trashed_keys(id).into_iter().next()
+    }
+
+    /// [`Vault::find_trashed`], passing over the notes whose
+    /// `original_path` (`notes/…`) `skip` is true for: other notes with the
+    /// same `id`.
+    #[must_use]
+    pub fn find_trashed_skipping(&self, id: &str, skip: impl Fn(&str) -> bool) -> Option<String> {
+        let dir = self.root().join(TRASH_DIR);
+        self.trashed_keys(id).into_iter().find(|key| {
+            let record = fs::read_to_string(dir.join(format!("{key}.yaml"))).unwrap_or_default();
+            record_value(&record, "original_path").is_none_or(|path| !skip(&path))
+        })
+    }
+
+    /// The keys of the notes in the trash whose `id` is `id`, by name: `id`
+    /// first, then `id-n`. Empty if there are none or the trash cannot be
+    /// read.
+    fn trashed_keys(&self, id: &str) -> Vec<String> {
+        if !is_ulid(id) {
+            return Vec::new();
+        }
+        let id = id.to_ascii_uppercase();
         let numbered = format!("{id}-");
-        let mut keys: Vec<String> = fs::read_dir(&dir)
-            .ok()?
+        let Ok(entries) = fs::read_dir(self.root().join(TRASH_DIR)) else {
+            return Vec::new();
+        };
+        let mut keys: Vec<String> = entries
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let key = name.strip_suffix(".md")?;
-                (key.starts_with(&numbered) && is_key(key)).then(|| key.to_owned())
+                (key == id || key.starts_with(&numbered) && is_key(key)).then(|| key.to_owned())
             })
             .collect();
         keys.sort();
-        keys.into_iter().next()
+        keys
     }
 
     /// Moves a note out of the trash, back to its original path or, if that
@@ -472,6 +501,29 @@ mod tests {
         vault.restore_note(ID).unwrap();
         assert_eq!(vault.find_trashed(ID), Some(format!("{ID}-2")));
         assert_eq!(vault.find_trashed("not-an-id"), None);
+    }
+
+    #[test]
+    fn trashed_notes_with_one_id_are_told_apart_by_their_paths() {
+        let (dir, vault) = vault();
+        let note = format!("---\nid: {ID}\n---\nx");
+        fs::write(dir.path().join("notes/a.md"), &note).unwrap();
+        fs::write(dir.path().join("notes/b.md"), &note).unwrap();
+        fs::write(dir.path().join("notes/c.md"), &note).unwrap();
+        for name in ["a.md", "b.md", "c.md"] {
+            vault.trash_note(name).unwrap();
+        }
+        let not = |path: &'static str| move |p: &str| p != path;
+        assert_eq!(
+            vault.find_trashed_skipping(ID, |p| p == "notes/a.md"),
+            Some(format!("{ID}-2"))
+        );
+        assert_eq!(
+            vault.find_trashed_skipping(ID, not("notes/c.md")),
+            Some(format!("{ID}-3"))
+        );
+        assert_eq!(vault.find_trashed_skipping(ID, |_| true), None);
+        assert_eq!(vault.find_trashed_skipping("not-an-id", |_| false), None);
     }
 
     #[test]

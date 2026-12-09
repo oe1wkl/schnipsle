@@ -1,6 +1,6 @@
 # ADR-0061: The Schnipsle archive: a vault in a zip file, imported with its ids
 
-- Status: Accepted; rule 14 amended on 2026-12-08: files outside `notes/`, `attachments/` and `.notesapp/` are skipped and named, no longer refused, so a whole-vault archive with unknown files (rule 4) can be imported; so is the `__MACOSX/` folder that Finder's Compress adds beside the archive's folder
+- Status: Accepted; rule 14 amended on 2026-12-08: files outside `notes/`, `attachments/` and `.notesapp/` are skipped and named, no longer refused, so a whole-vault archive with unknown files (rule 4) can be imported; so is the `__MACOSX/` folder that Finder's Compress adds beside the archive's folder. Rule 13 amended on 2026-12-09: undo tells a run's notes with one `id` apart by the paths it wrote them to, so a copy in the trash is not taken for a note deleted here
 - Date: 2026-12-08
 - Deciders: Willi Kraml
 - Related: F-20, N-01, N-04, ADR-0006, ADR-0009, ADR-0011, ADR-0012, ADR-0019, ADR-0042, ADR-0049, ADR-0050, ADR-0053, format.md §4, §6–§9, §12, §13
@@ -64,7 +64,8 @@ M8 adds documents to the vault: about 2 GB of scanned papers in the owner's vaul
     - `settings.yaml`, `vault.yaml` and the archive's import logs are not imported: the vault's own settings stay.
 13. **The log and undo:** the run writes an import log (§12.2). It has source `schnipsle-archive`, and each entry's `source_id` is the note's `id` (for a note without one, `path:` and its path in the archive). Undo is §12.4:
     - added notes and copies go to the trash;
-    - updated notes get the version that was replaced.
+    - updated notes get the version that was replaced;
+    - where several entries share an `id` (a copy and the note it was written beside, rule 9), each entry's note is the one at the path the run wrote it to, wherever the `id` is found. A note at another of these entries' paths, or in the trash from there, belongs to that entry. Without this, undo took a copy that it had just moved to the trash for a note deleted here, and reported "in the trash" where its dry run had said "gone"; with the app's index it could even keep a copy as the other entry's note, changed here.
 
     Notes the import put into the trash, copied snapshots and copied attachments stay. They hold no text that is not elsewhere, and removing them would delete files the import cannot tell apart from the vault's own.
 14. **Safety of the zip:**
@@ -103,7 +104,7 @@ M8 adds documents to the vault: about 2 GB of scanned papers in the owner's vaul
   - An archive changed on both sides adds copies that the user settles one by one.
   - Notes moved out without their history (the default for a selection), changed elsewhere and brought back come back as copies beside them. The history in the archive is what tells the import that the vault's text is an earlier version.
   - Archives from a newer format are refused until the app is updated (§13.2).
-- **With this ADR:** format.md 0.19 §13 (rule 11 amended in 0.20), and fixtures in `tests/fixtures/format/13-archive/`, checked against each other by `crates/import/tests/archive_fixtures.rs`.
+- **With this ADR:** format.md 0.19 §13 (rule 11 amended in 0.20; §12.4 rule 5 added in 0.21), and fixtures in `tests/fixtures/format/13-archive/`, checked against each other by `crates/import/tests/archive_fixtures.rs`.
 - **Follow-up work:**
   - The exporter, in `crates/export` (writing the zip as it goes, not in a staging folder, so a 2 GB vault does not need 2 GB more space).
   - The importer, in `crates/import`.

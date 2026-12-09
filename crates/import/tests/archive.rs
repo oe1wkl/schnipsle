@@ -549,3 +549,130 @@ fn several_files_with_one_id_are_kept_as_copies() {
         second
     );
 }
+
+/// An unpacked archive in `dir`: a vault with the manifest, filled by `fill`.
+fn archive_folder(dir: &Path, fill: impl FnOnce(&Vault)) -> PathBuf {
+    let root = dir.join("Archive");
+    fs::create_dir(&root).unwrap();
+    let source = Vault::create(&root).unwrap();
+    fill(&source);
+    fs::write(root.join(".notesapp/archive.yaml"), MANIFEST).unwrap();
+    root
+}
+
+fn with_id(id: &str, created: &str, body: &str) -> String {
+    format!("---\nid: {id}\ncreated: {created}\n---\n{body}\n")
+}
+
+/// Rule 3 with an update: the first file with an `id` updates the vault's
+/// note, so another file with that `id` and the vault's old text is kept as
+/// both, not skipped as the same; a second import then writes nothing.
+#[test]
+fn a_second_file_with_an_id_is_kept_beside_the_note_it_updates() {
+    let (dir, vault) = vault_before();
+    let x = "01KC0NTE00000000000000000X";
+    let old = with_id(x, "2026-11-01T10:00:00Z", "# Old");
+    let new = with_id(x, "2026-11-01T10:00:00Z", "# New");
+    let copy = with_id(x, "2026-11-02T10:00:00Z", "# Old");
+    vault.create_note_as_is("x.md", &old).unwrap();
+    let input = archive_folder(dir.path(), |source| {
+        source.create_note_as_is("x.md", &new).unwrap();
+        source.create_note_as_is("x copy.md", &copy).unwrap();
+        source.snapshot(x, &old).unwrap();
+    });
+    let plan = archive::plan(&vault, &input).unwrap();
+    let actions: Vec<_> = plan.items.iter().map(|i| i.action).collect();
+    assert_eq!(actions, [PlannedAction::Copy, PlannedAction::Update]);
+    apply(&vault, plan, &FixtureEnv::new()).unwrap();
+    assert_eq!(
+        fs::read_to_string(vault.root().join("notes/x.md")).unwrap(),
+        new
+    );
+    assert_eq!(
+        fs::read_to_string(vault.root().join("notes/x-2.md")).unwrap(),
+        copy
+    );
+    let again = archive::plan(&vault, &input).unwrap();
+    assert!(again.items.iter().all(|i| i.action == PlannedAction::Skip));
+}
+
+/// Rule 5: a note of the archive's trash whose `id` a note of the vault has
+/// stays out of the vault's trash, also when the archive has no such note.
+#[test]
+fn a_trashed_note_the_vault_still_has_stays_out_of_its_trash() {
+    let (dir, vault) = vault_before();
+    let y = "01KC0NTE00000000000000000Y";
+    vault
+        .create_note_as_is("y.md", &with_id(y, "2026-11-01T10:00:00Z", "# Kept here"))
+        .unwrap();
+    let input = archive_folder(dir.path(), |source| {
+        let text = with_id(y, "2026-11-01T10:00:00Z", "# Deleted there");
+        source.create_note_as_is("y.md", &text).unwrap();
+        source.trash_note("y.md").unwrap();
+    });
+    let plan = archive::plan(&vault, &input).unwrap();
+    assert!(plan.items.iter().all(|i| !i.trashed));
+    assert_eq!(plan.archive.as_ref().unwrap().trash_known, 1);
+}
+
+/// A note deleted between the dry run and the import is not updated, and the
+/// report says it changed meanwhile.
+#[test]
+fn a_note_deleted_after_the_dry_run_changed_meanwhile() {
+    let (_dir, vault) = vault_before();
+    let plan = archive::plan(&vault, &zip_file()).unwrap();
+    fs::remove_file(vault.root().join("notes/qrp/qrp-kit.md")).unwrap();
+    let outcome = apply(&vault, plan, &FixtureEnv::new()).unwrap();
+    assert_eq!(row(&outcome.plan, C).1, Some(SkipReason::ChangedMeanwhile));
+    assert!(!vault.root().join("notes/qrp/qrp-kit.md").exists());
+}
+
+/// Undo tells notes with one `id` apart by the paths the import wrote them
+/// to: the one deleted here is missing, though another with its `id` (its
+/// copy, rule 3) is in the trash, put there by the user or by the undo.
+#[test]
+fn undo_tells_notes_with_one_id_apart() {
+    let z = "01KC0NTE00000000000000000Z";
+    for user_trashes_the_other in [false, true] {
+        let (dir, vault) = vault_before();
+        let input = archive_folder(dir.path(), |source| {
+            let first = with_id(z, "2026-11-01T10:00:00Z", "# First");
+            let later = with_id(z, "2026-11-02T10:00:00Z", "# Later");
+            source.create_note_as_is("z.md", &first).unwrap();
+            source.create_note_as_is("z later.md", &later).unwrap();
+        });
+        let outcome = apply(
+            &vault,
+            archive::plan(&vault, &input).unwrap(),
+            &FixtureEnv::new(),
+        )
+        .unwrap();
+        let run = outcome.run_id.unwrap();
+        let (_, log) = vault
+            .import_logs()
+            .unwrap()
+            .into_iter()
+            .find(|(name, _)| name.starts_with(&run))
+            .unwrap();
+        let paths: Vec<_> = log.unwrap().entries().into_iter().map(|e| e.path).collect();
+        assert_eq!(paths.len(), 2);
+        // Undo handles the second first, then the first, which is gone.
+        fs::remove_file(vault.root().join(&paths[0])).unwrap();
+        let second = if user_trashes_the_other {
+            let note = paths[1].strip_prefix("notes/").unwrap();
+            vault.trash_note(note).unwrap();
+            UndoAction::InTrash
+        } else {
+            UndoAction::Trash
+        };
+        let actions = |u: &schnipsle_import::Undo| -> Vec<UndoAction> {
+            u.items.iter().map(|i| i.action).collect()
+        };
+        let expected = [second, UndoAction::Missing];
+        assert_eq!(actions(&plan_undo(&vault, &run).unwrap()), expected);
+        assert_eq!(
+            actions(&undo(&vault, &run, &FixtureEnv::new()).unwrap()),
+            expected
+        );
+    }
+}

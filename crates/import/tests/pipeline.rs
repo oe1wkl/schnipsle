@@ -166,6 +166,35 @@ fn a_note_changed_after_the_dry_run_is_left_alone() {
 }
 
 #[test]
+fn a_note_deleted_after_the_dry_run_changed_meanwhile() {
+    let dir = case("reimport");
+    let (_vault_dir, vault) = empty_vault();
+    let env = TestEnv::new();
+    let first = apply(
+        &vault,
+        plan(&vault, &batch(&dir, "first.json"), &env).unwrap(),
+        &env,
+    )
+    .unwrap();
+    let second = plan(&vault, &batch(&dir, "second.json"), &env).unwrap();
+    assert_eq!(second.items[0].action, PlannedAction::Update);
+    let a = vault.read_note(first.written[0].path.as_str()).unwrap();
+    fs::remove_file(vault.note_file(&a.path).unwrap()).unwrap();
+    let outcome = apply(&vault, second, &env).unwrap();
+    let item = &outcome.plan.items[0];
+    assert_eq!(
+        (item.action, item.reason),
+        (PlannedAction::Skip, Some(SkipReason::ChangedMeanwhile))
+    );
+    assert!(item.problems.is_empty());
+    // Neither logged nor stored in the history.
+    let id = schnipsle_core::front_matter::get(&a.text, "id").unwrap();
+    let log = vault.import_logs().unwrap().pop().unwrap().1.unwrap();
+    assert!(log.entries().iter().all(|e| e.id != id));
+    assert!(vault.snapshots(&id).unwrap().is_empty());
+}
+
+#[test]
 fn nothing_to_write_writes_no_log() {
     let (_vault_dir, vault) = empty_vault();
     let env = TestEnv::new();

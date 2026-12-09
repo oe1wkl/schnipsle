@@ -12,10 +12,17 @@
 //! - a missing note is left as it is; one in the trash (deleted here, or
 //!   trashed by the import as it was in the source's trash) stays there.
 //!
+//! A note is found by its `id`, at the path it was written to first. Where
+//! entries of the run share an `id` (an archive's copies, format.md §13.3),
+//! the notes written to the other entries' paths, with the notes or in the
+//! trash, are not its note.
+//!
 //! A note that cannot be moved or restored (an I/O error, a version no longer
 //! in the history) is kept like an edited one, so a later import still finds
 //! it, and the report says why. Then the log gets `undone`. Undo never
 //! deletes text: every version it removes is in the trash or the history.
+
+use std::collections::HashMap;
 
 use schnipsle_core::import_log::IMPORT_LOG_FORMAT;
 use schnipsle_core::stamp::rfc3339_utc;
@@ -182,11 +189,33 @@ enum Found {
     Unchanged(String, String, String),
 }
 
-fn find(vault: &Vault, entry: &LogEntry) -> Found {
-    let Some(path) = vault.find_note(&entry.id, entry.path.strip_prefix("notes/")) else {
-        return vault
-            .find_trashed(&entry.id)
-            .map_or(Found::Missing, Found::InTrash);
+/// The paths (`notes/…`) of a run's entries by `id`, for the `id`s several
+/// entries have.
+type Shared<'a> = HashMap<&'a str, Vec<&'a str>>;
+
+fn shared(entries: &[LogEntry]) -> Shared<'_> {
+    let mut by_id: Shared<'_> = HashMap::new();
+    for entry in entries {
+        by_id.entry(&entry.id).or_default().push(&entry.path);
+    }
+    by_id.retain(|_, paths| paths.len() > 1);
+    by_id
+}
+
+/// The note of `entry`, passing over those of the other entries with its
+/// `id` (`shared`).
+fn find(vault: &Vault, entry: &LogEntry, shared: &Shared<'_>) -> Found {
+    let others: &[&str] = shared.get(entry.id.as_str()).map_or(&[], Vec::as_slice);
+    let other = |path: &str| path != entry.path && others.contains(&path);
+    let hint = entry.path.strip_prefix("notes/");
+    let found = vault.find_note_skipping(&entry.id, hint, |p| other(&format!("notes/{p}")));
+    let Some(path) = found else {
+        let key = if others.is_empty() {
+            vault.find_trashed(&entry.id)
+        } else {
+            vault.find_trashed_skipping(&entry.id, other)
+        };
+        return key.map_or(Found::Missing, Found::InTrash);
     };
     match vault.read_note_text(&path) {
         Ok(note) if note.hash == entry.hash => Found::Unchanged(path, note.text, note.hash),
@@ -240,11 +269,12 @@ fn stem_of(path: &str) -> &str {
 /// [`ImportError::Log`] for a damaged log or one of a newer format.
 pub fn plan_undo(vault: &Vault, run_id: &str) -> Result<Undo, ImportError> {
     let log = undoable(vault, run_id)?;
-    let items = log
-        .entries()
+    let entries = log.entries();
+    let shared = shared(&entries);
+    let items = entries
         .iter()
         .rev()
-        .map(|entry| match find(vault, entry) {
+        .map(|entry| match find(vault, entry, &shared) {
             Found::Missing => item(vault, entry, None, UndoAction::Missing),
             Found::InTrash(key) => in_trash(vault, entry, key),
             Found::Keep(path, why) => UndoItem {
@@ -278,9 +308,10 @@ pub fn undo(vault: &Vault, run_id: &str, env: &dyn Env) -> Result<Undo, ImportEr
     }
     let mut log = undoable(vault, run_id)?;
     let entries = log.entries();
+    let shared = shared(&entries);
     let mut items = Vec::with_capacity(entries.len());
     for (position, entry) in entries.iter().enumerate().rev() {
-        let (item, kept) = undo_one(vault, entry);
+        let (item, kept) = undo_one(vault, entry, &shared);
         if kept && !entry.kept {
             let mut entry = entry.clone();
             entry.kept = true;
@@ -297,7 +328,7 @@ pub fn undo(vault: &Vault, run_id: &str, env: &dyn Env) -> Result<Undo, ImportEr
 }
 
 /// Undoes one entry; `true` if the note stays and the entry gets `kept`.
-fn undo_one(vault: &Vault, entry: &LogEntry) -> (UndoItem, bool) {
+fn undo_one(vault: &Vault, entry: &LogEntry, shared: &Shared<'_>) -> (UndoItem, bool) {
     let failed = |path: String, why: String| {
         let item = UndoItem {
             problem: Some(why),
@@ -305,7 +336,7 @@ fn undo_one(vault: &Vault, entry: &LogEntry) -> (UndoItem, bool) {
         };
         (item, true)
     };
-    let (path, text, hash) = match find(vault, entry) {
+    let (path, text, hash) = match find(vault, entry, shared) {
         Found::Missing => return (item(vault, entry, None, UndoAction::Missing), false),
         Found::InTrash(key) => return (in_trash(vault, entry, key), false),
         Found::Keep(path, why) => return failed(path, why.unwrap_or_else(|| EDITED.to_owned())),
