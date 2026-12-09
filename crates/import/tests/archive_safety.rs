@@ -859,24 +859,7 @@ impl Run {
         say!(self, "{who}: undo {run}: {:?}", actions(&done));
         let after = self.kept(v);
         self.check_kept(v, &kept, &after, "the undo");
-        // A note the dry run found missing may be found in the trash after
-        // all: one the same undo put there, with the same `id` (a copy).
-        let trashed_now: HashSet<&str> = done
-            .items
-            .iter()
-            .filter(|i| i.action == UndoAction::Trash)
-            .filter_map(|i| i.trash_key.as_deref())
-            .collect();
-        let agrees = planned.items.len() == done.items.len()
-            && planned.items.iter().zip(&done.items).all(|(p, d)| {
-                p.action == d.action
-                    || (p.action == UndoAction::Missing
-                        && d.action == UndoAction::InTrash
-                        && d.trash_key
-                            .as_deref()
-                            .is_some_and(|k| trashed_now.contains(k)))
-            });
-        if !agrees {
+        if actions(&planned) != actions(&done) {
             self.fail(&format!(
                 "the undo of {run} did {:?}, its dry run said {:?}",
                 actions(&done),

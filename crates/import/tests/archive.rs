@@ -626,3 +626,53 @@ fn a_note_deleted_after_the_dry_run_changed_meanwhile() {
     assert_eq!(row(&outcome.plan, C).1, Some(SkipReason::ChangedMeanwhile));
     assert!(!vault.root().join("notes/qrp/qrp-kit.md").exists());
 }
+
+/// Undo tells notes with one `id` apart by the paths the import wrote them
+/// to: the one deleted here is missing, though another with its `id` (its
+/// copy, rule 3) is in the trash, put there by the user or by the undo.
+#[test]
+fn undo_tells_notes_with_one_id_apart() {
+    let z = "01KC0NTE00000000000000000Z";
+    for user_trashes_the_other in [false, true] {
+        let (dir, vault) = vault_before();
+        let input = archive_folder(dir.path(), |source| {
+            let first = with_id(z, "2026-11-01T10:00:00Z", "# First");
+            let later = with_id(z, "2026-11-02T10:00:00Z", "# Later");
+            source.create_note_as_is("z.md", &first).unwrap();
+            source.create_note_as_is("z later.md", &later).unwrap();
+        });
+        let outcome = apply(
+            &vault,
+            archive::plan(&vault, &input).unwrap(),
+            &FixtureEnv::new(),
+        )
+        .unwrap();
+        let run = outcome.run_id.unwrap();
+        let (_, log) = vault
+            .import_logs()
+            .unwrap()
+            .into_iter()
+            .find(|(name, _)| name.starts_with(&run))
+            .unwrap();
+        let paths: Vec<_> = log.unwrap().entries().into_iter().map(|e| e.path).collect();
+        assert_eq!(paths.len(), 2);
+        // Undo handles the second first, then the first, which is gone.
+        fs::remove_file(vault.root().join(&paths[0])).unwrap();
+        let second = if user_trashes_the_other {
+            let note = paths[1].strip_prefix("notes/").unwrap();
+            vault.trash_note(note).unwrap();
+            UndoAction::InTrash
+        } else {
+            UndoAction::Trash
+        };
+        let actions = |u: &schnipsle_import::Undo| -> Vec<UndoAction> {
+            u.items.iter().map(|i| i.action).collect()
+        };
+        let expected = [second, UndoAction::Missing];
+        assert_eq!(actions(&plan_undo(&vault, &run).unwrap()), expected);
+        assert_eq!(
+            actions(&undo(&vault, &run, &FixtureEnv::new()).unwrap()),
+            expected
+        );
+    }
+}

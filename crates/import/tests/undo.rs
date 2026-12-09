@@ -245,6 +245,51 @@ fn an_import_killed_after_an_update_can_be_undone() {
     assert_eq!(killed.read_note(&a).unwrap().text, before);
 }
 
+/// format.md §12.4 rule 5, on `tests/fixtures/format/12-import-log/one-id-twice/`:
+/// a run wrote two notes with one `id`; the first is gone, its copy in the
+/// trash, put there before the undo or by it. The first is missing.
+#[test]
+fn entries_with_one_id_are_told_apart_by_their_paths() {
+    const RUN: &str = "01KC1RN0000000000000000001";
+    const Z: &str = "01KC0NTE00000000000000000Z";
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/format/12-import-log/one-id-twice");
+    for undo_trashes_the_copy in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        copy_tree(&fixture, dir.path());
+        let vault = Vault::open(dir.path()).unwrap();
+        let logbook = vault.read_note("logbook.md").unwrap().text;
+        let (copy, key) = if undo_trashes_the_copy {
+            assert_eq!(vault.restore_note(Z).unwrap(), "sked-2.md");
+            (UndoAction::Trash, None)
+        } else {
+            (UndoAction::InTrash, Some(Z))
+        };
+        let expected = [
+            ("Sked".to_owned(), copy),
+            ("sked".to_owned(), UndoAction::Missing), // by its file name
+        ];
+        let planned = plan_undo(&vault, RUN).unwrap();
+        assert_eq!(actions(&planned), expected);
+        assert_eq!(planned.items[0].trash_key.as_deref(), key);
+        assert_eq!(planned.items[1].trash_key, None);
+
+        let done = undo(&vault, RUN, &TestEnv::new()).unwrap();
+        assert_eq!(actions(&done), expected);
+        assert_eq!(done.items[1].trash_key, None);
+        // Only the copy is in the trash, the other note is untouched, and
+        // no entry is kept.
+        let trash = vault.list_trash().unwrap();
+        assert_eq!(trash.len(), 1);
+        assert_eq!(trash[0].original_path, "notes/sked-2.md");
+        assert_eq!(vault.read_note("logbook.md").unwrap().text, logbook);
+        let (_, log) = vault.import_logs().unwrap().pop().unwrap();
+        let log = log.unwrap();
+        assert!(log.undone().is_some());
+        assert!(log.entries().iter().all(|e| !e.kept));
+    }
+}
+
 #[test]
 fn a_version_no_longer_in_the_history_keeps_the_note() {
     let t = Imported::new();
