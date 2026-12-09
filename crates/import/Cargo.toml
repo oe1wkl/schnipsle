@@ -20,6 +20,7 @@ unicode-normalization.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+schnipsle-export.workspace = true
 tempfile.workspace = true
 
 [lints]

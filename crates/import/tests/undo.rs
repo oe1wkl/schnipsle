@@ -7,12 +7,12 @@
 mod support;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use schnipsle_core::{Vault, VaultError, front_matter};
 use schnipsle_import::{
-    Batch, ImportError, Outcome, PlannedAction, SkipReason, UndoAction, apply, plan, plan_undo,
-    runs, undo,
+    Batch, ImportError, Outcome, PlannedAction, SkipReason, UndoAction, apply, apply_with_progress,
+    plan, plan_undo, runs, undo,
 };
 use support::{TestEnv, empty_vault};
 
@@ -182,6 +182,112 @@ fn undo_the_second_import_then_the_first() {
             (PlannedAction::Add, None),
         ]
     );
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn an_import_killed_after_an_update_can_be_undone() {
+    // The setup of `Imported`, but the vault is copied as the second import
+    // leaves it right after updating A, before its log is written again: as
+    // it would be if the app were killed there.
+    let (dir, vault) = empty_vault();
+    let env = TestEnv::new();
+    let first = import(&vault, "first.json", &env);
+    let b = vault.read_note(&path_of(&first, "Note B")).unwrap();
+    vault
+        .replace_note_as_is(&b.path, &format!("{}Edited here.\n", b.text), &b.hash)
+        .unwrap();
+    fs::remove_file(vault.note_file(&path_of(&first, "Note F")).unwrap()).unwrap();
+    env.now_ms.set(env.now_ms.get() + 86_400_000);
+    let a = path_of(&first, "Note A");
+    let before = vault.read_note(&a).unwrap().text;
+    let planned = plan(&vault, &batch("second.json"), &env).unwrap();
+    assert_eq!(planned.items[0].action, PlannedAction::Update);
+    let killed = tempfile::tempdir().unwrap();
+    let second = apply_with_progress(&vault, planned, &env, &mut |done, _| {
+        if done == 1 {
+            copy_tree(dir.path(), killed.path());
+        }
+    })
+    .unwrap();
+
+    let killed = Vault::open(killed.path()).unwrap();
+    assert!(
+        killed
+            .read_note(&a)
+            .unwrap()
+            .text
+            .contains("Second version from the source.")
+    );
+    // The log written ahead of A names the version it replaced.
+    let (_, log) = killed.import_logs().unwrap().pop().unwrap();
+    let log = log.unwrap();
+    assert!(log.finished().is_none());
+    assert!(log.entries()[0].replaced.is_some());
+    // So undo gives it back; E was not written yet.
+    let done = undo(&killed, &run_id(&second), &env).unwrap();
+    assert_eq!(
+        done.items.iter().map(|i| i.action).collect::<Vec<_>>(),
+        [UndoAction::Missing, UndoAction::Restore]
+    );
+    assert_eq!(killed.read_note(&a).unwrap().text, before);
+}
+
+/// format.md §12.4 rule 5, on `tests/fixtures/format/12-import-log/one-id-twice/`:
+/// a run wrote two notes with one `id`; the first is gone, its copy in the
+/// trash, put there before the undo or by it. The first is missing.
+#[test]
+fn entries_with_one_id_are_told_apart_by_their_paths() {
+    const RUN: &str = "01KC1RN0000000000000000001";
+    const Z: &str = "01KC0NTE00000000000000000Z";
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/format/12-import-log/one-id-twice");
+    for undo_trashes_the_copy in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        copy_tree(&fixture, dir.path());
+        let vault = Vault::open(dir.path()).unwrap();
+        let logbook = vault.read_note("logbook.md").unwrap().text;
+        let (copy, key) = if undo_trashes_the_copy {
+            assert_eq!(vault.restore_note(Z).unwrap(), "sked-2.md");
+            (UndoAction::Trash, None)
+        } else {
+            (UndoAction::InTrash, Some(Z))
+        };
+        let expected = [
+            ("Sked".to_owned(), copy),
+            ("sked".to_owned(), UndoAction::Missing), // by its file name
+        ];
+        let planned = plan_undo(&vault, RUN).unwrap();
+        assert_eq!(actions(&planned), expected);
+        assert_eq!(planned.items[0].trash_key.as_deref(), key);
+        assert_eq!(planned.items[1].trash_key, None);
+
+        let done = undo(&vault, RUN, &TestEnv::new()).unwrap();
+        assert_eq!(actions(&done), expected);
+        assert_eq!(done.items[1].trash_key, None);
+        // Only the copy is in the trash, the other note is untouched, and
+        // no entry is kept.
+        let trash = vault.list_trash().unwrap();
+        assert_eq!(trash.len(), 1);
+        assert_eq!(trash[0].original_path, "notes/sked-2.md");
+        assert_eq!(vault.read_note("logbook.md").unwrap().text, logbook);
+        let (_, log) = vault.import_logs().unwrap().pop().unwrap();
+        let log = log.unwrap();
+        assert!(log.undone().is_some());
+        assert!(log.entries().iter().all(|e| !e.kept));
+    }
 }
 
 #[test]

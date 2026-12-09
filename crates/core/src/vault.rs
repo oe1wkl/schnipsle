@@ -621,13 +621,27 @@ impl Vault {
     /// Notes that cannot be read are passed over.
     #[must_use]
     pub fn find_note(&self, id: &str, hint: Option<&str>) -> Option<String> {
-        let has_id = |path: &str| {
-            self.read_note_text(path)
-                .is_ok_and(|n| front_matter::get(&n.text, "id").as_deref() == Some(id))
+        self.find_note_skipping(id, hint, |_| false)
+    }
+
+    /// [`Vault::find_note`], passing over the paths (relative to `notes/`)
+    /// for which `skip` is true: those of other notes with the same `id`.
+    #[must_use]
+    pub fn find_note_skipping(
+        &self,
+        id: &str,
+        hint: Option<&str>,
+        skip: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let fits = |path: &str| {
+            !skip(path)
+                && self
+                    .read_note_text(path)
+                    .is_ok_and(|n| front_matter::get(&n.text, "id").as_deref() == Some(id))
         };
-        hint.filter(|p| has_id(p))
+        hint.filter(|p| fits(p))
             .map(str::to_owned)
-            .or_else(|| self.by_id.paths_with_id(id).into_iter().find(|p| has_id(p)))
+            .or_else(|| self.by_id.paths_with_id(id).into_iter().find(|p| fits(p)))
     }
 
     /// Writes `stamped` as the new note at `full`, never replacing a file.
@@ -1301,6 +1315,39 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let vault = Vault::create(dir.path()).unwrap();
         (dir, vault)
+    }
+
+    /// Knows every note under the same paths, whatever the `id`.
+    #[derive(Debug)]
+    struct Lookup(Vec<String>);
+
+    impl NotesById for Lookup {
+        fn paths_with_id(&self, _id: &str) -> Vec<String> {
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn notes_found_by_id_can_pass_over_other_notes_with_it() {
+        const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let dir = tempfile::tempdir().unwrap();
+        let lookup = Lookup(vec!["copy.md".into(), "moved/note.md".into()]);
+        let vault = Vault::create(dir.path())
+            .unwrap()
+            .with_notes_by_id(Arc::new(lookup));
+        let text = format!("---\nid: {ID}\n---\nx\n");
+        vault.create_note_as_is("copy.md", &text).unwrap();
+        vault.create_note_as_is("moved/note.md", &text).unwrap();
+        // The hint is gone: the lookup's first note with the `id` …
+        assert_eq!(
+            vault.find_note(ID, Some("note.md")).as_deref(),
+            Some("copy.md")
+        );
+        // … unless it is another note's.
+        let found = vault.find_note_skipping(ID, Some("note.md"), |p| p == "copy.md");
+        assert_eq!(found.as_deref(), Some("moved/note.md"));
+        let found = vault.find_note_skipping(ID, Some("copy.md"), |p| p != "nothing.md");
+        assert_eq!(found, None);
     }
 
     #[test]

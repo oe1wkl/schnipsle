@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Schnipsle archive:** a new format in the export dialog, on the Mac, iPhone and iPad. It keeps the notes as they are, with the attachments they link to, in one zip file: a backup, or a way to take notes to another vault. It takes the open note, the notes in the list, or the whole vault with its settings and smart folders. With the history, the earlier versions of the notes come along (on for the whole vault), and the whole vault can take the trash, too. The archive is named after what was chosen and the day, such as `My Notes 2026-12-08.zip`; unpacked, it is a vault that Schnipsle opens. Files only in iCloud are downloaded first, and an archive is never written without one of them.
 - **Import a Schnipsle archive** (Mac): File › Import… from "Schnipsle archive" takes the zip file, or the folder unpacked from it, into the open vault. Notes come in as they are, with their dates and paths, their attachments, earlier versions and smart folders. A note the vault has already is recognised by its identity: the same note is skipped, an earlier version here is updated (and kept in the history), and if both changed the archive's version goes beside the note as a copy to choose from. Nothing is replaced otherwise, files outside the notes are named and left out, the dry run shows each note first, and the import can be undone like any other.
 
+### Fixed
+
+- **Undo of an interrupted import:** if Schnipsle quit or crashed while an import updated notes, undoing that import kept the import's version of a note it had just updated, as the import log did not name the earlier version yet. The earlier version now goes into the history, and into the log, before the note is changed, so undo gives it back. A note deleted or moved between the preview and the import is now reported as "changed here during the import", not as failed.
+
 ## [0.9.2] - 2026-12-06
 
 Print comes to the Mac, iPhone and iPad, and scores play again after the Mac slept.
