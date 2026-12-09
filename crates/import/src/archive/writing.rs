@@ -20,9 +20,7 @@ use super::matching::merge;
 use super::reading::{HISTORY, NOTES, Opened};
 use super::{ArchiveSummary, ArchiveWork, Kind, NoteWork, TrashWork};
 use crate::note::{Notice, Source};
-use crate::pipeline::{
-    Env, ImportError, LOG_BATCH, Outcome, Plan, PlannedAction, SkipReason, Written,
-};
+use crate::pipeline::{Env, ImportError, LOG_BATCH, Outcome, Plan, SkipReason, Written, failed};
 
 /// Counts the steps of an import for the progress bar.
 struct Steps<'a> {
@@ -190,11 +188,8 @@ fn write_logged(
                     log.push(job.entry());
                     ready.push(true);
                 }
-                Err((reason, problem)) => {
-                    let item = &mut plan.items[job.item()];
-                    item.action = PlannedAction::Skip;
-                    item.reason = Some(reason);
-                    item.problems.extend(problem);
+                Err(reason) => {
+                    plan.items[job.item()].skip(reason);
                     ready.push(false);
                 }
             }
@@ -221,10 +216,8 @@ fn write_logged(
                     trashed.push(key);
                     position += 1;
                 }
-                Err((reason, problem)) => {
-                    item.action = PlannedAction::Skip;
-                    item.reason = Some(reason);
-                    item.problems.extend(problem);
+                Err(reason) => {
+                    item.skip(reason);
                     log.remove(position);
                 }
             }
@@ -277,11 +270,6 @@ fn add_smart_folders(
 enum Job {
     Note(NoteWork),
     Trash(TrashWork),
-}
-
-/// A job's failure: skipped as failed, with the error.
-fn failed(e: &dyn std::fmt::Display) -> (SkipReason, Option<String>) {
-    (SkipReason::Failed, Some(e.to_string()))
 }
 
 /// What a [`Job`] wrote.
