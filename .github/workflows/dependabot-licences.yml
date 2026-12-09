@@ -4,10 +4,11 @@
 # Here the page is written for the pull request's head and, if it changed, committed
 # to Dependabot's branch.
 #
-# A push made with GITHUB_TOKEN starts no workflow, so the last step starts CI on the
-# new commit by hand (`workflow_dispatch` is the exception to that rule); its checks
-# then show on the pull request. `@dependabot rebase` or `recreate` drops the commit,
-# and this workflow adds it again.
+# GitHub holds the pull_request runs of a push made with GITHUB_TOKEN until someone
+# approves them: on such a pull request, "Approve workflows to run" starts CI on the
+# new commit, and its checks show on the pull request. (A run started here with
+# workflow_dispatch would not show among the pull request's checks.)
+# `@dependabot rebase` or `recreate` drops the commit, and this workflow adds it again.
 name: Dependabot licence list
 
 on:
@@ -62,10 +63,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the page to Dependabot's branch
-      actions: write # start CI on the new commit
     env:
       BRANCH: ${{ github.event.pull_request.head.ref }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,7 +85,7 @@ jobs:
         with:
           name: third-party-licences
           path: ui/public
-      - name: Commit and start CI
+      - name: Commit the page
         if: steps.head.outputs.current == 'true'
         run: |
           if git diff --quiet -- ui/public/third-party-licences.html; then
@@ -98,4 +97,3 @@ jobs:
           git add ui/public/third-party-licences.html
           git commit -s -m "build(deps): update the third-party licence list"
           git push origin "HEAD:refs/heads/$BRANCH"
-          gh workflow run ci.yml --ref "$BRANCH"
