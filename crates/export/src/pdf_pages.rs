@@ -301,9 +301,10 @@ fn drawing(texts: &[Label]) -> io::Result<Vec<u8>> {
     Content { operations }.encode().map_err(io::Error::other)
 }
 
-/// A length to a hundredth of a point, which is finer than anyone sees.
+/// A length to a hundredth of a point, which is finer than anyone sees. Rounded as
+/// `f64`, the type of a PDF real in lopdf, so that 12.34 is written as `12.34`.
 fn rounded(value: f32) -> Object {
-    Object::Real((value * 100.0).round() / 100.0)
+    Object::Real((f64::from(value) * 100.0).round() / 100.0)
 }
 
 /// Makes the font known to `page`, in a copy of its resources.
@@ -380,7 +381,7 @@ mod tests {
             document.add_object(dictionary! {
                 "Type" => "Annot",
                 "Subtype" => "Link",
-                "Rect" => rect.iter().map(|v| Object::Real(*v)).collect::<Vec<_>>(),
+                "Rect" => rect.iter().map(|v| Object::Real(f64::from(*v))).collect::<Vec<_>>(),
                 "Dest" => dest,
             })
         };
