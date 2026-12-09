@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Started by dependabot-licences.yml after it commits the licence page to a
+  # Dependabot branch: a push made with GITHUB_TOKEN starts no run of its own.
+  # A started run has no base to compare with, so it builds and tests everything.
+  workflow_dispatch:
 
 permissions:
   contents: read
