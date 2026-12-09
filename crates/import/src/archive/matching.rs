@@ -34,6 +34,8 @@ pub(super) struct Planner<'a> {
     /// The vault's notes with an `id` of the archive, oldest first
     /// (ADR-0053).
     pub(super) here: HashMap<String, Vec<VaultNote>>,
+    /// The `id`s of all the vault's notes.
+    pub(super) ids_here: HashSet<String>,
     /// The archive's notes with each `id`, oldest first: the first is matched
     /// (rule 3).
     pub(super) firsts: HashMap<String, String>,
@@ -42,6 +44,9 @@ pub(super) struct Planner<'a> {
     pub(super) first_written: HashMap<String, bool>,
     /// Texts planned so far with each `id`.
     pub(super) planned: HashMap<String, Vec<String>>,
+    /// The vault's notes planned to be updated, by path: their text is not
+    /// the vault's once the import is done.
+    pub(super) updated: HashSet<String>,
     /// Paths (lower case) planned for new notes.
     pub(super) reserved: HashSet<String>,
     pub(super) items: Vec<PlanItem>,
@@ -150,12 +155,14 @@ impl Planner<'_> {
     }
 
     /// The note here with `id` that has `text` but for `modified` and
-    /// `pinned` (rules 2.2 and 2.6), if there is one.
+    /// `pinned` (rules 2.2 and 2.6), if there is one. A note this import
+    /// updates does not count: its text is gone once the import is done.
     fn same_here(&self, id: &str, text: &str) -> Option<String> {
         self.here
             .get(id)
             .into_iter()
             .flatten()
+            .filter(|n| !self.updated.contains(&n.path))
             .find(|n| front_matter::same_text(&n.text, text))
             .map(|n| n.path.clone())
     }
@@ -249,6 +256,7 @@ impl Planner<'_> {
                 if (in_theirs || by_import) && !in_ours {
                     item.action = PlannedAction::Update;
                     item.path = Some(main_path.clone());
+                    self.updated.insert(main_path.clone());
                     (Kind::Update(main_hash), main_path)
                 } else if in_ours && !in_theirs {
                     return skipped(item, SkipReason::NewerHere, Some(&main_path));
@@ -345,7 +353,7 @@ impl Planner<'_> {
                 continue;
             };
             ids.push(id.clone());
-            let here = self.here.contains_key(&id) || self.vault.find_trashed(&id).is_some();
+            let here = self.ids_here.contains(&id) || self.vault.find_trashed(&id).is_some();
             if here || !taken.insert(id.clone()) {
                 known += 1;
                 continue;

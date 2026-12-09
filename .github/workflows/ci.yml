@@ -100,8 +100,9 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install && rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
-      # The short runs and the kill test are part of `cargo test` above.
+      # The short runs and the kill tests are part of `cargo test` above.
       - run: cargo test -p schnipsle-core --release --locked --test data_safety -- --ignored --nocapture
+      - run: cargo test -p schnipsle-import --release --locked --test archive_safety -- --ignored --nocapture
 
   odt:
     name: ODT in LibreOffice (ADR-0010)
