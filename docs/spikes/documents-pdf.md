@@ -3,7 +3,7 @@
 - Branch: `spike/documents-pdf` (prototype in commit `2895f76`, not for `main`)
 - Started: 2026-12-09
 - Decides: how a note shows a PDF linked with the image syntax (M8, Documents, F-21): pdf.js in the web view, or pages drawn by PDFKit on the native side
-- Status: **concluded 2026-12-10: PDFKit draws the pages, the web view shows them as pictures; pdf.js is left out.** Proposed in [ADR-0062](../adr/0062-pdf-pages-drawn-by-pdfkit.md). Measured on the Mac and in the iOS simulator; the native path in the Mac app and a real iPhone are still open
+- Status: **concluded 2026-12-10: PDFKit draws the pages, the web view shows them as pictures; pdf.js is left out.** Accepted as [ADR-0062](../adr/0062-pdf-pages-drawn-by-pdfkit.md). Measured on the Mac and in the iOS simulator; the native path in the Mac app and a real iPhone are still open
 
 ## Question
 
