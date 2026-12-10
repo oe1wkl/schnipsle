@@ -2,6 +2,7 @@
 // Development playground for the note editor (ui/dev/editor.html), without Tauri.
 /// <reference types="vite/client" />
 import { createEditor } from "../editor";
+import type { PdfHost, PdfInfo } from "../pdf";
 import { musicMenu } from "../snippets";
 import type { SongHost } from "../song";
 import type { SongSheet } from "../types";
@@ -34,6 +35,16 @@ Links to open with ⌘-click: the [manual](<../attachments/61/manual v2.pdf>), t
 > A quote with **bold** inside.
 
 ![Schaltplan](../attachments/3f/3f9a.svg) and an image that is missing: ![Datenblatt](gone.png)
+
+## Papers
+
+![Rechnung März](../attachments/ab/rechnung.pdf)
+
+A scan beside text ![Kontoauszug](<scans/Kontoauszug 2026-11.PDF>) in a sentence, and [a plain link](../attachments/ab/rechnung.pdf).
+
+![](../attachments/cd/vertrag.pdf)
+
+![Protected](locked.pdf) ![Gone](gone.pdf) ![In iCloud](cloud.pdf)
 
 1. first
 2. second
@@ -97,6 +108,89 @@ const songs: SongHost = {
   },
 };
 
+/** Pretend PDFs: pages drawn on a canvas; some fail as the app's would. */
+const PDFS: Record<string, PdfInfo | string> = {
+  "../attachments/ab/rechnung.pdf": { pages: [{ width: 595, height: 842 }], locked: false },
+  "<scans/Kontoauszug 2026-11.PDF>": {
+    pages: [
+      { width: 595, height: 842 },
+      { width: 842, height: 595 },
+      { width: 595, height: 842 },
+    ],
+    locked: false,
+  },
+  "../attachments/cd/vertrag.pdf": {
+    pages: Array.from({ length: 12 }, () => ({ width: 612, height: 792 })),
+    locked: false,
+  },
+  "locked.pdf": { pages: [{ width: 595, height: 842 }], locked: true },
+  "cloud.pdf": "notDownloaded",
+};
+const expandedPdfs = new Set<string>();
+/** An error as the app's commands give it, with its kind. */
+const failure = (kind: string): Error =>
+  Object.assign(new Error(kind), { kind, currentHash: null });
+const knownPdfs = new Map<string, PdfInfo>();
+const pdfListeners = new Set<() => void>();
+const pdfs: PdfHost = {
+  info: (url) => {
+    const found = PDFS[url];
+    if (found === undefined || typeof found === "string") {
+      return Promise.reject(failure(found ?? "notFound"));
+    }
+    // A moment later, as from the native side, and then known.
+    return new Promise((resolve) => {
+      window.setTimeout(() => {
+        if (!knownPdfs.has(url)) {
+          knownPdfs.set(url, found);
+          for (const listener of pdfListeners) listener();
+        }
+        resolve(found);
+      }, 30);
+    });
+  },
+  known: (url) => knownPdfs.get(url),
+  onInfo: (listener) => {
+    pdfListeners.add(listener);
+    return () => pdfListeners.delete(listener);
+  },
+  page: (url, index, width) => {
+    const found = PDFS[url];
+    const size = typeof found === "object" ? found.pages[index] : undefined;
+    if (!size) return Promise.reject(failure("notFound"));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = Math.round((width * size.height) / size.width);
+    const g = canvas.getContext("2d");
+    if (g) {
+      const unit = canvas.width / 40;
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.fillStyle = "#222";
+      g.font = `${String(unit * 2)}px serif`;
+      g.fillText(`${url} – page ${String(index + 1)}`, unit * 3, unit * 5);
+      g.fillStyle = "#bbb";
+      for (let y = unit * 8; y < canvas.height - unit * 4; y += unit * 1.6) {
+        g.fillRect(unit * 3, y, canvas.width - unit * 6, unit * 0.5);
+      }
+    }
+    // As slow as a real page, so the reserved heights show.
+    return new Promise((resolve) => {
+      window.setTimeout(() => {
+        resolve(canvas.toDataURL("image/png"));
+      }, 150);
+    });
+  },
+  expanded: (url) => expandedPdfs.has(url),
+  setExpanded: (url, all) => {
+    if (all) expandedPdfs.add(url);
+    else expandedPdfs.delete(url);
+  },
+  opener: () => (url) => {
+    status.textContent = `Open PDF: ${url}`;
+  },
+};
+
 const DRAWING = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80">
 <rect width="240" height="80" rx="8" fill="#d0e4ff"/><text x="20" y="48" font-size="20">Schaltplan</text></svg>`;
 
@@ -129,6 +223,7 @@ const editor = createEditor(el("editor-host"), {
     status.textContent = `Open: ${link}`;
   },
   songs,
+  pdfs,
 });
 editor.load(SAMPLE);
 editor.setEnabled(true);

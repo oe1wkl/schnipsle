@@ -289,6 +289,24 @@ export const en = {
     taskNotDone: "Not done",
     imageMissing: (name: string) => `Image not available: ${name}`,
     clickToOpen: (apple: boolean) => `${apple ? "⌘" : "Ctrl"}-click to open`,
+    /** A PDF shown in the note (format.md §5.5, ADR-0062). */
+    pdf: {
+      label: (name: string) => `PDF ${name}`,
+      pages: (count: number) => (count === 1 ? "1 page" : `${String(count)} pages`),
+      page: (page: number, count: number) => `Page ${String(page)} of ${String(count)}`,
+      allPages: "All pages",
+      firstPage: "First page only",
+      open: "Open",
+      openTitle: "Open the PDF with the system's viewer",
+      loading: "Loading…",
+      missing: (name: string) => `PDF not available: ${name}`,
+      notDownloaded: (name: string) =>
+        `${name} is in iCloud only. It is shown once it is on this device.`,
+      locked: (name: string) => `${name} is protected by a password.`,
+      notPdf: (name: string) => `${name} cannot be shown: it is not a PDF this device can read.`,
+      unsupported: (name: string) => `${name}: PDFs are not shown on this system yet.`,
+      failed: (name: string, message: string) => `${name} cannot be shown: ${message}`,
+    },
   },
 
   note: {

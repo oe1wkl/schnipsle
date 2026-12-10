@@ -72,7 +72,7 @@ pub fn convert_picture(bytes: &[u8]) -> Option<ConvertedPicture> {
         ("public.jpeg", "image/jpeg", "jpg")
     };
     Some(ConvertedPicture {
-        bytes: encoded(&image, kind)?,
+        bytes: encoded(&image, kind, QUALITY)?,
         media_type,
         extension,
     })
@@ -139,15 +139,16 @@ fn property(source: &CFType, key: &CFString) -> Option<CFRetained<CFType>> {
     properties.get(key)
 }
 
-/// `image` as a file of the type `kind`.
-fn encoded(image: &CFType, kind: &str) -> Option<Vec<u8>> {
+/// `image`, a `CGImage`, as a file of the type `kind` (`public.jpeg`,
+/// `public.png`); `quality` (0 to 1) counts for a lossy type only.
+pub(crate) fn encoded(image: &CFType, kind: &str, quality: f64) -> Option<Vec<u8>> {
     let data = CFMutableData::new(None, 0)?;
     let kind = CFString::from_str(kind);
     // SAFETY: `data` and `kind` are valid and outlive the call; one image follows.
     let destination = owned(unsafe { CGImageDestinationCreateWithData(&data, &kind, 1, None) })?;
     // SAFETY: a constant of the framework, valid for the whole program.
     let quality_key = unsafe { kCGImageDestinationLossyCompressionQuality };
-    let quality = CFNumber::new_f64(QUALITY);
+    let quality = CFNumber::new_f64(quality);
     let properties = CFDictionary::from_slices(&[quality_key], &[&*quality]);
     let properties: &CFType = &properties;
     // SAFETY: `destination` is an image destination, `image` a `CGImage`.
@@ -251,7 +252,7 @@ mod tests {
     #[test]
     fn a_heic_becomes_a_jpeg_where_the_system_can_write_one_to_try() {
         let image = upright_image(&source_of(&tiff(64, 64, 1, false)).unwrap()).unwrap();
-        let Some(heic) = encoded(&image, "public.heic") else {
+        let Some(heic) = encoded(&image, "public.heic", QUALITY) else {
             return;
         };
         let picture = convert_picture(&heic).unwrap();

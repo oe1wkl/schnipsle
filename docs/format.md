@@ -1,9 +1,9 @@
 # Vault File Format Specification
 
 - Format version: **1** (draft)
-- Spec revision: 0.21, 2026-12-09 (§12.4 rule 5 entries of one run with the same `id` are told apart by their paths; 0.20: §13.3 rule 11 an archive's entries outside `notes/`, `attachments/` and `.notesapp/`, and a `__MACOSX/` folder beside its folder, are skipped and named, not refused; 0.19: §13 archives, with `archive.yaml` in §1 and the source `schnipsle-archive` in §12.2; 0.18: §4 `id` and `created` written back when a change made elsewhere removes them; 0.17: §12.1 rule 5 tags added to every note of an import, §12.2 `tags` in the import log; 0.16: §7 how `settings.yaml` is written; 0.15: §5.7 rule 6 names the vault default `chord_notation`; 0.14: §5.2 a first heading of any level gives the title; 0.13: §12.4 rule 4 notes an undo cannot change; 0.12: §12.1 rule 7 the source's title as a heading; 0.11: §12.1 rule 6 notes from the source's trash; 0.10: §12 imported notes, import log, re-import and undo; 0.9: §9 reading and writing smart folders; 0.8: §7 retention settings; 0.7: §5.5 relative links are kept working when a note moves; 0.6: §8 `original_path` is relative to the vault root; 0.5: §8 trash names for notes without `id` and for collisions; 0.4: §5.3 refined by the first implementation, §5.6 music notation, §5.7 lyrics with chords)
+- Spec revision: 0.22, 2026-12-10 (§5.5 an image whose destination is a PDF shows the PDF in the note; 0.21: §12.4 rule 5 entries of one run with the same `id` are told apart by their paths; 0.20: §13.3 rule 11 an archive's entries outside `notes/`, `attachments/` and `.notesapp/`, and a `__MACOSX/` folder beside its folder, are skipped and named, not refused; 0.19: §13 archives, with `archive.yaml` in §1 and the source `schnipsle-archive` in §12.2; 0.18: §4 `id` and `created` written back when a change made elsewhere removes them; 0.17: §12.1 rule 5 tags added to every note of an import, §12.2 `tags` in the import log; 0.16: §7 how `settings.yaml` is written; 0.15: §5.7 rule 6 names the vault default `chord_notation`; 0.14: §5.2 a first heading of any level gives the title; 0.13: §12.4 rule 4 notes an undo cannot change; 0.12: §12.1 rule 7 the source's title as a heading; 0.11: §12.1 rule 6 notes from the source's trash; 0.10: §12 imported notes, import log, re-import and undo; 0.9: §9 reading and writing smart folders; 0.8: §7 retention settings; 0.7: §5.5 relative links are kept working when a note moves; 0.6: §8 `original_path` is relative to the vault root; 0.5: §8 trash names for notes without `id` and for collisions; 0.4: §5.3 refined by the first implementation, §5.6 music notation, §5.7 lyrics with chords)
 - Status: Draft — becomes normative when M1 ships
-- Related: ADR-0004, ADR-0008, ADR-0009, ADR-0011, ADR-0013, ADR-0014, ADR-0012, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0020, ADR-0026, ADR-0030, ADR-0039, ADR-0044, ADR-0061
+- Related: ADR-0004, ADR-0008, ADR-0009, ADR-0011, ADR-0013, ADR-0014, ADR-0012, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0020, ADR-0026, ADR-0030, ADR-0039, ADR-0044, ADR-0061, ADR-0062
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as described in RFC 2119.
 
@@ -143,6 +143,14 @@ Readers MUST resolve these relative to the note's directory. The link text SHOUL
 
 A writer that moves a note to another folder SHOULD rewrite the relative link destinations in it that resolved before the move, so they resolve to the same files afterwards, and MUST store the previous version as a snapshot (§7) first. URLs, absolute paths, note links (§5.4) and links that did not resolve MUST stay as written (ADR-0016).
 
+**PDFs shown in the note.** An image whose destination is a relative path to a file whose name ends in `.pdf`, compared without regard to case after a `?query` or `#fragment` is removed and the path is percent-decoded, shows that PDF in the note (ADR-0062):
+
+```markdown
+![Rechnung März](../attachments/3f/3f9a0c….pdf)
+```
+
+Readers that can draw PDFs SHOULD show its pages in place of the image; the app shows the first page with the page count, and all pages on request. Readers that cannot MAY show it as a link to the file. A link to a PDF (`[…](….pdf)`), a PDF at a URL or an absolute path, and Obsidian's `![[….pdf]]` stay as they are. A PDF that is not there, or not yet downloaded, is shown as such, never as an error in the note. The file is an ordinary attachment (§6); the note's text is not changed by showing it.
+
 ### 5.6 Music notation
 
 Music is written in **ABC notation**, standard 2.1 ([abcnotation.com/wiki/abc:standard:v2.1](https://abcnotation.com/wiki/abc:standard:v2.1)), inside a fenced code block whose info string is `abc`:
@@ -272,7 +280,7 @@ The query syntax is defined in the user manual: [Query language](manual/notes/sc
 
 ## 11. Conformance tests
 
-Fixtures in `tests/fixtures/format/` cover every MUST rule in this document, in particular all tag examples in §5.3 and the music rules in §5.6 (fragment without `X:`, multi-voice score, lyrics indexing, `#` inside an `abc` block) and §5.7 (chord placement, every directive, transposition in both note namings, unknown directives preserved; golden files in `tests/fixtures/format/5.6-index/`, `5.7-index/` and `5.7-render/`). The import log rules of §12.2–§12.4 are covered by `tests/fixtures/format/12-import-log/` (a finished run, a re-import, an undone run with a kept note, an interrupted run, a newer format, and in `one-id-twice/` a vault with a run that wrote two notes with one `id`, one deleted and one in the trash); sample exports for §12.1 are in `tests/fixtures/import/<source>/`. The archive rules of §13 are covered by `tests/fixtures/format/13-archive/` (manifests, an unpacked archive, and a vault before and after its import). A change to this spec without matching fixtures is incomplete.
+Fixtures in `tests/fixtures/format/` cover every MUST rule in this document, in particular all tag examples in §5.3 and the music rules in §5.6 (fragment without `X:`, multi-voice score, lyrics indexing, `#` inside an `abc` block) and §5.7 (chord placement, every directive, transposition in both note namings, unknown directives preserved; golden files in `tests/fixtures/format/5.6-index/`, `5.7-index/` and `5.7-render/`). The import log rules of §12.2–§12.4 are covered by `tests/fixtures/format/12-import-log/` (a finished run, a re-import, an undone run with a kept note, an interrupted run, a newer format, and in `one-id-twice/` a vault with a run that wrote two notes with one `id`, one deleted and one in the trash); sample exports for §12.1 are in `tests/fixtures/import/<source>/`. PDFs shown in a note (§5.5) are covered by `tests/fixtures/format/5.5-pdf/`. The archive rules of §13 are covered by `tests/fixtures/format/13-archive/` (manifests, an unpacked archive, and a vault before and after its import). A change to this spec without matching fixtures is incomplete.
 
 ## 12. Imports
 

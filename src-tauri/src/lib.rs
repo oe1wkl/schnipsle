@@ -6,6 +6,7 @@
 //! so they run off the main thread.
 
 mod closing;
+mod documents;
 mod exporting;
 mod importing;
 mod indexing;
@@ -1236,6 +1237,8 @@ pub fn run() {
             copy_version,
             add_attachment,
             read_linked_file,
+            documents::pdf_info,
+            documents::pdf_page,
             open_link,
             stray_notes,
             move_stray_notes,

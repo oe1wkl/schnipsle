@@ -29,10 +29,12 @@ use crate::vault::{
 /// Longest extension kept; anything longer is not an extension.
 const MAX_EXTENSION: usize = 10;
 
-/// Extensions shown as images (`![…](…)`); other files get a plain link.
-const IMAGE_EXTENSIONS: &[&str] = &[
-    "apng", "avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "svg", "tif", "tiff",
-    "webp",
+/// Extensions linked with the image syntax (`![…](…)`), so the note shows
+/// them: pictures, and PDFs (format.md §5.5, ADR-0062). Other files get a
+/// plain link.
+const SHOWN_EXTENSIONS: &[&str] = &[
+    "apng", "avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "pdf", "png", "svg", "tif",
+    "tiff", "webp",
 ];
 
 /// An attachment just added, see [`Vault::add_attachment`]. Serialized with
@@ -44,7 +46,8 @@ pub struct AddedAttachment {
     pub path: String,
     /// The link to it from the note, relative to the note file.
     pub link: String,
-    /// Markdown to insert into the note: an image for image files, else a link.
+    /// Markdown to insert into the note: an image for pictures and PDFs,
+    /// which the note shows, else a link.
     pub markdown: String,
 }
 
@@ -191,7 +194,7 @@ impl Vault {
         }
         let link = link_from(note_path, &path);
         let text = link_text(file_name);
-        let markdown = if IMAGE_EXTENSIONS.contains(&ext.as_str()) {
+        let markdown = if SHOWN_EXTENSIONS.contains(&ext.as_str()) {
             format!("![{text}]({link})")
         } else {
             format!("[{text}]({link})")
@@ -353,7 +356,7 @@ fn extension_of(file_name: &str) -> Option<String> {
 }
 
 /// A link destination without spaces around it and without `<…>`.
-fn unbracket(link: &str) -> &str {
+pub(crate) fn unbracket(link: &str) -> &str {
     let link = link.trim();
     link.strip_prefix('<')
         .and_then(|l| l.strip_suffix('>'))
@@ -535,15 +538,24 @@ mod tests {
     }
 
     #[test]
-    fn other_files_get_a_plain_link_and_names_are_escaped() {
+    fn a_pdf_is_shown_other_files_get_a_plain_link_and_names_are_escaped() {
         let (_dir, vault) = vault();
         let pdf = vault
-            .add_attachment("top.md", "Datenblatt [v2].pdf", b"%PDF")
+            .add_attachment("top.md", "Datenblatt [v2].PDF", b"%PDF")
             .unwrap();
         assert_eq!(pdf.path.rsplit_once('.').map(|(_, ext)| ext), Some("pdf"));
         assert_eq!(
             pdf.markdown,
-            format!("[Datenblatt \\[v2\\].pdf]({})", pdf.link)
+            format!("![Datenblatt \\[v2\\].PDF]({})", pdf.link)
+        );
+        assert!(crate::documents::is_document_link(&pdf.link));
+
+        let audio = vault
+            .add_attachment("top.md", "Probe [1].m4a", b"audio")
+            .unwrap();
+        assert_eq!(
+            audio.markdown,
+            format!("[Probe \\[1\\].m4a]({})", audio.link)
         );
     }
 

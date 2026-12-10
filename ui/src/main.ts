@@ -11,6 +11,7 @@ import { createEditor, type EditorMode, frontMatterLength, isPinned } from "./ed
 import { createExport } from "./export";
 import { createHistory, versionLabel } from "./history";
 import { createImageCache, fileName } from "./images";
+import { createPdfCache } from "./pdf";
 import { createImport } from "./import";
 import { createImports } from "./imports";
 import { openLicences } from "./licences";
@@ -64,6 +65,7 @@ let current: { path: string; hash: string; savedText: string; titleAtOpen: strin
  */
 let trashShown: { key: string; path: string } | null = null;
 const images = createImageCache(() => current?.path ?? trashShown?.path ?? null);
+const pdfs = createPdfCache(() => current?.path ?? trashShown?.path ?? null);
 let listMode: "notes" | "trash" = "notes";
 /** The list's search hits in the trash, by path; never exported (ADR-0021). */
 let hitsInTrash = new Set<string>();
@@ -135,6 +137,7 @@ const editor = createEditor(ui.editorHost, {
   onBlur: () => void flushSave(),
   onFiles: (files, pos) => void attachFiles(files, pos),
   loadImage: (url) => images.load(url),
+  pdfs,
   openLink: (link) => void openLink(link),
   songs,
 });
@@ -151,6 +154,7 @@ const historyView = createEditor(ui.historyPreview, {
   onBlur: () => undefined,
   onFiles: () => undefined,
   loadImage: (url) => images.load(url),
+  pdfs,
   placeholderText: t.history.selectVersion,
   songs,
 });
@@ -811,6 +815,7 @@ function closeEditor(): void {
   current = null;
   saveProblem = null;
   images.forget();
+  pdfs.forget();
   editor.load("");
   editor.setEnabled(false);
   ui.deleteNote.disabled = true;
@@ -902,6 +907,7 @@ function load(content: NoteContent): void {
   window.clearTimeout(snapshotTimer);
   changedSinceSnapshot = false;
   images.forget();
+  pdfs.forget();
   current = {
     path: content.path,
     hash: content.hash,
@@ -1789,6 +1795,8 @@ const settingsView = createSettings({
 // The iPhone has no menu: Settings sits in the bar there.
 void invoke<boolean>("exports_are_shared").then((mobile) => {
   ui.showSettings.hidden = !mobile;
+  // Files open with the system's app on the desktop only (`open_link`).
+  if (!mobile) pdfs.setOpener((url) => void openLink(url));
 });
 ui.showSettings.addEventListener("click", () => void settingsView.open());
 

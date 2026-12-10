@@ -12,6 +12,7 @@
 //! [`print_document`] the print panel for a PDF (ADR-0059), and
 //! [`ask_before_terminating`] holds back quitting until the open note is saved
 //! (ADR-0042).
+//! [`pdf_info`] and [`pdf_page`] draw a PDF's pages for its note (ADR-0062).
 //! [`convert_picture`] turns a picture many programs cannot show into one they can
 //! (ADR-0027), and [`is_turned`] tells one that only its orientation turns upright
 //! (ADR-0028).
@@ -39,6 +40,8 @@ mod pdf;
 #[cfg(target_os = "ios")]
 mod pdf_ios;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
+mod pdf_pages;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod picture;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod presenter;
@@ -65,6 +68,8 @@ pub use listing::BulkLister;
 pub use pdf::{PdfPage, print_pdf};
 #[cfg(target_os = "ios")]
 pub use pdf_ios::{PdfPage, print_pdf};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub use pdf_pages::{PageImage, PageKind, PageSize, PdfInfo, pdf_info, pdf_page};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use picture::{ConvertedPicture, convert_picture, is_turned};
 #[cfg(any(target_os = "macos", target_os = "ios"))]

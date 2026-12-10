@@ -54,9 +54,22 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-pdf-kit = { version = "0.3", default-features = false, features = [
   "std",
   "objc2-app-kit",
+  "objc2-core-graphics",
   "PDFDocument",
   "PDFPage",
   "PDFSelection",
+] }
+# PDF pages drawn for the note (ADR-0062). Already in the lock file through the Tauri shell.
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+  "std",
+  "CGBitmapContext",
+  "CGColorSpace",
+  "CGContext",
+  "CGImage",
+  "CGPDFDictionary",
+  "CGPDFObject",
+  "CGPDFPage",
+  "CGPDFStream",
 ] }
 
 # PDF through the print path (ADR-0022).
