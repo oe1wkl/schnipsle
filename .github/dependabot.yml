@@ -1,19 +1,27 @@
 version: 2
+# One pull request per ecosystem and run: most updates rewrite the licence page
+# (ADR-0054), so separate pull requests conflict as soon as one is merged.
+# Tauri keeps its own group: a Tauri minor update needs the crates and the npm
+# packages on the same minor, which neither pull request has alone, and it
+# should not hold up the other updates.
 updates:
   - package-ecosystem: cargo
     directory: /
     schedule: { interval: weekly }
     groups:
       tauri: { patterns: ["tauri*"] }
+      cargo: { patterns: ["*"] }
     commit-message: { prefix: "build(deps)" }
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
     groups:
       tauri: { patterns: ["@tauri-apps/*"] }
-      lint: { patterns: ["eslint", "@eslint/*", "typescript-eslint", "prettier"] }
+      npm: { patterns: ["*"] }
     commit-message: { prefix: "build(deps)" }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
     commit-message: { prefix: "ci(deps)" }
