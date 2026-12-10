@@ -1,6 +1,6 @@
 # ADR-0062: PDF pages in notes, drawn by PDFKit
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 - Deciders: Willi Kraml
 - Related: F-21, N-02, N-05, ADR-0005, ADR-0007, ADR-0015, ADR-0021, ADR-0033, ADR-0050, [spike](../spikes/documents-pdf.md)
