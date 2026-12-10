@@ -124,6 +124,8 @@ What is missing:
 
   My leaning: pdf.js for the pages in the note, and PDFKit for text and list thumbnails.
 
+  Settled by the spike of 2026-12-10 (`docs/spikes/documents-pdf.md`, ADR-0062, proposed): PDFKit draws the pages in the note too; pdf.js is left out.
+
 - **On the iPhone** links to files cannot be opened yet (`open_with_system` returns an error there), so the inline view or Quick Look is needed there anyway.
 - **Exports:**
   - In a PDF export, the attached PDF's pages could follow the note (`lopdf` is already in the exporter).
