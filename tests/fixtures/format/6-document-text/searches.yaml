@@ -1,0 +1,14 @@
+# What a search over this vault finds once the text files are indexed
+# (format.md §6, ADR-0063). Paths are below notes/; the order does not matter.
+- query: "4711"                 # page 1 of the invoice, in no note's own text
+  notes: [rechnung-huber.md, steuer/belege-2026.md]
+- query: "innerhalb"            # page 2 of the invoice
+  notes: [rechnung-huber.md, steuer/belege-2026.md]
+- query: "funkgeräte"           # an umlaut in the PDF's text
+  notes: [rechnung-huber.md, steuer/belege-2026.md]
+- query: "huber"                # the title of one note, and the invoice
+  notes: [rechnung-huber.md, steuer/belege-2026.md]
+- query: "halterung"            # the sketch note's own text; its PDF has none
+  notes: [skizze.md]
+- query: "dach"
+  notes: [skizze.md]
