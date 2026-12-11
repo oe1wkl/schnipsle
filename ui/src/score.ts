@@ -1432,14 +1432,23 @@ export function scorePreview(focused: StateField<boolean>): Extension {
 }
 
 const scoreTheme = EditorView.theme({
+  // Block widgets have no vertical margins: CodeMirror measures a block by its
+  // border box, so a margin would put every line below it out of place for
+  // clicks. The spacing is padding, and the border is drawn inside it.
   ".cm-score": {
-    margin: "6px 0",
-    padding: "4px 8px",
-    border: "1px solid var(--line)",
-    borderRadius: "6px",
+    position: "relative",
+    padding: "11px 9px",
     cursor: "text",
     // abcjs draws in currentColor; its own white backgrounds stay out.
     color: "inherit",
+  },
+  ".cm-score::before": {
+    content: '""',
+    position: "absolute",
+    inset: "6px 0",
+    border: "1px solid var(--line)",
+    borderRadius: "6px",
+    pointerEvents: "none",
   },
   ".cm-score-tune + .cm-score-tune": { marginTop: "8px" },
   ".cm-score-bar": {
@@ -1490,11 +1499,19 @@ const scoreTheme = EditorView.theme({
     fontSize: "0.9em",
   },
   ".cm-score-warnings": {
-    margin: "2px 0 8px",
-    padding: "6px 10px",
-    borderLeft: "3px solid var(--warn-fg)",
+    position: "relative",
+    padding: "8px 10px 14px 13px",
     fontFamily: "system-ui, sans-serif",
     fontSize: "0.85em",
+  },
+  ".cm-score-warnings::before": {
+    content: '""',
+    position: "absolute",
+    left: "0",
+    top: "2px",
+    bottom: "8px",
+    borderLeft: "3px solid var(--warn-fg)",
+    pointerEvents: "none",
   },
   ".cm-score-warning-title": { fontWeight: "600" },
   ".cm-score-warning-list": { margin: "4px 0 0", padding: "0", listStyle: "none" },

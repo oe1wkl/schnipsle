@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- **Clicks below tables, scores and song sheets** (and now PDFs) landed on a line further down than the one clicked, more so the more of them came before it, so a click to edit or a ⌘-click on a link had to aim above the line. Clicks now land where you point.
 - **Undo of an interrupted import:** if Schnipsle quit or crashed while an import updated notes, undoing that import kept the import's version of a note it had just updated, as the import log did not name the earlier version yet. The earlier version now goes into the history, and into the log, before the note is changed, so undo gives it back. A note deleted or moved between the preview and the import is now reported as "changed here during the import", not as failed.
 
 ## [0.9.2] - 2026-12-06

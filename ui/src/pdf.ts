@@ -246,7 +246,7 @@ const observers = new WeakMap<HTMLElement, IntersectionObserver>();
 
 /** The width pages were last drawn at, in CSS pixels, for estimated heights. */
 let columnWidth = 576;
-/** The bar above the pages, the gap between pages and the block's margins, in CSS pixels. */
+/** The bar above the pages, the gap between pages and the block's padding, in CSS pixels. */
 const BAR = 26;
 const GAP = 8;
 const MARGINS = 12;
@@ -570,8 +570,10 @@ export function pdfPreview(focused: StateField<boolean>): Extension {
 }
 
 const pdfTheme = EditorView.theme({
+  // Padding, not margin: CodeMirror measures a block widget by its border
+  // box, and a margin would put every line below it out of place for clicks.
   ".cm-pdf": {
-    margin: "6px 0",
+    padding: "6px 0",
     maxWidth: "36rem",
     fontFamily: "system-ui, sans-serif",
     cursor: "text",
