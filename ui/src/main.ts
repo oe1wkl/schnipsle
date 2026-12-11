@@ -1795,8 +1795,6 @@ const settingsView = createSettings({
 // The iPhone has no menu: Settings sits in the bar there.
 void invoke<boolean>("exports_are_shared").then((mobile) => {
   ui.showSettings.hidden = !mobile;
-  // Files open with the system's app on the desktop only (`open_link`).
-  if (!mobile) pdfs.setOpener((url) => void openLink(url));
 });
 ui.showSettings.addEventListener("click", () => void settingsView.open());
 

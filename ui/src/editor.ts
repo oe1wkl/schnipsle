@@ -667,7 +667,8 @@ const theme = EditorView.theme({
   ".cm-frontmatter, .cm-frontmatter *": { color: "var(--muted)", fontSize: "0.9em" },
   ".cm-image img": { maxWidth: "100%", maxHeight: "24rem", verticalAlign: "bottom" },
   ".cm-image-missing": { color: "var(--muted)", fontStyle: "italic" },
-  ".cm-table": { overflowX: "auto", margin: "4px 0" },
+  // Padding, not margin: CodeMirror measures a block widget by its border box.
+  ".cm-table": { overflowX: "auto", padding: "4px 0" },
   ".cm-table table": { borderCollapse: "collapse", fontSize: "0.95em" },
   ".cm-table th, .cm-table td": {
     border: "1px solid var(--line)",

@@ -10,6 +10,7 @@
 // on the device that made it), like the desktop's vault.json. Builds before M1
 // kept it in UserDefaults; it is moved over the first time it is read.
 
+import QuickLook
 import SwiftRs
 import Tauri
 import UIKit
@@ -44,6 +45,21 @@ final class FolderPickerDelegate: NSObject, UIDocumentPickerDelegate {
   }
 }
 
+/// Gives Quick Look the one file to show.
+final class QuickLookSource: NSObject, QLPreviewControllerDataSource {
+  var url: URL?
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+    url == nil ? 0 : 1
+  }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int)
+    -> QLPreviewItem
+  {
+    (url ?? URL(fileURLWithPath: "/")) as NSURL
+  }
+}
+
 class VaultAccessPlugin: Plugin {
   /// Where builds before M1 kept the bookmark.
   private let legacyBookmarkKey = "schnipsle.vault.bookmark"
@@ -52,6 +68,7 @@ class VaultAccessPlugin: Plugin {
   /// The folder we currently hold security-scoped access to.
   private var activeURL: URL?
   private let folderFinder = DefaultFolder()
+  private let quickLookSource = QuickLookSource()
 
   /// Shows the folder picker; resolves `{ path }` or `{ path: null }` if cancelled.
   @objc public func pickFolder(_ invoke: Invoke) {
@@ -170,6 +187,25 @@ class VaultAccessPlugin: Plugin {
         controller.present(from: middle, in: view, animated: true, completionHandler: finished)
       } else {
         controller.present(animated: true, completionHandler: finished)
+      }
+    }
+  }
+
+  /// Shows a file of a note, such as a PDF it shows, in Quick Look, with every
+  /// page, search and sharing (ADR-0062 rule 5). Resolves once it is shown.
+  @objc public func quickLook(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PathArgs.self)
+    let url = URL(fileURLWithPath: args.path)
+    DispatchQueue.main.async {
+      guard let presenter = self.manager.viewController else {
+        invoke.reject("No view controller to present Quick Look")
+        return
+      }
+      self.quickLookSource.url = url
+      let controller = QLPreviewController()
+      controller.dataSource = self.quickLookSource
+      presenter.present(controller, animated: true) {
+        invoke.resolve()
       }
     }
   }

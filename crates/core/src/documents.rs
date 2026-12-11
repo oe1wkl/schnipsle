@@ -11,7 +11,7 @@
 //! [`Vault::with_linked_file`] gives it the path under file coordination.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use comrak::nodes::NodeValue;
 use comrak::{Arena, parse_document};
@@ -57,6 +57,16 @@ pub fn shown_documents(markdown: &str) -> Vec<String> {
 }
 
 impl Vault {
+    /// The file a link in the note at `note_path` points to, resolved as
+    /// [`Vault::read_linked_file`] resolves it, whether it is there, on this
+    /// device or only in iCloud; for asking iCloud to download it.
+    ///
+    /// # Errors
+    /// [`VaultError::InvalidPath`] as for [`Vault::read_linked_file`].
+    pub fn linked_file(&self, note_path: &str, link: &str) -> Result<PathBuf> {
+        Ok(self.full_path(&self.linked_path(note_path, link)?))
+    }
+
     /// Runs `f` with the path of the file a link in the note at `note_path`
     /// points to, under file coordination, for readers that open a file
     /// themselves, such as `PDFKit` (ADR-0062). The link is resolved as
@@ -145,6 +155,18 @@ mod tests {
             .with_linked_file("Papiere/n.md", "scan.pdf", |path| Ok(fs::read(path)?))
             .unwrap();
         assert_eq!(read, b"%PDF-1.4");
+        assert_eq!(
+            vault.linked_file("Papiere/n.md", "scan.pdf").unwrap(),
+            notes.join("Papiere/scan.pdf")
+        );
+        assert_eq!(
+            vault.linked_file("Papiere/n.md", "cloud.pdf").unwrap(),
+            notes.join("Papiere/cloud.pdf")
+        );
+        assert!(matches!(
+            vault.linked_file("Papiere/n.md", "https://example.com/x.pdf"),
+            Err(VaultError::InvalidPath(_))
+        ));
 
         let missing = vault.with_linked_file("Papiere/n.md", "gone.pdf", |_| Ok(()));
         assert!(

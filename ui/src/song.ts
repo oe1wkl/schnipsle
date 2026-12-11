@@ -475,11 +475,19 @@ export function songPreview(focused: StateField<boolean>): Extension {
 const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 
 const songTheme = EditorView.theme({
+  // No vertical margin on a block widget: CodeMirror measures its border box
+  // (see `.cm-score` in score.ts). The border is drawn inside the padding.
   ".cm-song": {
-    margin: "6px 0",
-    padding: "8px 12px 10px",
+    position: "relative",
+    padding: "15px 13px 17px",
+  },
+  ".cm-song::before": {
+    content: '""',
+    position: "absolute",
+    inset: "6px 0",
     border: "1px solid var(--line)",
     borderRadius: "6px",
+    pointerEvents: "none",
   },
   ".cm-song-bar": {
     display: "flex",
