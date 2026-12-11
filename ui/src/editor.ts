@@ -36,6 +36,7 @@ import {
 import type { SyntaxNode } from "@lezer/common";
 import { tags as t } from "@lezer/highlight";
 import { scorePreview } from "./score";
+import { type PdfHost, pdfHostOf, pdfPreview, shownPdf } from "./pdf";
 import { straightInCode } from "./code-typing";
 import { t as strings } from "./strings";
 import { forgetSongSheets, type SongHost, songHost, songPreview } from "./song";
@@ -282,6 +283,13 @@ function previewDecorations(view: EditorView): DecorationSet {
       enter: (node) => {
         const isEdited = edited(node.from, node.to);
         if (node.name === "Image") {
+          // A PDF shows as a block below its line (pdf.ts), or in place of a
+          // line it has to itself; beside other text its Markdown hides.
+          const pdf = shownPdf(state, node.node);
+          if (pdf) {
+            if (!pdf.alone && !isEdited) found.push(hide.range(node.from, node.to));
+            return false;
+          }
           // `![alt](url)` shows the image in place of the Markdown. On the line
           // being edited the Markdown shows too, with the image right after it,
           // so the image does not vanish under the cursor. A plugin may not
@@ -686,6 +694,7 @@ const modes: Record<EditorMode, Extension> = {
     tablePreview,
     songPreview(focused),
     scorePreview(focused),
+    pdfPreview(focused),
     syntaxHighlighting(liveStyle),
   ],
   source: [syntaxHighlighting(sourceStyle), sourceTheme],
@@ -707,6 +716,8 @@ export function createEditor(
     placeholderText?: string;
     /** Renders song sheets (format.md §5.7); without it they show as source. */
     songs?: SongHost;
+    /** Draws PDFs shown in the note (format.md §5.5); without it they show as Markdown. */
+    pdfs?: PdfHost;
   },
 ): NoteEditor {
   const mode = new Compartment();
@@ -732,6 +743,7 @@ export function createEditor(
         trackFocus,
         imageLoader.of(events.loadImage),
         events.songs ? songHost.of(events.songs) : [],
+        events.pdfs ? pdfHostOf(events.pdfs) : [],
         mode.of(modes[currentMode]),
         enabled.of(enabledExtension(isEnabled)),
         placeholder(events.placeholderText ?? strings.editor.selectNote),

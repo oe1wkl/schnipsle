@@ -20,10 +20,11 @@ Neither ran PDF JavaScript, followed a link or reached the network. Both draw te
 
 PDFKit draws a PDF's pages on the native side, and the note shows them as pictures. pdf.js is not part of the app.
 
-1. **Which links:** an image whose destination resolves to a file in the vault ending in `.pdf` (case ignored) is shown as a PDF; every other link to a PDF stays a link. The rule goes into format.md §5.5, with fixtures, when this is built.
+1. **Which links:** an image whose destination resolves to a file in the vault ending in `.pdf` (case ignored) is shown as a PDF; every other link to a PDF stays a link. The rule goes into format.md §5.5, with fixtures, when this is built. A PDF added to a note (dropped, pasted or chosen) is linked with the image syntax, as a picture is, so it shows; taking away the `!` leaves a link (asked for by the owner on 2026-12-10, after trying it).
 2. **Drawing** (`schnipsle-apple`, through `objc2-pdf-kit` and `objc2-core-graphics`, ADR-0015):
    - `PDFDocument` opens the file; `drawWithBox:toContext:` draws a page's crop box into a bitmap of the width asked for, on white; ImageIO encodes it.
-   - JPEG (quality 0.85) for a page that draws a picture, PNG for the others, told from the page's resources. The exact test and its fixtures are settled when built.
+   - JPEG (quality 0.85) for a page that draws a picture, PNG for the others, told from the page's resources. Settled when built (2026-12-10): a picture is an image XObject named by the page, inherited from the page tree, or in a form up to three deep, with 8 bits or more per component, not an image mask, and at least a quarter of the page's area in pixels at 72 per inch. A logo stays PNG, and so does a one-bit scan, which PNG keeps sharp and small. Tested with PDFs the tests write (`pdf_pages.rs`).
+   - A page is drawn at most 3072 pixels wide and with at most 12 million pixels; a very tall page is drawn narrower.
    - Every call runs inside an autorelease pool, on the command's own thread; nothing waits on the main thread, on the Mac or the iPhone.
 3. **Commands** (`src-tauri`, `async`): `pdf_info(notePath, link)` gives the page count and each page's size; `pdf_page(notePath, link, page, width)` gives one page as picture bytes. Both resolve the link as `read_linked_file` does, and a file that is not on the device is refused with `NotDownloaded` before anything reads it.
 4. **In the editor** (ADR-0007): a block widget from a `StateField`, as scores have:

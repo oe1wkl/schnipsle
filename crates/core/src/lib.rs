@@ -14,6 +14,7 @@ pub mod coordination;
 pub mod dates;
 pub mod default_vault;
 pub mod diff;
+pub mod documents;
 mod flat_yaml;
 pub mod front_matter;
 pub mod history;

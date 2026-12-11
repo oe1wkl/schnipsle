@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-12-10T17:00:00+01:00
 ---
 
 # Notes and pictures
@@ -61,7 +61,13 @@ Pictures that are next to a note in the folder `notes`, linked by a path from th
 
 ### Other files
 
-Drop a PDF, a recording or any other file onto a note, and Schnipsle keeps it in `attachments` as well, with a link to it in the note: `[datasheet.pdf](../attachments/…)`. On the Mac, ⌘-click on the link opens the file in the app it belongs to.
+Drop a recording, a spreadsheet or any other file onto a note, and Schnipsle keeps it in `attachments` as well, with a link to it in the note: `[budget.numbers](../attachments/…)`. On the Mac, ⌘-click on the link opens the file in the app it belongs to.
+
+### PDFs in a note
+
+Paste or drop a PDF onto a note, and Schnipsle keeps it in `attachments` like a picture and shows it in the note, linked like a picture with an exclamation mark in front: `![Invoice March](../attachments/…pdf)`. You see its first page with its name and the number of pages. **All pages** shows every page, one below the other, and **First page only** goes back to the first. On the Mac, **Open** opens the PDF in Preview, or in the app it belongs to. Without the exclamation mark the PDF stays a link, `[Invoice March](../attachments/…pdf)`, which ⌘-click opens on the Mac.
+
+The Mac and the iPhone draw the pages themselves; the PDF stays as it is, and the text of its pages cannot be selected in the note. A PDF that is only in iCloud is shown once it is on the device. One protected by a password shows only its name.
 
 Pictures in HEIC, the format of the iPhone's camera, are kept as they are. Exports turn them into JPEG, as most programs other than Apple's cannot show HEIC. See [Export](export.md).
 
