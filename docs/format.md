@@ -1,9 +1,9 @@
 # Vault File Format Specification
 
 - Format version: **1** (draft)
-- Spec revision: 0.22, 2026-12-10 (§5.5 an image whose destination is a PDF shows the PDF in the note; 0.21: §12.4 rule 5 entries of one run with the same `id` are told apart by their paths; 0.20: §13.3 rule 11 an archive's entries outside `notes/`, `attachments/` and `.notesapp/`, and a `__MACOSX/` folder beside its folder, are skipped and named, not refused; 0.19: §13 archives, with `archive.yaml` in §1 and the source `schnipsle-archive` in §12.2; 0.18: §4 `id` and `created` written back when a change made elsewhere removes them; 0.17: §12.1 rule 5 tags added to every note of an import, §12.2 `tags` in the import log; 0.16: §7 how `settings.yaml` is written; 0.15: §5.7 rule 6 names the vault default `chord_notation`; 0.14: §5.2 a first heading of any level gives the title; 0.13: §12.4 rule 4 notes an undo cannot change; 0.12: §12.1 rule 7 the source's title as a heading; 0.11: §12.1 rule 6 notes from the source's trash; 0.10: §12 imported notes, import log, re-import and undo; 0.9: §9 reading and writing smart folders; 0.8: §7 retention settings; 0.7: §5.5 relative links are kept working when a note moves; 0.6: §8 `original_path` is relative to the vault root; 0.5: §8 trash names for notes without `id` and for collisions; 0.4: §5.3 refined by the first implementation, §5.6 music notation, §5.7 lyrics with chords)
+- Spec revision: 0.23, 2026-12-11 (§6 the text of an attachment in a sidecar `<file>.txt`, §13 archives carry it; 0.22: §5.5 an image whose destination is a PDF shows the PDF in the note; 0.21: §12.4 rule 5 entries of one run with the same `id` are told apart by their paths; 0.20: §13.3 rule 11 an archive's entries outside `notes/`, `attachments/` and `.notesapp/`, and a `__MACOSX/` folder beside its folder, are skipped and named, not refused; 0.19: §13 archives, with `archive.yaml` in §1 and the source `schnipsle-archive` in §12.2; 0.18: §4 `id` and `created` written back when a change made elsewhere removes them; 0.17: §12.1 rule 5 tags added to every note of an import, §12.2 `tags` in the import log; 0.16: §7 how `settings.yaml` is written; 0.15: §5.7 rule 6 names the vault default `chord_notation`; 0.14: §5.2 a first heading of any level gives the title; 0.13: §12.4 rule 4 notes an undo cannot change; 0.12: §12.1 rule 7 the source's title as a heading; 0.11: §12.1 rule 6 notes from the source's trash; 0.10: §12 imported notes, import log, re-import and undo; 0.9: §9 reading and writing smart folders; 0.8: §7 retention settings; 0.7: §5.5 relative links are kept working when a note moves; 0.6: §8 `original_path` is relative to the vault root; 0.5: §8 trash names for notes without `id` and for collisions; 0.4: §5.3 refined by the first implementation, §5.6 music notation, §5.7 lyrics with chords)
 - Status: Draft — becomes normative when M1 ships
-- Related: ADR-0004, ADR-0008, ADR-0009, ADR-0011, ADR-0013, ADR-0014, ADR-0012, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0020, ADR-0026, ADR-0030, ADR-0039, ADR-0044, ADR-0061, ADR-0062
+- Related: ADR-0004, ADR-0008, ADR-0009, ADR-0011, ADR-0013, ADR-0014, ADR-0012, ADR-0016, ADR-0017, ADR-0018, ADR-0019, ADR-0020, ADR-0026, ADR-0030, ADR-0039, ADR-0044, ADR-0061, ADR-0062, ADR-0063
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as described in RFC 2119.
 
@@ -223,7 +223,12 @@ Rules:
 - Stored at `attachments/<h0h1>/<sha256-hex>.<ext>`, where `<h0h1>` are the first two hex digits of the SHA-256 of the file content and `<ext>` is the lowercased original extension.
 - Identical content is stored once.
 - Original metadata MAY be stored in a sidecar `attachments/<h0h1>/<sha256-hex>.<ext>.yaml` (`name`, `mime`, `added`).
-- An attachment MAY be deleted only if no note in `notes/`, no snapshot in `history/` and no note in `trash/` references it.
+- The text of an attachment MAY be stored in a sidecar `attachments/<h0h1>/<sha256-hex>.<ext>.txt`, so that a device can search it without the attachment (ADR-0063):
+  1. It holds the text and nothing else: UTF-8 without a byte order mark, NFC, lines ending in LF, pages separated by a form feed (U+000C). For a PDF, the text of each page is the page's text layer.
+  2. It MUST be written only if there is none (§10), and MUST NOT be changed afterwards: the attachment does not change, so neither does its text. A writer MUST NOT write one without text (empty, or only whitespace and form feeds); an attachment without text gets none, so that a later way, such as OCR, can still write one. If two writers each wrote one before seeing the other's, either MAY be kept.
+  3. The text MAY come from the attachment's own text (a PDF's text layer), from OCR, or from the program the attachment was imported from (§12.1).
+  4. Readers SHOULD find a note by the text of the attachments it links to (§5.5), shown or not, ranked below its own text. A text file that is not valid UTF-8 MAY be ignored.
+- An attachment MAY be deleted only if no note in `notes/`, no snapshot in `history/` and no note in `trash/` references it. Its sidecars are deleted with it.
 
 ## 7. Version history
 
@@ -280,7 +285,7 @@ The query syntax is defined in the user manual: [Query language](manual/notes/sc
 
 ## 11. Conformance tests
 
-Fixtures in `tests/fixtures/format/` cover every MUST rule in this document, in particular all tag examples in §5.3 and the music rules in §5.6 (fragment without `X:`, multi-voice score, lyrics indexing, `#` inside an `abc` block) and §5.7 (chord placement, every directive, transposition in both note namings, unknown directives preserved; golden files in `tests/fixtures/format/5.6-index/`, `5.7-index/` and `5.7-render/`). The import log rules of §12.2–§12.4 are covered by `tests/fixtures/format/12-import-log/` (a finished run, a re-import, an undone run with a kept note, an interrupted run, a newer format, and in `one-id-twice/` a vault with a run that wrote two notes with one `id`, one deleted and one in the trash); sample exports for §12.1 are in `tests/fixtures/import/<source>/`. PDFs shown in a note (§5.5) are covered by `tests/fixtures/format/5.5-pdf/`. The archive rules of §13 are covered by `tests/fixtures/format/13-archive/` (manifests, an unpacked archive, and a vault before and after its import). A change to this spec without matching fixtures is incomplete.
+Fixtures in `tests/fixtures/format/` cover every MUST rule in this document, in particular all tag examples in §5.3 and the music rules in §5.6 (fragment without `X:`, multi-voice score, lyrics indexing, `#` inside an `abc` block) and §5.7 (chord placement, every directive, transposition in both note namings, unknown directives preserved; golden files in `tests/fixtures/format/5.6-index/`, `5.7-index/` and `5.7-render/`). The import log rules of §12.2–§12.4 are covered by `tests/fixtures/format/12-import-log/` (a finished run, a re-import, an undone run with a kept note, an interrupted run, a newer format, and in `one-id-twice/` a vault with a run that wrote two notes with one `id`, one deleted and one in the trash); sample exports for §12.1 are in `tests/fixtures/import/<source>/`. PDFs shown in a note (§5.5) are covered by `tests/fixtures/format/5.5-pdf/`, and the text of attachments (§6) by `tests/fixtures/format/6-document-text/` (a PDF with its text file, one without text and without one, and what a search finds). The archive rules of §13 are covered by `tests/fixtures/format/13-archive/` (manifests, an unpacked archive, and a vault before and after its import). A change to this spec without matching fixtures is incomplete.
 
 ## 12. Imports
 
@@ -372,7 +377,7 @@ A Schnipsle archive holds notes of a vault with their attachments and, if chosen
    ```text
    <name>/
      notes/…                 the chosen notes, each at its path in the vault
-     attachments/…           the attachments (§6) they link to, with their sidecars
+     attachments/…           the attachments (§6) they link to, with their sidecars (`.yaml`, `.txt`)
      .notesapp/
        vault.yaml            a new id (§2)
        archive.yaml          the manifest (§13.2)
@@ -427,7 +432,7 @@ Importing an archive (a zip file as in §13.1, or a folder unpacked from one) wr
 4. **A note without a valid `id`** (a file another program put in the vault) gets front matter as when the app first writes a note (§3): a new `id`, and `created` and `modified` set to the time of the import. That is the only change made to it. It is then added as in rule 2.1. Its log entry's `source_id` is `path:` followed by its path below the archive's `notes/`. It is skipped if the latest entry with that `source_id`, in a log of source `schnipsle-archive` that is not undone, is there.
 5. **The archive's trash:** a trashed note whose `id` neither the vault's notes nor its trash has is moved into the vault's trash with its `.yaml` (§8). The log lists it as `added`, and undo leaves it there (§12.1 rule 6).
 6. **History:** for every note of the archive and of its trash with a valid `id`, each snapshot the vault's `history/<id>/` lacks is copied. A snapshot whose name is taken by different content is stored under the next free `-n` name (§7). Snapshots are never replaced.
-7. **Attachments:** each attachment the vault lacks is copied with its sidecar; a sidecar is copied only if the vault lacks it. An existing file MUST NOT be replaced. An attachment whose content does not match its name (§6) MUST NOT be copied, and the report names it.
+7. **Attachments:** each attachment the vault lacks is copied with its sidecars (§6); a sidecar is copied only if the vault lacks it. An existing file MUST NOT be replaced. An attachment whose content does not match its name (§6) MUST NOT be copied, and the report names it.
 8. **Smart folders:** a folder of the archive's `smart-folders.yaml` whose `id` the vault has is skipped; any other is added at the end, with ` 2`, ` 3`, … appended to its name if the name is taken, written under §9 rule 7. The archive's `vault.yaml`, `settings.yaml` and `import-log/` MUST NOT be imported.
 9. **Log:** the run's import log (§12.2) has `source: schnipsle-archive`, `input` the archive's name, and in each entry `source_id` equal to the note's `id` in the archive (rule 4 for a note without one). It has no `tags`.
 10. **Undo** follows §12.4, which tells notes with the same `id` apart by the paths the run wrote them to (rule 5). Copied snapshots and attachments, and notes the import moved into the trash, stay.

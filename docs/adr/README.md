@@ -76,3 +76,4 @@ This folder records every significant architectural decision of the project, one
 | [0060](0060-the-manual-update-offers-only-text-that-changed.md) | The manual update offers a changed note only text that changed | Accepted | 2026-12-05 |
 | [0061](0061-the-schnipsle-archive.md) | The Schnipsle archive: a vault in a zip file, imported with its ids | Accepted | 2026-12-08 |
 | [0062](0062-pdf-pages-drawn-by-pdfkit.md) | PDF pages in notes, drawn by PDFKit and shown as pictures | Accepted | 2026-12-10 |
+| [0063](0063-the-text-of-documents-beside-the-attachment.md) | The text of documents, stored once beside the attachment | Proposed | 2026-12-11 |

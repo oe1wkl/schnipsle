@@ -183,4 +183,117 @@ mod tests {
             "{cloud:?}"
         );
     }
+
+    /// Files below `dir`, as paths relative to `root` with `/`.
+    fn files_below(root: &Path, dir: &Path, found: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files_below(root, &path, found);
+            } else {
+                let relative = path.strip_prefix(root).unwrap();
+                found.push(relative.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+
+    /// The text files of format.md §6 (ADR-0063) until the app reads and
+    /// writes them: the fixture follows the rules, and `searches.yaml` agrees
+    /// with its notes and text files.
+    #[test]
+    fn the_text_fixture_follows_the_format() {
+        use std::collections::BTreeSet;
+        use unicode_normalization::is_nfc;
+        use yaml_rust2::YamlLoader;
+
+        use crate::attachments::attachment_hash;
+        use crate::index::analyze;
+        use crate::vault::sha256_hex;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/format/6-document-text");
+        let mut files = Vec::new();
+        files_below(&root, &root, &mut files);
+        files.sort();
+
+        let mut texts = std::collections::HashMap::new();
+        for file in files.iter().filter(|f| f.starts_with("attachments/")) {
+            if let Some(hash) = attachment_hash(file) {
+                assert_eq!(
+                    sha256_hex(&fs::read(root.join(file)).unwrap()),
+                    hash,
+                    "{file}"
+                );
+                continue;
+            }
+            let Some(attachment) = file.strip_suffix(".txt") else {
+                assert!(
+                    file.strip_suffix(".yaml")
+                        .is_some_and(|a| attachment_hash(a).is_some()),
+                    "{file} is neither attachment nor sidecar"
+                );
+                continue;
+            };
+            assert!(
+                attachment_hash(attachment).is_some(),
+                "{file} has no attachment"
+            );
+            assert!(
+                files.iter().any(|f| f == attachment),
+                "{file} has no attachment"
+            );
+            let bytes = fs::read(root.join(file)).unwrap();
+            assert!(
+                !bytes.starts_with(b"\xEF\xBB\xBF"),
+                "{file}: byte order mark"
+            );
+            let text = String::from_utf8(bytes).expect("UTF-8");
+            assert!(is_nfc(&text), "{file}: not NFC");
+            assert!(!text.contains('\r'), "{file}: line endings other than LF");
+            assert!(
+                text.chars().any(|c| !c.is_whitespace()),
+                "{file}: a text file without text"
+            );
+            texts.insert(attachment.to_owned(), text.to_lowercase());
+        }
+        // The invoice has its text, two pages; the drawing has no text and no file.
+        let invoice =
+            "attachments/d7/d7722ea22d04ddfd70c3324d4f086d6fe33b76d42510335ce76df47bf8a18ee4.pdf";
+        assert_eq!(texts.keys().collect::<Vec<_>>(), [invoice]);
+        assert_eq!(texts[invoice].matches('\u{c}').count(), 1);
+
+        let notes: Vec<(String, String, Vec<String>)> = files
+            .iter()
+            .filter(|f| f.starts_with("notes/"))
+            .map(|path| {
+                let facts = analyze(path, &fs::read_to_string(root.join(path)).unwrap());
+                let own = format!("{}\n{}", facts.title, facts.body).to_lowercase();
+                (path.clone(), own, facts.files)
+            })
+            .collect();
+        let searches = fs::read_to_string(root.join("searches.yaml")).unwrap();
+        let searches = YamlLoader::load_from_str(&searches).unwrap();
+        let searches = searches[0].as_vec().unwrap();
+        assert!(!searches.is_empty());
+        for search in searches {
+            let query = search["query"].as_str().unwrap();
+            let expected: BTreeSet<String> = search["notes"]
+                .as_vec()
+                .unwrap()
+                .iter()
+                .map(|n| format!("notes/{}", n.as_str().unwrap()))
+                .collect();
+            let found: BTreeSet<String> = notes
+                .iter()
+                .filter(|(_, own, linked)| {
+                    own.contains(query)
+                        || linked
+                            .iter()
+                            .any(|f| texts.get(f).is_some_and(|t| t.contains(query)))
+                })
+                .map(|(path, _, _)| path.clone())
+                .collect();
+            assert_eq!(found, expected, "{query}");
+        }
+    }
 }
