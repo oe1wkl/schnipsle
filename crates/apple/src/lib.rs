@@ -12,7 +12,8 @@
 //! [`print_document`] the print panel for a PDF (ADR-0059), and
 //! [`ask_before_terminating`] holds back quitting until the open note is saved
 //! (ADR-0042).
-//! [`pdf_info`] and [`pdf_page`] draw a PDF's pages for its note (ADR-0062).
+//! [`pdf_info`] and [`pdf_page`] draw a PDF's pages for its note, and on macOS
+//! [`quick_look`] shows it in the Quick Look panel (ADR-0062).
 //! [`convert_picture`] turns a picture many programs cannot show into one they can
 //! (ADR-0027), and [`is_turned`] tells one that only its orientation turns upright
 //! (ADR-0028).
@@ -50,6 +51,8 @@ mod print_panel;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod process;
 #[cfg(target_os = "macos")]
+mod quick_look;
+#[cfg(target_os = "macos")]
 mod share;
 #[cfg(target_os = "macos")]
 mod terminate;
@@ -78,6 +81,8 @@ pub use presenter::VaultPresenter;
 pub use print_panel::print_document;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use process::{Footprint, device_model, footprint, system_version};
+#[cfg(target_os = "macos")]
+pub use quick_look::quick_look;
 #[cfg(target_os = "macos")]
 pub use share::share_files;
 #[cfg(target_os = "macos")]

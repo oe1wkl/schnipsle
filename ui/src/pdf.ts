@@ -37,16 +37,30 @@ export interface PdfHost {
   info(url: string): Promise<PdfInfo>;
   /** The page sizes once `info` has them, for the editor's heights. */
   known(url: string): PdfInfo | undefined;
-  /** Calls `listener` when a PDF's page sizes arrive; returns the way to stop. */
-  onInfo(listener: () => void): () => void;
+  /**
+   * Calls `listener` when a PDF's page sizes arrive or a download starts or
+   * gives up; returns the way to stop.
+   */
+  onChange(listener: () => void): () => void;
   /** Page `index` (from 0), `width` pixels wide, as an object URL. */
   page(url: string, index: number, width: number): Promise<string>;
   /** Whether all pages show; kept while the note stays open. */
   expanded(url: string): boolean;
   setExpanded(url: string, all: boolean): void;
-  /** Opens the PDF with the system's viewer; `null` where that cannot be done. */
-  opener(): ((url: string) => void) | null;
+  /** Shows the PDF in Quick Look (ADR-0062 rule 5). */
+  quickLook(url: string): Promise<void>;
+  /**
+   * Asks iCloud for a PDF that is not on this device, then asks for its page
+   * sizes again until they come or it gives up (ADR-0062 rule 6).
+   */
+  download(url: string): Promise<void>;
+  /** Whether a download asked for is still awaited. */
+  downloading(url: string): boolean;
 }
+
+/** How often, and how many times, a PDF asked for from iCloud is looked for: five minutes. */
+const DOWNLOAD_EVERY = 2000;
+const DOWNLOAD_TRIES = 150;
 
 /**
  * Whether an image with the destination `link`, as written, shows a PDF
@@ -106,39 +120,43 @@ function pictureType(bytes: ArrayBuffer): string {
  * A failure is kept too, as for pictures, so moving the cursor does not ask
  * again; opening the note again does.
  */
-export function createPdfCache(notePath: () => string | null): PdfHost & {
-  forget(): void;
-  setOpener(open: ((url: string) => void) | null): void;
-} {
+export function createPdfCache(notePath: () => string | null): PdfHost & { forget(): void } {
   let infos = new Map<string, Promise<PdfInfo>>();
   let known = new Map<string, PdfInfo>();
   let pages = new Map<string, Promise<string>>();
   let expanded = new Set<string>();
-  let open: ((url: string) => void) | null = null;
+  let downloads = new Set<string>();
   const listeners = new Set<() => void>();
+  const changed = (): void => {
+    for (const listener of listeners) listener();
+  };
+  const noNote = (): Promise<never> => Promise.reject(new Error("no note open"));
+
+  const info = (url: string): Promise<PdfInfo> => {
+    const path = notePath();
+    if (path === null) return noNote();
+    let found = infos.get(url);
+    if (!found) {
+      const asked = infos;
+      found = invoke<PdfInfo>("pdf_info", { notePath: path, link: url });
+      infos.set(url, found);
+      found.then(
+        (sizes) => {
+          if (asked !== infos) return; // another note opened meanwhile
+          known.set(url, sizes);
+          downloads.delete(url);
+          changed();
+        },
+        () => undefined,
+      );
+    }
+    return found;
+  };
 
   return {
-    info(url) {
-      const path = notePath();
-      if (path === null) return Promise.reject(new Error("no note open"));
-      let info = infos.get(url);
-      if (!info) {
-        const asked = infos;
-        info = invoke<PdfInfo>("pdf_info", { notePath: path, link: url });
-        infos.set(url, info);
-        info.then(
-          (found) => {
-            if (asked !== infos) return; // another note opened meanwhile
-            known.set(url, found);
-            for (const listener of listeners) listener();
-          },
-          () => undefined,
-        );
-      }
-      return info;
-    },
+    info,
     known: (url) => known.get(url),
-    onInfo(listener) {
+    onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
@@ -163,10 +181,36 @@ export function createPdfCache(notePath: () => string | null): PdfHost & {
       if (all) expanded.add(url);
       else expanded.delete(url);
     },
-    opener: () => open,
-    setOpener(opener) {
-      open = opener;
+    quickLook(url) {
+      const path = notePath();
+      if (path === null) return noNote();
+      return invoke("pdf_quick_look", { notePath: path, link: url });
     },
+    async download(url) {
+      const path = notePath();
+      if (path === null) return noNote();
+      await invoke("download_linked_file", { notePath: path, link: url });
+      const asked = infos;
+      downloads.add(url);
+      changed();
+      let tries = 0;
+      const lookAgain = (): void => {
+        if (asked !== infos) return; // another note opened meanwhile
+        infos.delete(url); // the failure kept from before
+        // Once the sizes come, `info` ends the download and builds the block again.
+        info(url).catch((e: unknown) => {
+          if (asked !== infos) return;
+          if (errorOf(e).kind === "notDownloaded" && ++tries < DOWNLOAD_TRIES) {
+            window.setTimeout(lookAgain, DOWNLOAD_EVERY);
+          } else {
+            downloads.delete(url);
+            changed();
+          }
+        });
+      };
+      window.setTimeout(lookAgain, DOWNLOAD_EVERY);
+    },
+    downloading: (url) => downloads.has(url),
     forget() {
       for (const page of pages.values()) {
         page.then(
@@ -180,6 +224,7 @@ export function createPdfCache(notePath: () => string | null): PdfHost & {
       known = new Map();
       pages = new Map();
       expanded = new Set();
+      downloads = new Set();
     },
   };
 }
@@ -223,6 +268,7 @@ function estimatedHeight(host: PdfHost, url: string): number {
 class PdfWidget extends WidgetType {
   private readonly height: number;
   private readonly all: boolean;
+  private readonly fetching: boolean;
 
   constructor(
     private readonly url: string,
@@ -232,6 +278,7 @@ class PdfWidget extends WidgetType {
     super();
     this.height = estimatedHeight(host, url);
     this.all = host.expanded(url);
+    this.fetching = host.downloading(url);
   }
 
   override eq(other: PdfWidget): boolean {
@@ -240,7 +287,8 @@ class PdfWidget extends WidgetType {
       other.name === this.name &&
       other.host === this.host &&
       other.height === this.height &&
-      other.all === this.all
+      other.all === this.all &&
+      other.fetching === this.fetching
     );
   }
 
@@ -270,16 +318,13 @@ class PdfWidget extends WidgetType {
       this.host.setExpanded(this.url, !this.all);
       view.dispatch({ effects: pdfChanged.of(null) });
     });
-    bar.append(title, count, toggle);
-    const open = this.host.opener();
-    if (open) {
-      const openButton = button(words.open);
-      openButton.title = words.openTitle;
-      openButton.addEventListener("click", () => {
-        open(this.url);
-      });
-      bar.append(openButton);
-    }
+    const look = button(words.quickLook);
+    look.title = words.quickLookTitle;
+    look.hidden = true;
+    const fetch = button(words.download);
+    fetch.hidden = true;
+    fetch.disabled = this.fetching;
+    bar.append(title, count, toggle, look, fetch);
 
     const pages = document.createElement("div");
     pages.className = "cm-pdf-pages";
@@ -288,11 +333,32 @@ class PdfWidget extends WidgetType {
     problem.hidden = true;
     box.append(bar, pages, problem);
 
+    const say = (text: string): void => {
+      problem.textContent = text;
+      problem.hidden = false;
+      view.requestMeasure();
+    };
+    look.addEventListener("click", () => {
+      this.host.quickLook(this.url).catch((e: unknown) => {
+        say(words.failed(this.name, errorOf(e).message));
+      });
+    });
+    fetch.addEventListener("click", () => {
+      fetch.disabled = true;
+      // A new block shows "Downloading…" once the download is asked for.
+      this.host.download(this.url).catch((e: unknown) => {
+        fetch.disabled = false;
+        say(words.failed(this.name, errorOf(e).message));
+      });
+    });
+
     const fail = (e: unknown): void => {
       const err = errorOf(e);
       problem.textContent =
         err.kind === "notDownloaded"
-          ? words.notDownloaded(this.name)
+          ? this.fetching
+            ? words.downloading(this.name)
+            : words.notDownloaded(this.name)
           : err.kind === "notFound" || err.kind === "invalidPath"
             ? words.missing(this.name)
             : err.kind === "locked"
@@ -305,6 +371,9 @@ class PdfWidget extends WidgetType {
       problem.hidden = false;
       count.hidden = true;
       toggle.hidden = true;
+      // Quick Look asks for a password itself; a PDF only in iCloud can be fetched.
+      look.hidden = err.kind !== "locked";
+      fetch.hidden = err.kind !== "notDownloaded";
       pages.replaceChildren();
       view.requestMeasure();
     };
@@ -354,7 +423,7 @@ class PdfWidget extends WidgetType {
       });
     };
 
-    this.host.info(this.url).then((info) => {
+    const show = (info: PdfInfo): void => {
       if (info.locked) {
         fail({ kind: "locked" });
         return;
@@ -365,8 +434,14 @@ class PdfWidget extends WidgetType {
       }
       count.textContent = words.pages(info.pages.length);
       toggle.hidden = info.pages.length < 2;
+      look.hidden = false;
       draw(info);
-    }, fail);
+    };
+    // Known sizes draw at once: the editor measures the block as soon as it
+    // is in the page, and must not take it for its bar alone.
+    const known = this.host.known(this.url);
+    if (known) show(known);
+    else this.host.info(this.url).then(show, fail);
     return box;
   }
 
@@ -453,11 +528,14 @@ function pdfDecorations(state: EditorState, hasFocus: boolean): DecorationSet {
   return Decoration.set(found, true);
 }
 
-/** Builds the blocks again when page sizes arrive, a frame later and once for many. */
+/**
+ * Builds the blocks again when page sizes arrive or a download starts or
+ * gives up, a frame later and once for many.
+ */
 const sizesArrive = ViewPlugin.define((view) => {
   const host = view.state.facet(pdfHost);
   let frame = 0;
-  const stop = host?.onInfo(() => {
+  const stop = host?.onChange(() => {
     if (frame !== 0) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -525,6 +603,7 @@ const pdfTheme = EditorView.theme({
     color: "var(--fg)",
     cursor: "pointer",
   },
+  ".cm-pdf-button:disabled": { opacity: "0.5", cursor: "default" },
   ".cm-pdf-button[aria-pressed='true']": {
     background: "var(--accent)",
     borderColor: "var(--accent)",

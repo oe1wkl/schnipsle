@@ -1239,6 +1239,8 @@ pub fn run() {
             read_linked_file,
             documents::pdf_info,
             documents::pdf_page,
+            documents::pdf_quick_look,
+            documents::download_linked_file,
             open_link,
             stray_notes,
             move_stray_notes,

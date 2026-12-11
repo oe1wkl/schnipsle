@@ -131,6 +131,7 @@ const expandedPdfs = new Set<string>();
 const failure = (kind: string): Error =>
   Object.assign(new Error(kind), { kind, currentHash: null });
 const knownPdfs = new Map<string, PdfInfo>();
+const fetching = new Set<string>();
 const pdfListeners = new Set<() => void>();
 const pdfs: PdfHost = {
   info: (url) => {
@@ -150,7 +151,7 @@ const pdfs: PdfHost = {
     });
   },
   known: (url) => knownPdfs.get(url),
-  onInfo: (listener) => {
+  onChange: (listener) => {
     pdfListeners.add(listener);
     return () => pdfListeners.delete(listener);
   },
@@ -186,9 +187,22 @@ const pdfs: PdfHost = {
     if (all) expandedPdfs.add(url);
     else expandedPdfs.delete(url);
   },
-  opener: () => (url) => {
-    status.textContent = `Open PDF: ${url}`;
+  quickLook: (url) => {
+    status.textContent = `Quick Look: ${url}`;
+    return Promise.resolve();
   },
+  download: (url) => {
+    // The pretend iCloud has the file three seconds later.
+    fetching.add(url);
+    for (const listener of pdfListeners) listener();
+    window.setTimeout(() => {
+      PDFS[url] = { pages: [{ width: 595, height: 842 }], locked: false };
+      fetching.delete(url);
+      void pdfs.info(url);
+    }, 3000);
+    return Promise.resolve();
+  },
+  downloading: (url) => fetching.has(url),
 };
 
 const DRAWING = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80">

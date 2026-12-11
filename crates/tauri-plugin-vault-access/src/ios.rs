@@ -170,4 +170,14 @@ impl<R: Runtime> VaultAccess<R> {
         self.0
             .run_mobile_plugin::<()>("download", PathArgs { path })
     }
+
+    /// Shows the file at `path` in Quick Look (`QLPreviewController`), such
+    /// as a PDF a note shows (ADR-0062 rule 5). Returns once it is shown.
+    ///
+    /// # Errors
+    /// If there is nothing to show it from.
+    pub fn quick_look(&self, path: &str) -> Result<(), tauri::plugin::mobile::PluginInvokeError> {
+        self.0
+            .run_mobile_plugin::<()>("quickLook", PathArgs { path })
+    }
 }
