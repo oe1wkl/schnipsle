@@ -1,6 +1,6 @@
 # ADR-0063: The text of documents, stored once beside the attachment
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 - Deciders: Willi Kraml
 - Related: F-09, F-15, F-21, F-22, N-03, ADR-0009, ADR-0050, ADR-0061, ADR-0062, format.md §6
