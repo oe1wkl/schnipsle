@@ -282,10 +282,11 @@
             id="add-image"
             type="button"
             class="small"
-            data-text="note.image"
+            data-text="note.insert"
+            data-title="note.insertTitle"
             disabled
           ></button>
-          <input id="image-file" type="file" accept="image/*" multiple hidden />
+          <input id="image-file" type="file" multiple hidden />
           <button
             id="add-music"
             type="button"
@@ -320,6 +321,31 @@
           <span class="spacer"></span>
           <button id="quit-anyway" type="button" class="danger" data-text="quit.anyway"></button>
           <button id="quit-cancel" type="submit" data-text="common.cancel" autofocus></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="insert-dialog" aria-labelledby="insert-title" aria-describedby="insert-text">
+      <form method="dialog" class="folder-form">
+        <h2 id="insert-title"></h2>
+        <p id="insert-text"></p>
+        <div class="folder-buttons">
+          <button id="insert-cancel" type="submit" data-text="common.cancel"></button>
+          <span class="spacer"></span>
+          <button id="insert-as-link" type="button" data-text="insert.asLink"></button>
+          <button id="insert-as-text" type="button" data-text="insert.asText" autofocus></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="capture-dialog" aria-labelledby="capture-title" aria-describedby="capture-text">
+      <form method="dialog" class="folder-form">
+        <h2 id="capture-title"></h2>
+        <p id="capture-text"></p>
+        <div class="folder-buttons">
+          <span class="spacer"></span>
+          <button id="capture-cancel" type="submit" data-text="common.cancel"></button>
+          <button id="capture-yes" type="button" data-text="capture.makeThem" autofocus></button>
         </div>
       </form>
     </dialog>
@@ -694,6 +720,18 @@
               </select>
             </label>
             <p id="settings-chords-note" class="muted" hidden></p>
+            <label>
+              <span data-text="settings.captureTag"></span>
+              <input
+                id="settings-capture-tag"
+                type="text"
+                size="16"
+                autocapitalize="off"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+            <p id="settings-capture-tag-note" class="muted"></p>
           </div>
           <p id="settings-vault-error" class="folder-error" role="alert" hidden></p>
         </section>

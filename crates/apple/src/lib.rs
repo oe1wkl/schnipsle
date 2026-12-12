@@ -29,6 +29,8 @@
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod anchors;
+#[cfg(target_os = "macos")]
+mod clipboard;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod coordinator;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -61,6 +63,8 @@ mod versions;
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use anchors::{AnchorText, FoundLine, find_anchors};
+#[cfg(target_os = "macos")]
+pub use clipboard::{Clipboard, ClipboardPicture, read_clipboard};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use coordinator::FileCoordinator;
 #[cfg(any(target_os = "macos", target_os = "ios"))]

@@ -11,6 +11,8 @@ pub struct MenuText {
     pub window: &'static str,
     pub help: &'static str,
     pub new_note: &'static str,
+    /// File › New Note from Clipboard (ADR-0064 rule 5).
+    pub new_note_from_clipboard: &'static str,
     pub open_vault: &'static str,
     pub import: &'static str,
     pub imports: &'static str,
@@ -36,6 +38,7 @@ const EN: MenuText = MenuText {
     window: "Window",
     help: "Help",
     new_note: "New Note",
+    new_note_from_clipboard: "New Note from Clipboard",
     open_vault: "Open Vault…",
     import: "Import…",
     imports: "Imports…",

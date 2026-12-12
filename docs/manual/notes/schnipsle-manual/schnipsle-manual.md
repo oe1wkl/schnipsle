@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0P1F5XGY1TW9WH7P8
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-11-28T23:50:00+01:00
+modified: 2026-12-12T12:00:00+01:00
 ---
 
 # Schnipsle manual
@@ -15,6 +15,7 @@ Each part is a note of its own, in the folder `schnipsle-manual` of your vault. 
 - [Getting started](getting-started.md)
 - [Markdown](markdown.md)
 - [Notes and pictures](notes-and-pictures.md)
+- [Quick capture](quick-capture.md)
 
 ## Finding
 

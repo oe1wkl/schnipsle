@@ -23,6 +23,7 @@ use crate::chordpro::chord::Notation;
 use crate::flat_yaml;
 use crate::history::Retention;
 use crate::layout::SETTINGS_FILE;
+use crate::tags::is_tag_name;
 use crate::vault::{Access, TempFile, Vault, VaultError, accessor_ran_twice, sha256_hex};
 
 type Result<T, E = VaultError> = std::result::Result<T, E>;
@@ -33,6 +34,10 @@ const ATTEMPTS: usize = 3;
 const KEEP_ALL_DAYS: &str = "history_keep_all_days";
 const KEEP_DAILY_DAYS: &str = "history_keep_daily_days";
 const CHORD_NOTATION: &str = "chord_notation";
+const CAPTURE_TAG: &str = "capture_tag";
+
+/// The tag captured notes get unless the vault names another (ADR-0064).
+pub const DEFAULT_CAPTURE_TAG: &str = "inbox";
 
 /// Why the value in effect is not what the file says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -58,12 +63,12 @@ pub struct Setting<T> {
     pub deviation: Option<Deviation>,
 }
 
-impl<T: Copy> Setting<T> {
+impl<T: Clone> Setting<T> {
     fn read(text: &str, key: &str, default: T, parse: impl Fn(&str) -> Option<T>) -> Self {
         let written = flat_yaml::value(text, key);
         let parsed = written.as_deref().map(parse);
         Self {
-            value: parsed.flatten().unwrap_or(default),
+            value: parsed.clone().flatten().unwrap_or_else(|| default.clone()),
             default,
             deviation: matches!(parsed, Some(None)).then_some(Deviation::Invalid),
             written,
@@ -81,6 +86,8 @@ pub struct VaultSettings {
     pub history_keep_daily_days: Setting<u64>,
     /// The names of the notes in song sheets (ADR-0030).
     pub chord_notation: Setting<Notation>,
+    /// The tag captured notes get, without `#`; empty for none (ADR-0064).
+    pub capture_tag: Setting<String>,
 }
 
 impl VaultSettings {
@@ -106,7 +113,17 @@ impl VaultSettings {
                 Notation::default(),
                 Notation::parse,
             ),
+            capture_tag: Setting::read(text, CAPTURE_TAG, DEFAULT_CAPTURE_TAG.to_owned(), |v| {
+                (v.is_empty() || is_tag_name(v)).then(|| v.to_owned())
+            }),
         }
+    }
+
+    /// The tag captured notes get, without `#`; `None` if the vault turned
+    /// it off (ADR-0064).
+    #[must_use]
+    pub fn inbox_tag(&self) -> Option<&str> {
+        Some(self.capture_tag.value.as_str()).filter(|tag| !tag.is_empty())
     }
 
     /// The retention in effect.
@@ -122,7 +139,7 @@ impl VaultSettings {
 /// A change of one setting of the vault: a new value, or `None` to remove the
 /// key, so that the default applies. Serialized as `{"key": "historyKeepAllDays",
 /// "value": 14}`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "key", content = "value", rename_all = "camelCase")]
 pub enum Change {
     /// `history_keep_all_days`.
@@ -131,19 +148,22 @@ pub enum Change {
     HistoryKeepDailyDays(Option<u64>),
     /// `chord_notation`.
     ChordNotation(Option<Notation>),
+    /// `capture_tag`, without `#`; `Some("")` turns it off.
+    CaptureTag(Option<String>),
 }
 
 impl Change {
-    fn key(self) -> &'static str {
+    fn key(&self) -> &'static str {
         match self {
             Self::HistoryKeepAllDays(_) => KEEP_ALL_DAYS,
             Self::HistoryKeepDailyDays(_) => KEEP_DAILY_DAYS,
             Self::ChordNotation(_) => CHORD_NOTATION,
+            Self::CaptureTag(_) => CAPTURE_TAG,
         }
     }
 
     /// The value as written in the file.
-    fn text(self) -> Option<String> {
+    fn text(&self) -> Option<String> {
         match self {
             Self::HistoryKeepAllDays(days) | Self::HistoryKeepDailyDays(days) => {
                 days.map(|d| d.to_string())
@@ -155,12 +175,35 @@ impl Change {
                 }
                 .to_owned()
             }),
+            Self::CaptureTag(tag) => tag.as_deref().map(|tag| {
+                let plain = !tag.is_empty()
+                    && tag
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || matches!(c, '/' | '-' | '_'));
+                if plain {
+                    tag.to_owned()
+                } else {
+                    flat_yaml::quote(tag)
+                }
+            }),
+        }
+    }
+
+    /// Whether the change can be written: a capture tag must be a tag by
+    /// format.md §5.3, or empty.
+    ///
+    /// # Errors
+    /// The value that is not a tag.
+    pub fn check(&self) -> std::result::Result<(), String> {
+        match self {
+            Self::CaptureTag(Some(tag)) if !tag.is_empty() && !is_tag_name(tag) => Err(tag.clone()),
+            _ => Ok(()),
         }
     }
 
     /// Whether the change touches how long snapshots are kept.
     #[must_use]
-    pub fn is_retention(self) -> bool {
+    pub fn is_retention(&self) -> bool {
         matches!(
             self,
             Self::HistoryKeepAllDays(_) | Self::HistoryKeepDailyDays(_)
@@ -194,6 +237,13 @@ impl Vault {
     pub fn edit_settings(&self, changes: &[Change]) -> Result<VaultSettings> {
         if let Some(why) = self.read_only() {
             return Err(VaultError::ReadOnly(why.to_owned()));
+        }
+        if let Some(Err(tag)) = changes.iter().map(Change::check).find(Result::is_err) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("#{tag} is not a tag: use letters, digits, _, - and / between levels"),
+            )
+            .into());
         }
         let file = self.root().join(SETTINGS_FILE);
         for _ in 0..ATTEMPTS {
@@ -406,6 +456,66 @@ mod tests {
         );
         assert_eq!(settings.chord_notation.value, Notation::German);
         assert_eq!(settings.chord_notation.written.as_deref(), Some("german"));
+        assert_eq!(settings.inbox_tag(), Some("Eingang"));
+    }
+
+    #[test]
+    fn the_capture_tag_its_default_and_none() {
+        let tag = |text: &str| {
+            let settings = VaultSettings::from_text(text);
+            (
+                settings.inbox_tag().map(str::to_owned),
+                settings.capture_tag.deviation,
+            )
+        };
+        assert_eq!(tag(""), (Some("inbox".to_owned()), None));
+        assert_eq!(
+            tag("capture_tag: Radio/QRP\n"),
+            (Some("Radio/QRP".to_owned()), None)
+        );
+        assert_eq!(tag("capture_tag: \"\"\n"), (None, None));
+        // A YAML comment is no value: the same as empty.
+        assert_eq!(tag("capture_tag: #inbox\n"), (None, None));
+        assert_eq!(
+            tag("capture_tag: 2024\n"),
+            (Some("inbox".to_owned()), Some(Deviation::Invalid))
+        );
+        assert_eq!(
+            tag("capture_tag: two words\n"),
+            (Some("inbox".to_owned()), Some(Deviation::Invalid))
+        );
+    }
+
+    #[test]
+    fn the_capture_tag_is_written_plain_or_quoted_and_checked() {
+        let (dir, vault) = vault();
+        let set = |tag: Option<&str>| {
+            vault
+                .edit_settings(&[Change::CaptureTag(tag.map(str::to_owned))])
+                .map(|s| s.inbox_tag().map(str::to_owned))
+        };
+        assert_eq!(set(Some("Eingang")).unwrap().as_deref(), Some("Eingang"));
+        assert_eq!(
+            fs::read_to_string(settings_file(&dir)).unwrap(),
+            "capture_tag: Eingang\n"
+        );
+        assert_eq!(set(Some("")).unwrap(), None);
+        assert_eq!(
+            fs::read_to_string(settings_file(&dir)).unwrap(),
+            "capture_tag: \"\"\n"
+        );
+        assert_eq!(
+            set(Some("Café/Über")).unwrap().as_deref(),
+            Some("Café/Über")
+        );
+        assert!(set(Some("2024")).is_err());
+        assert!(set(Some("two words")).is_err());
+        assert_eq!(
+            fs::read_to_string(settings_file(&dir)).unwrap(),
+            "capture_tag: Café/Über\n"
+        );
+        assert_eq!(set(None).unwrap().as_deref(), Some("inbox"));
+        assert_eq!(fs::read_to_string(settings_file(&dir)).unwrap(), "");
     }
 
     #[test]

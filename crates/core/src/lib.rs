@@ -8,6 +8,7 @@ pub mod abc;
 pub mod archive;
 pub mod attachments;
 pub mod book;
+pub mod capture;
 pub mod chordpro;
 pub mod conflicts;
 pub mod coordination;

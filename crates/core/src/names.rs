@@ -78,7 +78,7 @@ fn split_path(path: &str) -> (&str, &str) {
 }
 
 /// Creates a note at the first free `folder/stem(-n).md` with `create`.
-fn create_unique(
+pub(crate) fn create_unique(
     folder: &str,
     stem: &str,
     create: impl Fn(&str) -> Result<SavedNote>,

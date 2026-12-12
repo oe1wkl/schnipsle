@@ -5,12 +5,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { createCapture } from "./capture";
 import { measured, noStart, started } from "./diagnostics";
 import { asError, setStatus, ui } from "./dom";
 import { createEditor, type EditorMode, frontMatterLength, isPinned } from "./editor";
 import { createExport } from "./export";
 import { createHistory, versionLabel } from "./history";
 import { createImageCache, fileName } from "./images";
+import { asMarkdown, plainText, textOrLink } from "./insert";
 import { createPdfCache } from "./pdf";
 import { createImport } from "./import";
 import { createImports } from "./imports";
@@ -137,6 +139,13 @@ const editor = createEditor(ui.editorHost, {
   onBlur: () => void flushSave(),
   onFiles: (files, pos) => void attachFiles(files, pos),
   loadImage: (url) => images.load(url),
+  quickLook: (url) => {
+    const note = current;
+    if (!note) return;
+    invoke("quick_look_linked", { notePath: note.path, link: url }).catch((e: unknown) => {
+      setStatus(t.editor.quickLookFailed(asError(e).message));
+    });
+  },
   pdfs,
   openLink: (link) => void openLink(link),
   songs,
@@ -221,20 +230,39 @@ async function attachFiles(files: File[], pos: number | null): Promise<void> {
     setStatus(note ? t.common.readOnly : t.note.openFirst);
     return;
   }
-  const links: string[] = [];
+  // A file of plain text can go in as its text instead of a link: ask which.
+  const texts = new Map<File, string>();
+  for (const file of files) {
+    const text = await plainText(file, fileName(file));
+    if (text !== null) texts.set(file, text);
+  }
+  let asText = false;
+  if (texts.size > 0) {
+    const answer = await textOrLink(Array.from(texts.keys(), (file) => fileName(file)));
+    if (answer === null) return;
+    asText = answer === "text";
+  }
+  const parts: string[] = [];
   for (const file of files) {
     const name = fileName(file);
+    const text = texts.get(file);
+    if (asText && text !== undefined) {
+      parts.push(asMarkdown(name, text));
+      continue;
+    }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const added = await invoke<AddedAttachment>("add_attachment", bytes, {
         headers: { "x-note": encodeURIComponent(note.path), "x-name": encodeURIComponent(name) },
       });
-      links.push(added.markdown);
+      parts.push(added.markdown);
     } catch (e) {
       setStatus(t.note.notAttached(name, asError(e).message));
     }
   }
-  if (links.length > 0 && current === note) editor.insert(links.join("\n"), pos);
+  if (parts.length === 0 || current !== note) return;
+  if (asText) editor.insertBlock(parts.join("\n\n"), pos);
+  else editor.insert(parts.join("\n"), pos);
 }
 
 const isDirty = (): boolean => current !== null && editor.text() !== current.savedText;
@@ -367,6 +395,8 @@ async function folderOpened(opened: Opened): Promise<void> {
   // Shown at once with "reading": its rows are gone, a slow listing should not look stuck.
   showView("list");
   await refreshList();
+  // Files dropped on the Dock icon before the vault was open (ADR-0064).
+  void capture.givenFiles();
 }
 
 /** Asks before a folder without vault.yaml becomes a vault (format.md §1). */
@@ -1357,6 +1387,7 @@ musicMenu(ui.addMusic, {
   },
   openLink: (url) => void openLink(url),
 });
+// Insert: pictures and PDFs are shown, text can go in as text, other files are linked.
 ui.addImage.addEventListener("click", () => {
   ui.imageFile.click();
 });
@@ -1826,6 +1857,50 @@ const settingsView = createSettings({
     });
   },
 });
+// Quick capture (ADR-0064): notes from the clipboard and from files.
+const capture = createCapture({
+  canWrite: () => vaultIsOpen && readOnly === null,
+  showMade: async (first) => {
+    if (await leaveNote()) {
+      if (listMode === "trash") setListMode("notes");
+      load({
+        ...first.saved,
+        path: first.path,
+        title: first.title,
+        conflicts: [],
+        conflictsError: null,
+      });
+      showView("editor");
+    }
+    await refreshList();
+  },
+});
+// Files dropped on the Dock icon or opened with the app; they wait for a vault.
+void listen("files-given", () => {
+  if (vaultIsOpen && readOnly === null) void capture.givenFiles();
+  else setStatus(t.capture.noVault);
+});
+// Files dropped on the note list become notes of their own.
+const listPane = ui.notes.closest("nav") ?? ui.notes;
+const carriesFiles = (event: DragEvent): boolean =>
+  event.dataTransfer?.types.includes("Files") === true;
+listPane.addEventListener("dragover", (event) => {
+  if (!carriesFiles(event) || !vaultIsOpen || readOnly !== null) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  listPane.classList.add("drop-files");
+});
+listPane.addEventListener("dragleave", (event) => {
+  if (!listPane.contains(event.relatedTarget as Node | null))
+    listPane.classList.remove("drop-files");
+});
+listPane.addEventListener("drop", (event) => {
+  listPane.classList.remove("drop-files");
+  if (!carriesFiles(event) || !event.dataTransfer) return;
+  event.preventDefault();
+  void capture.dropped(event.dataTransfer);
+});
+
 // The iPhone has no menu: Settings sits in the bar there.
 void invoke<boolean>("exports_are_shared").then((mobile) => {
   ui.showSettings.hidden = !mobile;
@@ -1836,6 +1911,7 @@ ui.showSettings.addEventListener("click", () => void settingsView.open());
 void listen<string>("menu", (event) => {
   if (event.payload === "open-vault") ui.pick.click();
   else if (event.payload === "new-note" && !ui.newNote.disabled) ui.newNote.click();
+  else if (event.payload === "new-note-from-clipboard") void capture.fromClipboard();
   else if (event.payload === "import") importer.open();
   else if (event.payload === "imports") imports.open();
   else if (event.payload === "export") void exporter.open();

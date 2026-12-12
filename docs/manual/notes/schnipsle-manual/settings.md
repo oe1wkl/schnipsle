@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0JJPMEYKV1014546V
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-05T12:00:00+01:00
+modified: 2026-12-12T12:00:00+01:00
 ---
 
 # Settings
@@ -15,6 +15,8 @@ These settings are kept in the vault, so they apply on every device that opens i
 **Earlier versions of a note.** How long the [history](history-and-trash.md) keeps versions: every version for 7 days, then one a day until 90 days, then one a week. Change the two numbers to keep more or fewer. If the new numbers would remove versions, Schnipsle says how many, of how many notes, and asks: **Remove them** removes them at once, on every device; **Keep them** leaves the numbers as they were.
 
 **Chord names in song sheets.** **English: B and B♭** or **German: H and B**, for the chord names in [song sheets](music.md). A song sheet can still say otherwise for itself.
+
+**Tag of captured notes.** The tag that notes made from the clipboard or from files get, `inbox` unless you type another, with or without its `#` ([Quick capture](quick-capture.md)). Leave it empty for none.
 
 A vault that is open read-only shows its settings but cannot change them.
 
@@ -50,6 +52,7 @@ The vault's settings are in `.notesapp/settings.yaml`, a text file you can also 
 history_keep_all_days: 7
 history_keep_daily_days: 90
 chord_notation: german
+capture_tag: Eingang
 ```
 
 Schnipsle changes only the lines it sets, so comments and lines it does not know stay. A value it cannot read counts as the default, and Settings says so.

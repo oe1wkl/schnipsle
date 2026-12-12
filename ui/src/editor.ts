@@ -59,6 +59,11 @@ export interface NoteEditor {
   /** Inserts `text` as a user edit at `pos`, or in place of the selection if `null`. */
   insert(text: string, pos: number | null): void;
   /**
+   * Inserts `text` as [`insert`] does, as lines of their own: an empty line
+   * before and after it where it would otherwise join text on the same line.
+   */
+  insertBlock(text: string, pos: number | null): void;
+  /**
    * Replaces the front matter block `oldBlock` at the start of the note with
    * `newBlock`, outside the undo history; the selection moves with the text.
    * Returns false (and changes nothing) if the note no longer starts with
@@ -140,13 +145,22 @@ export type ImageLoader = (url: string) => Promise<string>;
 const imageLoader = Facet.define<ImageLoader, ImageLoader | null>({
   combine: (loaders) => loaders[0] ?? null,
 });
+/** Shows a picture of the note in Quick Look, by its link as written. */
+export type QuickLook = (url: string) => void;
+const imageQuickLook = Facet.define<QuickLook, QuickLook | null>({
+  combine: (looks) => looks[0] ?? null,
+});
 
-/** An image in live preview; shows its description if it cannot be loaded. */
+/**
+ * An image in live preview; shows its description if it cannot be loaded. A
+ * button over its corner shows it in Quick Look, as a PDF's bar does.
+ */
 class ImageWidget extends WidgetType {
   constructor(
     private readonly url: string,
     private readonly alt: string,
     private readonly load: ImageLoader,
+    private readonly look: QuickLook | null,
   ) {
     super();
   }
@@ -162,6 +176,23 @@ class ImageWidget extends WidgetType {
       view.requestMeasure();
     });
     wrap.append(img);
+    const look = this.look;
+    if (look) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cm-image-look";
+      button.textContent = strings.editor.quickLook;
+      button.title = strings.editor.quickLookImage(this.alt || this.url);
+      // The cursor stays where it is: the Markdown does not open under the click.
+      button.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+      });
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        look(this.url);
+      });
+      wrap.append(button);
+    }
     this.load(this.url).then(
       (src) => {
         img.src = src;
@@ -173,8 +204,10 @@ class ImageWidget extends WidgetType {
     );
     return wrap;
   }
-  override ignoreEvent(): boolean {
-    return false; // a click puts the cursor there, which shows the Markdown
+  override ignoreEvent(event: Event): boolean {
+    // A click puts the cursor there, which shows the Markdown; one on the
+    // Quick Look button is the button's own.
+    return event.target instanceof Element && event.target.closest(".cm-image-look") !== null;
   }
 }
 
@@ -301,6 +334,7 @@ function previewDecorations(view: EditorView): DecorationSet {
             state.doc.sliceString(url.from, url.to),
             state.doc.sliceString(node.from + 2, altEnd),
             load,
+            state.facet(imageQuickLook),
           );
           const oneLine = state.doc.lineAt(node.from).to >= node.to;
           found.push(
@@ -711,6 +745,8 @@ export function createEditor(
     /** Files pasted or dropped into the note; `pos` is where they were dropped. */
     onFiles: (files: File[], pos: number | null) => void;
     loadImage: ImageLoader;
+    /** Shows a picture in Quick Look; without it pictures have no button for it. */
+    quickLook?: QuickLook;
     /** A link ⌘-clicked (Ctrl-clicked) or tapped, as written in the note. */
     openLink?: (link: string) => void;
     /** Shown while the editor is empty; "Select a note" by default. */
@@ -743,6 +779,7 @@ export function createEditor(
         mutedFrontMatter,
         trackFocus,
         imageLoader.of(events.loadImage),
+        events.quickLook ? imageQuickLook.of(events.quickLook) : [],
         events.songs ? songHost.of(events.songs) : [],
         events.pdfs ? pdfHostOf(events.pdfs) : [],
         mode.of(modes[currentMode]),
@@ -832,6 +869,22 @@ export function createEditor(
           ? view.state.replaceSelection(text)
           : { changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } };
       view.dispatch(spec, { userEvent: "input.paste", scrollIntoView: true });
+      view.focus();
+    },
+    insertBlock(text, pos) {
+      const { state } = view;
+      const from = pos ?? state.selection.main.from;
+      const to = pos ?? state.selection.main.to;
+      const before = from > state.doc.lineAt(from).from ? "\n\n" : "";
+      const after = to < state.doc.lineAt(to).to ? "\n\n" : "";
+      const insert = `${before}${text}${after}`;
+      view.dispatch(
+        {
+          changes: { from, to, insert },
+          selection: { anchor: from + before.length + text.length },
+        },
+        { userEvent: "input.paste", scrollIntoView: true },
+      );
       view.focus();
     },
     replaceFrontMatter(oldBlock, newBlock) {

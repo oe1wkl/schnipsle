@@ -148,6 +148,8 @@ export interface AddedAttachment {
   path: string;
   link: string;
   markdown: string;
+  /** Whether the vault had this content already. */
+  known: boolean;
 }
 /** A version in a note's history (schnipsle-core `Version`). */
 export interface Version {
@@ -485,12 +487,15 @@ export interface VaultSettings {
   historyKeepAllDays: Setting<number>;
   historyKeepDailyDays: Setting<number>;
   chordNotation: Setting<ChordNotation>;
+  /** The tag captured notes get, without `#`; empty for none (ADR-0064). */
+  captureTag: Setting<string>;
 }
 /** A change of one setting of the vault; `null` removes it from the file. */
 export type SettingChange =
   | { key: "historyKeepAllDays"; value: number | null }
   | { key: "historyKeepDailyDays"; value: number | null }
-  | { key: "chordNotation"; value: ChordNotation | null };
+  | { key: "chordNotation"; value: ChordNotation | null }
+  | { key: "captureTag"; value: string | null };
 /** What thinning the history would remove (`history_to_thin`). */
 export interface Thinning {
   versions: number;
@@ -573,4 +578,30 @@ export interface Diagnostics {
   memory: { now: number; peak: number | null } | null;
   memoryProblem: string | null;
   series: MeasureSeries[];
+}
+
+/** A note made by quick capture (`capturing::CapturedNote`, ADR-0064). */
+export interface CapturedNote {
+  /** Path relative to `notes/`. */
+  path: string;
+  title: string;
+  saved: SavedNote;
+  /** Its attachments the vault had already, below the vault root. */
+  knownAttachments: string[];
+  /** The titles of other notes that link to those attachments. */
+  alsoIn: string[];
+}
+/** A file that did not become a note. */
+export interface CaptureFailure {
+  name: string;
+  message: string;
+}
+/** What a capture made (`capturing::CaptureReport`). */
+export interface CaptureReport {
+  notes: CapturedNote[];
+  /** Names of folders, which are not taken. */
+  folders: string[];
+  failed: CaptureFailure[];
+  /** Set if nothing was written: this many files wait for the user's OK. */
+  toConfirm: number | null;
 }

@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - **Search finds the text of PDFs** (Mac, iPhone and iPad): a note is found by the words in the PDFs it shows or links to, such as an invoice's number. Notes whose own text has the words come first; for a note found only in a PDF, the list shows the PDF's name, the best page, on how many pages the words were found, and the words around the hit. Schnipsle reads a PDF's text once, on the first device that has it, and keeps it beside the PDF as `….pdf.txt`, so the other devices search it without downloading the PDF. Archives take these text files along. Scans without a text layer have no text to find yet.
+- **Quick capture**, the first step (Mac): **File › New Note from Clipboard** (⌃⌘V) makes a note of what the clipboard holds: text, a web address with its page's title, or pictures; files copied in the Finder become a note each. Files dropped on Schnipsle's Dock icon or on the list of notes, or opened with it, also become a note each, titled after the file and dated by it; Schnipsle asks first for more than ten. Captured notes get the tag `#inbox`, which **Settings › This vault** can change or turn off.
+- **Quick Look for pictures** in a note: a **Quick Look** button in the picture's corner (while the pointer is on it on the Mac, always on the iPhone) shows it large in the system's viewer, as PDFs already do.
+- **Text files as text**: putting a file of plain text into a note (a `.txt`, `.md` or a program's source), by **Insert**, dropping or pasting, asks whether to insert its text or attach it as a link. Text and Markdown go in as they are, other text in a code block named after its language.
+
+### Changed
+
+- The **Image** button under a note is now **Insert**: it takes pictures, PDFs and other files, as dropping does.
 
 ## [0.9.3] - 2026-12-11
 

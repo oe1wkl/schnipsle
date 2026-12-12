@@ -233,6 +233,9 @@ const editor = createEditor(el("editor-host"), {
     url.endsWith(".svg")
       ? Promise.resolve(`data:image/svg+xml,${encodeURIComponent(DRAWING)}`)
       : Promise.reject(new Error("not found")),
+  quickLook: (url) => {
+    status.textContent = `Quick Look: ${url}`;
+  },
   openLink: (link) => {
     status.textContent = `Open: ${link}`;
   },

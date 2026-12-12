@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW039MQ7CNCPJP1R137
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-12-12T12:00:00+01:00
 ---
 
 # Markdown
@@ -211,7 +211,7 @@ A picture is a link with `!` in front. The text in square brackets describes the
 ![The lake in the morning](../attachments/4d/4d…png)
 ```
 
-You hardly need to write this yourself: paste or drop a picture into a note, or use **Image**, and Schnipsle stores the picture in the vault and writes the link. [Notes and pictures](notes-and-pictures.md) tells more.
+You hardly need to write this yourself: paste or drop a picture into a note, or use **Insert**, and Schnipsle stores the picture in the vault and writes the link. [Notes and pictures](notes-and-pictures.md) tells more.
 
 A link to a file that is not a picture, such as a PDF, is written without the `!`. A picture on the web, such as `![Logo](https://example.com/logo.png)`, is kept as written, but Schnipsle shows only pictures in the vault: the editor shows its description instead, and only an HTML export shows the picture itself.
 

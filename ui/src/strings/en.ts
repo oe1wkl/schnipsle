@@ -55,6 +55,7 @@ export const en = {
     notATag: (name: string) =>
       `#${name} is not a tag: use letters, digits, _, - and / between levels`,
     tagIntoItself: () => "A tag cannot be moved into one of its own subtags",
+    emptyClipboard: () => "The clipboard holds nothing a note can be made of",
     updateCheck: (detail: string) => `Could not look for updates: ${detail}`,
     updateInstall: (detail: string) => `The update could not be installed: ${detail}`,
     /** The files an archive waited for in vain, one per line (ADR-0061). */
@@ -298,6 +299,10 @@ export const en = {
     taskDone: "Done",
     taskNotDone: "Not done",
     imageMissing: (name: string) => `Image not available: ${name}`,
+    /** The button over a picture in a note. */
+    quickLook: "Quick Look",
+    quickLookImage: (name: string) => `Show ${name} in Quick Look`,
+    quickLookFailed: (message: string) => `Quick Look could not show the picture: ${message}`,
     clickToOpen: (apple: boolean) => `${apple ? "⌘" : "Ctrl"}-click to open`,
     /** A PDF shown in the note (format.md §5.5, ADR-0062). */
     pdf: {
@@ -323,7 +328,8 @@ export const en = {
   note: {
     pin: "Pin",
     unpin: "Unpin",
-    image: "Image",
+    insert: "Insert",
+    insertTitle: "Insert pictures, PDFs or other files",
     music: "Music",
     source: "Source",
     preview: "Preview",
@@ -905,6 +911,44 @@ export const en = {
     },
   },
 
+  /** Files put into a note whose text could go in as text (Insert, a drop, a paste). */
+  insert: {
+    title: (names: string[]) =>
+      names.length === 1
+        ? `Insert the text of ${q(names[0] ?? "")}?`
+        : `Insert the text of ${String(names.length)} files?`,
+    text: (n: number) =>
+      `${n === 1 ? "It is" : "They are"} plain text. Insert Text puts the text into the note; ` +
+      `Attach as Link keeps the ${n === 1 ? "file" : "files"} beside the note and links ` +
+      `${n === 1 ? "it" : "them"}.`,
+    asText: "Insert Text",
+    asLink: "Attach as Link",
+  },
+
+  /** Quick capture (ADR-0064): notes from the clipboard and from files. */
+  capture: {
+    /** The title of a note made only of pictures from the clipboard. */
+    untitled: (when: Date) =>
+      `Clipboard ${when.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`,
+    /** The name of a picture from the clipboard, before its extension. */
+    picture: "Picture",
+    making: "Making notes…",
+    manyTitle: (n: number) => `Make ${String(n)} notes?`,
+    manyText: (n: number) =>
+      `Each of the ${String(n)} files becomes a note of its own, with the tag of captured notes.`,
+    makeThem: "Make Notes",
+    made: (title: string) => `Made the note ${q(title)}.`,
+    madeMany: (n: number) => `Made ${count(n, "note", "notes")}.`,
+    alsoIn: (titles: string[]) => `Its file is already in ${titles.map(q).join(", ")}.`,
+    someKnown: (n: number) =>
+      `${count(n, "of them has a file", "of them have files")} the vault had already.`,
+    folders: (names: string[]) => `Folders are not taken: ${names.join(", ")}.`,
+    failed: (list: string) => `Not made into notes: ${list}.`,
+    failure: (name: string, message: string) => `${name} (${message})`,
+    noneMade: "No notes made.",
+    noVault: "Open a vault first; the files are kept until then.",
+  },
+
   settings: {
     vault: "This vault",
     retention: "Earlier versions of a note",
@@ -917,6 +961,10 @@ export const en = {
     chords: "Chord names in song sheets",
     chordsEnglish: "English: B and B♭",
     chordsGerman: "German: H and B",
+    captureTag: "Tag of captured notes",
+    captureTagHint:
+      "Notes made from the clipboard or from files get this tag, so they can be sorted later. " +
+      "Leave it empty for none.",
     device: "This Mac",
     deviceHint: "Saved on this Mac only.",
     pandoc: "Pandoc, for Word and EPUB",
@@ -933,6 +981,8 @@ export const en = {
     wholeDays: "a whole number of days",
     chordNames: "the chord names",
     chordValues: "“english” or “german”",
+    captureTagName: "the tag of captured notes",
+    captureTagValues: "a tag or nothing",
     extended: (days: number) =>
       `One a day is kept until ${count(days, "day", "days")}, as every version is kept that long.`,
     defaults: (all: number, daily: number) =>

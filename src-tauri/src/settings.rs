@@ -46,7 +46,7 @@ pub async fn write_settings(
 ) -> CmdResult<VaultSettings> {
     with_vault(&state, |v| {
         let settings = v.edit_settings(&changes)?;
-        if changes.iter().any(|c| c.is_retention()) {
+        if changes.iter().any(schnipsle_core::Change::is_retention) {
             let removed = v.thin_history(settings.retention(), schnipsle_core::stamp::now_ms())?;
             if removed > 0 {
                 eprintln!("history: {removed} old snapshots removed after a settings change");
