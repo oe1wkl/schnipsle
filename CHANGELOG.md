@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-12
+
+Search finds the text in PDFs, and quick capture makes notes from the clipboard and from files.
+
 ### Added
 
 - **Search finds the text of PDFs** (Mac, iPhone and iPad): a note is found by the words in the PDFs it shows or links to, such as an invoice's number. Notes whose own text has the words come first; for a note found only in a PDF, the list shows the PDF's name, the best page, on how many pages the words were found, and the words around the hit. Schnipsle reads a PDF's text once, on the first device that has it, and keeps it beside the PDF as `….pdf.txt`, so the other devices search it without downloading the PDF. Archives take these text files along. Scans without a text layer have no text to find yet.
