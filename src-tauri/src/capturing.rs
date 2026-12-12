@@ -226,7 +226,8 @@ fn from_clipboard(
 }
 
 /// Files given to the app (its Dock icon, Open With): kept until the page
-/// takes them (ADR-0064 rule 3).
+/// takes them (ADR-0064 rule 3). Only the Mac hands files to the app so far.
+#[cfg(target_os = "macos")]
 pub fn given(app: &AppHandle, paths: Vec<PathBuf>) {
     use tauri::{Emitter as _, Manager as _};
     if paths.is_empty() {
