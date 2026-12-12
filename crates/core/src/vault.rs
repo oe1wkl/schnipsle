@@ -590,6 +590,23 @@ impl Vault {
         self.create_exact(path, &full, stamped)
     }
 
+    /// [`Vault::create_note`], with `created` at `created_ms` unless `text`
+    /// has one (a captured document note, ADR-0064 rule 3).
+    ///
+    /// # Errors
+    /// As for [`Vault::create_note`].
+    pub(crate) fn create_note_dated(
+        &self,
+        path: &str,
+        text: &str,
+        created_ms: u64,
+    ) -> Result<SavedNote> {
+        self.check_writable()?;
+        let full = self.resolve(path)?;
+        let stamped = stamp_for_save(text, None, created_ms)?;
+        self.create_exact(path, &full, stamped)
+    }
+
     /// Creates a new note with exactly `text`, front matter included, for an
     /// import that sets `id`, `created` and `modified` itself (format.md
     /// §12.1); fails if the file already exists.

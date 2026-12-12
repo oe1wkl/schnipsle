@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-11T12:00:00+01:00
+modified: 2026-12-12T12:00:00+01:00
 ---
 
 # Notes and pictures
@@ -30,7 +30,7 @@ The list shows the notes of the vault, or those of the tag, smart folder or sear
 | Pin     | Lists the note first; Unpin takes it back                                          |
 | History | Shows the earlier versions of the note ([History and trash](history-and-trash.md)) |
 | Export  | On the iPhone: exports the note ([Export](export.md))                              |
-| Image   | Adds pictures to the note                                                          |
+| Insert  | Adds pictures, PDFs or other files to the note                                     |
 | Music   | Adds a score, or changes the one at the cursor ([Music](music.md))                 |
 | Delete  | Moves the note to the trash; Undo brings it back                                   |
 | Source  | Shows the note as Markdown; Preview shows it formatted again                       |
@@ -43,9 +43,9 @@ There are three ways to put a picture into a note:
 
 - paste it (⌘V), for example a screenshot or a picture copied from another app;
 - drop it onto the note, from Finder or another app;
-- tap **Image** and pick one or more pictures; on the iPhone from your photos, the camera or the Files app.
+- tap **Insert** and pick one or more pictures; on the iPhone from your photos, the camera or the Files app.
 
-The picture goes where the cursor is. Schnipsle shows it in the note, and on the line with the cursor you see its Markdown in front of it, which you can change: the text in square brackets describes the picture, for VoiceOver and for exports.
+The picture goes where the cursor is. Schnipsle shows it in the note, and on the line with the cursor you see its Markdown in front of it, which you can change: the text in square brackets describes the picture, for VoiceOver and for exports. **Quick Look**, in the corner of a picture when the pointer is on it (always on the iPhone), shows it large in the system's viewer.
 
 This is a picture made for this manual:
 
@@ -61,7 +61,9 @@ Pictures that are next to a note in the folder `notes`, linked by a path from th
 
 ### Other files
 
-Drop a recording, a spreadsheet or any other file onto a note, and Schnipsle keeps it in `attachments` as well, with a link to it in the note: `[budget.numbers](../attachments/…)`. On the Mac, ⌘-click on the link opens the file in the app it belongs to.
+Drop a recording, a spreadsheet or any other file onto a note, or pick it with **Insert**, and Schnipsle keeps it in `attachments` as well, with a link to it in the note: `[budget.numbers](../attachments/…)`. On the Mac, ⌘-click on the link opens the file in the app it belongs to.
+
+A file of plain text, such as a `.txt` or `.md` file or a program's source, can go into the note as its text instead. Schnipsle asks: **Insert Text** puts the text where the cursor is, **Attach as Link** keeps the file and links it, as above. Text and Markdown go in as they are; other text, such as `main.c`, goes into a code block named after its language, so that it stays as it was written. Text files larger than a megabyte are always linked.
 
 ### PDFs in a note
 

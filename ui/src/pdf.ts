@@ -184,7 +184,7 @@ export function createPdfCache(notePath: () => string | null): PdfHost & { forge
     quickLook(url) {
       const path = notePath();
       if (path === null) return noNote();
-      return invoke("pdf_quick_look", { notePath: path, link: url });
+      return invoke("quick_look_linked", { notePath: path, link: url });
     },
     async download(url) {
       const path = notePath();

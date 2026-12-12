@@ -53,6 +53,78 @@ pub fn normalize(name: &str) -> String {
     name.nfc().collect::<String>().to_lowercase()
 }
 
+/// Whether `name` (without `#`) is one tag by format.md §5.3 as a whole.
+#[must_use]
+pub fn is_tag_name(name: &str) -> bool {
+    let tags = extract_tags(&format!("#{name}"));
+    tags.len() == 1 && tags[0].name == name
+}
+
+/// The tags a user typed (format.md §12.1 rule 5, ADR-0043, ADR-0064),
+/// without `#`: words separated by spaces or commas, each a tag by §5.3 as a
+/// whole, with or without its `#`, NFC-normalized; a repeat (after
+/// normalization) is left out.
+///
+/// # Errors
+/// The first word that is not a tag, without `#`.
+pub fn typed_tags(input: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen = Vec::new();
+    for word in input.split(|c: char| c == ',' || c.is_whitespace()) {
+        let word = word.strip_prefix('#').unwrap_or(word);
+        if word.is_empty() {
+            continue;
+        }
+        let name: String = word.nfc().collect();
+        if !is_tag_name(&name) {
+            return Err(name);
+        }
+        let key = normalize(&name);
+        if !seen.contains(&key) {
+            seen.push(key);
+            out.push(name);
+        }
+    }
+    Ok(out)
+}
+
+/// `tags` (without `#`) without those `body` already carries and without
+/// repeats, compared after normalization, in their order.
+#[must_use]
+pub fn tags_not_in(body: &str, tags: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen: Vec<String> = extract_tags(body).into_iter().map(|t| t.key).collect();
+    let mut out = Vec::new();
+    for tag in tags {
+        let key = normalize(&tag);
+        if !seen.contains(&key) {
+            seen.push(key);
+            out.push(tag);
+        }
+    }
+    out
+}
+
+/// `body` with `tags` (without `#`) on one final line after an empty line
+/// (format.md §12.1 rule 5); `body` as it is if there are none.
+#[must_use]
+pub fn with_tag_line(body: &str, tags: &[String]) -> String {
+    if tags.is_empty() {
+        return body.to_owned();
+    }
+    let line = tags
+        .iter()
+        .map(|t| format!("#{t}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if body.trim().is_empty() {
+        format!("{line}\n")
+    } else if body.ends_with('\n') {
+        format!("{body}\n{line}\n")
+    } else {
+        format!("{body}\n\n{line}\n")
+    }
+}
+
 /// Extracts the hashtags of a Markdown note, in order of first appearance,
 /// without duplicates (by normalized key; the first spelling is kept).
 #[must_use]
@@ -288,5 +360,39 @@ Visible #yes
     fn serializes_for_the_ui() {
         let json = serde_json::to_string(&extract_tags("#M32")).unwrap();
         assert_eq!(json, r#"[{"name":"M32","key":"m32"}]"#);
+    }
+
+    fn strings(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn tag_names_typed_and_kept_out_of_repeats() {
+        assert!(is_tag_name("inbox"));
+        assert!(is_tag_name("Radio/QRP-Kits"));
+        assert!(!is_tag_name("2024"));
+        assert!(!is_tag_name("two words"));
+        assert!(!is_tag_name(""));
+        assert_eq!(typed_tags(" , "), Ok(vec![]));
+        assert_eq!(
+            typed_tags("#inbox, import/2026-11  #Österreich #INBOX"),
+            Ok(strings(&["inbox", "import/2026-11", "Österreich"]))
+        );
+        assert_eq!(typed_tags("ok 2024 #x"), Err("2024".to_owned()));
+        assert_eq!(
+            tags_not_in(
+                "Repeaters #radio\n",
+                strings(&["inbox", "Radio", "INBOX", "funk"])
+            ),
+            ["inbox", "funk"]
+        );
+        let tags = strings(&["Funk", "Ö-Club"]);
+        assert_eq!(
+            with_tag_line("Text  \n", &tags),
+            "Text  \n\n#Funk #Ö-Club\n"
+        );
+        assert_eq!(with_tag_line("Text", &tags), "Text\n\n#Funk #Ö-Club\n");
+        assert_eq!(with_tag_line("", &tags), "#Funk #Ö-Club\n");
+        assert_eq!(with_tag_line("Text\n", &[]), "Text\n");
     }
 }

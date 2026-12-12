@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! PDFs shown in notes (format.md §5.5, ADR-0062): the page sizes, one page
-//! drawn as a picture, Quick Look, and the download of a PDF only in iCloud.
+//! drawn as a picture, Quick Look (for pictures in notes too), and the
+//! download of a PDF only in iCloud.
 //! `PDFKit` draws the pages on Apple's platforms; others get their own
 //! renderer behind the same commands later (N-05).
 //!
@@ -67,11 +68,11 @@ pub async fn pdf_page(
         .map(tauri::ipc::Response::new)
 }
 
-/// Shows the PDF a link in a note points to in Quick Look (ADR-0062 rule 5):
-/// the system's panel on the Mac, its viewer on the iPhone. Returns once it
-/// is shown.
+/// Shows the file a link in a note points to in Quick Look, such as a PDF
+/// (ADR-0062 rule 5) or a picture: the system's panel on the Mac, its viewer
+/// on the iPhone. Returns once it is shown.
 #[tauri::command]
-pub async fn pdf_quick_look(
+pub async fn quick_look_linked(
     app: AppHandle,
     state: State<'_, AppState>,
     note_path: String,

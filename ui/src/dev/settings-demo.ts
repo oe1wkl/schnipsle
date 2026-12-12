@@ -61,6 +61,10 @@ function vaultSettings(): VaultSettings {
     chordNotation: setting<ChordNotation>("chord_notation", "english", (text) =>
       text === "english" || text === "german" ? text : null,
     ),
+    // Roughly the core's check: one word of letters, digits, _, - and /.
+    captureTag: setting("capture_tag", "inbox", (text) =>
+      text === "" || /^[\p{L}\p{N}_][\p{L}\p{N}_/-]*$/u.test(text) ? text : null,
+    ),
   };
 }
 
@@ -68,6 +72,7 @@ const KEYS: Record<SettingChange["key"], string> = {
   historyKeepAllDays: "history_keep_all_days",
   historyKeepDailyDays: "history_keep_daily_days",
   chordNotation: "chord_notation",
+  captureTag: "capture_tag",
 };
 
 let device: DeviceSettings = {

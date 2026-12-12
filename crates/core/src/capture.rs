@@ -1,0 +1,605 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Quick capture (ADR-0064): every way in (the clipboard, files given to the
+//! app, the quick entry panel, Services, a link, the share extension) collects
+//! a title, text, a URL, files and tags and hands them to [`Vault::capture`],
+//! which writes an ordinary note in `notes/` with the vault's inbox tag.
+//!
+//! [`Vault::capture_file`] makes a document note from one file given to the
+//! app on its own: titled after the file, `created` at the file's date, and a
+//! Markdown or text file with its text instead of an attachment.
+//!
+//! The attachments are stored first, then the note, which is written
+//! atomically and never over another file (format.md §10). If the note
+//! cannot be written, the caller still has what was captured; attachments
+//! already stored stay, and are stored once if the capture is tried again.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use serde::Serialize;
+use unicode_normalization::UnicodeNormalization;
+
+use crate::front_matter;
+use crate::names::{NewNote, create_unique, slug};
+use crate::stamp::{new_ulid, now_ms};
+use crate::tags::{extract_tags, is_tag_name, tags_not_in, with_tag_line};
+use crate::vault::{Result, SavedNote, Vault, created_ms, title_of};
+
+/// Files whose text becomes the note's text (ADR-0064 rule 3).
+const TEXT_EXTENSIONS: &[&str] = &["md", "markdown", "txt"];
+
+/// The note path the attachments' links are made for: every captured note
+/// is in `notes/` itself, so the links are the same whatever its name.
+const LINK_BASE: &str = "capture.md";
+
+/// What a way in collects (ADR-0064 rule 1). Everything is optional, but a
+/// capture needs at least a title, text, a URL or a file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Capture {
+    /// A title from outside the text (the panel's title field, a file's name,
+    /// a link's `title`), written as `# Title` on the first line.
+    pub title: Option<String>,
+    /// The text, as typed or copied.
+    pub text: Option<String>,
+    /// A web address, written as `<…>` on a line of its own.
+    pub url: Option<String>,
+    /// Files stored as attachments and linked, each on a line of its own.
+    pub files: Vec<CapturedFile>,
+    /// Tags without `#`, each a tag by format.md §5.3, as from
+    /// [`crate::tags::typed_tags`].
+    pub tags: Vec<String>,
+    /// Whether the vault's inbox tag goes first on the tag line.
+    pub inbox: bool,
+    /// `created` in ms since the epoch, if earlier than now; else now.
+    pub created_ms: Option<u64>,
+}
+
+/// A file to capture: its name, its content and its date.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapturedFile {
+    /// The file's name, with its extension, e.g. `Rechnung Huber.pdf`.
+    pub name: String,
+    /// Its content.
+    pub bytes: Vec<u8>,
+    /// When it was made, in ms since the epoch, if known.
+    pub created_ms: Option<u64>,
+}
+
+impl CapturedFile {
+    /// The file at `path`, with its creation date (its modification date
+    /// where the file system records none).
+    ///
+    /// # Errors
+    /// I/O errors, and a path that is a folder or has no name.
+    pub fn read(path: &Path) -> io::Result<Self> {
+        if path.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::IsADirectory,
+                path.display().to_string(),
+            ));
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a file without a name"))?;
+        Ok(Self {
+            name,
+            bytes: fs::read(path)?,
+            created_ms: Some(created_ms(path)),
+        })
+    }
+
+    /// The name without its extension: the title of its note.
+    #[must_use]
+    pub fn stem(&self) -> &str {
+        match self.name.rsplit_once('.') {
+            Some((stem, _)) if !stem.is_empty() => stem,
+            _ => &self.name,
+        }
+    }
+
+    fn extension(&self) -> Option<String> {
+        let (stem, ext) = self.name.rsplit_once('.')?;
+        (!stem.is_empty()).then(|| ext.to_ascii_lowercase())
+    }
+}
+
+/// A note just captured. Serialized with camelCase names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Captured {
+    /// Path relative to `notes/`.
+    pub path: String,
+    /// The note's title (format.md §5.2).
+    pub title: String,
+    /// What was written.
+    pub saved: SavedNote,
+    /// Attachments of this note the vault had already, relative to the vault
+    /// root: other notes may link to them (ADR-0064 rule 3).
+    pub known_attachments: Vec<String>,
+}
+
+impl Vault {
+    /// Writes one note from `capture` (ADR-0064 rules 1, 2 and 4).
+    ///
+    /// # Errors
+    /// [`VaultError::ReadOnly`](crate::VaultError::ReadOnly); an
+    /// [`io::ErrorKind::InvalidInput`] error if there is nothing to capture
+    /// or a tag is not a tag, before anything is written; the errors of
+    /// [`Vault::add_attachment`] and of writing the note.
+    pub fn capture(&self, capture: &Capture) -> Result<Captured> {
+        self.check_writable()?;
+        if let Some(tag) = capture.tags.iter().find(|t| !is_tag_name(t)) {
+            return Err(invalid(format!(
+                "#{tag} is not a tag: use letters, digits, _, - and / between levels"
+            )));
+        }
+        let title = capture
+            .title
+            .as_deref()
+            .map(one_line)
+            .filter(|t| !t.is_empty());
+        let text = capture
+            .text
+            .as_deref()
+            .map(clean_text)
+            .filter(|t| !t.trim().is_empty());
+        let url = capture
+            .url
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty());
+        if title.is_none() && text.is_none() && url.is_none() && capture.files.is_empty() {
+            return Err(invalid("nothing to capture".to_owned()));
+        }
+        let inbox = if capture.inbox {
+            self.settings()?.inbox_tag().map(str::to_owned)
+        } else {
+            None
+        };
+
+        let mut known = Vec::new();
+        let mut files = Vec::new();
+        for file in &capture.files {
+            let added = self.add_attachment(LINK_BASE, &file.name, &file.bytes)?;
+            if added.known {
+                known.push(added.path);
+            }
+            files.push(added.markdown);
+        }
+
+        // Title, URL, text, files; without a title the text comes first, so
+        // that its first line is the title (ADR-0064 rule 1).
+        let mut parts = Vec::new();
+        let text = text.map(|t| t.trim_end_matches('\n').to_owned());
+        let url = url.map(url_line);
+        if let Some(title) = &title {
+            parts.push(format!("# {}", heading(title)));
+            parts.extend(url);
+            parts.extend(text);
+        } else {
+            parts.extend(text);
+            parts.extend(url);
+        }
+        parts.extend(files);
+        let mut body = parts.join("\n\n");
+        body.push('\n');
+        if front_matter::block(&body).is_some() && front_matter::get(&body, "id").is_some() {
+            // A copy of a note must not carry its id (format.md §4).
+            body = front_matter::set(&body, "id", &new_ulid()?);
+        }
+        let tags = tags_not_in(&body, inbox.into_iter().chain(capture.tags.iter().cloned()));
+        let body = with_tag_line(&body, &tags);
+
+        let now = now_ms();
+        let created = capture.created_ms.filter(|ms| *ms < now).unwrap_or(now);
+        let stem = slug(&title_of(&body, "note"));
+        let NewNote { path, saved } = create_unique("", &stem, |path| {
+            self.create_note_dated(path, &body, created)
+        })?;
+        Ok(Captured {
+            title: title_of(&saved.text, note_stem(&path)),
+            path,
+            saved,
+            known_attachments: known,
+        })
+    }
+
+    /// Writes a document note from one file given to the app on its own
+    /// (ADR-0064 rule 3): titled after the file, `created` at its date; a
+    /// Markdown or text file in UTF-8 becomes a note with its text.
+    ///
+    /// # Errors
+    /// As for [`Vault::capture`].
+    pub fn capture_file(
+        &self,
+        file: &CapturedFile,
+        tags: &[String],
+        inbox: bool,
+    ) -> Result<Captured> {
+        let text = file
+            .extension()
+            .filter(|ext| TEXT_EXTENSIONS.contains(&ext.as_str()))
+            .and_then(|_| std::str::from_utf8(&file.bytes).ok());
+        let capture = match text {
+            Some(text) => Capture {
+                title: text.trim().is_empty().then(|| file.stem().to_owned()),
+                text: Some(text.to_owned()),
+                ..Capture::default()
+            },
+            None => Capture {
+                title: Some(file.stem().to_owned()),
+                files: vec![file.clone()],
+                ..Capture::default()
+            },
+        };
+        self.capture(&Capture {
+            tags: tags.to_vec(),
+            inbox,
+            created_ms: file.created_ms,
+            ..capture
+        })
+    }
+}
+
+fn invalid(message: String) -> crate::VaultError {
+    io::Error::new(io::ErrorKind::InvalidInput, message).into()
+}
+
+/// `title` on one line, without spaces around it.
+fn one_line(title: &str) -> String {
+    title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .nfc()
+        .collect()
+}
+
+/// `text` without a byte order mark, with LF line endings, in NFC.
+fn clean_text(text: &str) -> String {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .nfc()
+        .collect()
+}
+
+/// `title` for a heading: a `#` that would start a tag is escaped, so a
+/// title such as `Rechnung #A1` does not tag the note (format.md §5.3).
+fn heading(title: &str) -> String {
+    if extract_tags(&format!("# {title}")).is_empty() {
+        title.to_owned()
+    } else {
+        title.replace('#', "\\#")
+    }
+}
+
+/// A web address as a link: bare for `http` and `https` (format.md §5.1
+/// links them), so that it reads well as a title; in `<…>` for other schemes
+/// or one that ends in punctuation, which a bare link would leave out; as it
+/// came if it is no address (no scheme, or spaces or angle brackets).
+fn url_line(url: &str) -> String {
+    let scheme = url.split_once(':').is_some_and(|(scheme, rest)| {
+        !rest.is_empty()
+            && scheme
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    if !scheme || url.contains(|c: char| c.is_whitespace() || c == '<' || c == '>') {
+        return url.to_owned();
+    }
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    let clean_end = !url.ends_with(|c: char| c.is_ascii_punctuation() && c != '/');
+    if web && clean_end {
+        url.to_owned()
+    } else {
+        format!("<{url}>")
+    }
+}
+
+/// `a/Note.md` → `Note`.
+fn note_stem(path: &str) -> &str {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    name.strip_suffix(".md").unwrap_or(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Change;
+    use crate::stamp::rfc3339_utc;
+
+    fn vault() -> (tempfile::TempDir, Vault) {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::create(dir.path()).unwrap();
+        (dir, vault)
+    }
+
+    fn body(captured: &Captured) -> &str {
+        front_matter::body(&captured.saved.text)
+    }
+
+    fn file(name: &str, bytes: &[u8]) -> CapturedFile {
+        CapturedFile {
+            name: name.to_owned(),
+            bytes: bytes.to_vec(),
+            created_ms: None,
+        }
+    }
+
+    #[test]
+    fn a_note_from_text_and_a_url_gets_the_inbox_tag() {
+        let (_dir, vault) = vault();
+        let captured = vault
+            .capture(&Capture {
+                text: Some("Antenna test\r\nSWR 1.2 #radio\r\n".to_owned()),
+                url: Some("https://example.org/dipol".to_owned()),
+                inbox: true,
+                ..Capture::default()
+            })
+            .unwrap();
+        // Without a title, the text comes first and gives the title.
+        assert_eq!(
+            body(&captured),
+            "Antenna test\nSWR 1.2 #radio\n\nhttps://example.org/dipol\n\n#inbox\n"
+        );
+        assert_eq!(captured.path, "antenna-test.md");
+        assert_eq!(captured.title, "Antenna test");
+        // A web address alone is the title.
+        let link = vault
+            .capture(&Capture {
+                url: Some(" https://example.org/dipol ".to_owned()),
+                ..Capture::default()
+            })
+            .unwrap();
+        assert_eq!(body(&link), "https://example.org/dipol\n");
+        assert_eq!(link.title, "https://example.org/dipol");
+        for key in ["id", "created", "modified"] {
+            assert!(
+                front_matter::get(&captured.saved.text, key).is_some(),
+                "{key}"
+            );
+        }
+        assert_eq!(
+            vault.read_note(&captured.path).unwrap().text,
+            captured.saved.text
+        );
+    }
+
+    #[test]
+    fn title_text_files_and_tags_in_their_order() {
+        let (_dir, vault) = vault();
+        let captured = vault
+            .capture(&Capture {
+                title: Some("  Funk\n  am Berg ".to_owned()),
+                text: Some("Notizen #Funk\n".to_owned()),
+                files: vec![
+                    file("Plan.pdf", b"%PDF-1.4 plan"),
+                    file("Log.csv", b"a,b\n"),
+                ],
+                tags: vec!["funk".to_owned(), "Radio/QRP".to_owned()],
+                inbox: true,
+                ..Capture::default()
+            })
+            .unwrap();
+        let pdf = "../attachments/".to_owned();
+        let text = body(&captured);
+        assert!(
+            text.starts_with("# Funk am Berg\n\nNotizen #Funk\n\n![Plan.pdf]("),
+            "{text}"
+        );
+        assert!(text.contains(&pdf));
+        assert!(
+            text.contains(".pdf)\n\n[Log.csv](../attachments/"),
+            "{text}"
+        );
+        // The text has #Funk already: the tag line leaves out funk.
+        assert!(text.ends_with(".csv)\n\n#inbox #Radio/QRP\n"), "{text}");
+        assert_eq!(captured.path, "funk-am-berg.md");
+        assert_eq!(captured.title, "Funk am Berg");
+        assert!(captured.known_attachments.is_empty());
+    }
+
+    #[test]
+    fn the_vaults_inbox_tag_another_or_none() {
+        let (_dir, vault) = vault();
+        let capture = |inbox| Capture {
+            text: Some("Hallo".to_owned()),
+            tags: vec!["x".to_owned()],
+            inbox,
+            ..Capture::default()
+        };
+        assert!(body(&vault.capture(&capture(false)).unwrap()).ends_with("Hallo\n\n#x\n"));
+        vault
+            .edit_settings(&[Change::CaptureTag(Some("Eingang".to_owned()))])
+            .unwrap();
+        assert!(body(&vault.capture(&capture(true)).unwrap()).ends_with("\n\n#Eingang #x\n"));
+        vault
+            .edit_settings(&[Change::CaptureTag(Some(String::new()))])
+            .unwrap();
+        assert!(body(&vault.capture(&capture(true)).unwrap()).ends_with("Hallo\n\n#x\n"));
+    }
+
+    #[test]
+    fn nothing_or_a_bad_tag_writes_nothing() {
+        let (dir, vault) = vault();
+        assert!(vault.capture(&Capture::default()).is_err());
+        let blank = Capture {
+            title: Some(" ".to_owned()),
+            text: Some("\n\n".to_owned()),
+            ..Capture::default()
+        };
+        assert!(vault.capture(&blank).is_err());
+        let bad = Capture {
+            text: Some("Hallo".to_owned()),
+            files: vec![file("a.pdf", b"%PDF")],
+            tags: vec!["two words".to_owned()],
+            ..Capture::default()
+        };
+        assert!(vault.capture(&bad).is_err());
+        let notes = fs::read_dir(dir.path().join("notes")).unwrap().count();
+        assert_eq!(notes, 0);
+        assert!(!dir.path().join("attachments").exists());
+    }
+
+    #[test]
+    fn a_name_that_is_taken_gets_a_number() {
+        let (_dir, vault) = vault();
+        let capture = Capture {
+            title: Some("Einkauf".to_owned()),
+            ..Capture::default()
+        };
+        assert_eq!(vault.capture(&capture).unwrap().path, "einkauf.md");
+        assert_eq!(vault.capture(&capture).unwrap().path, "einkauf-2.md");
+    }
+
+    #[test]
+    fn a_title_does_not_tag_the_note() {
+        let (_dir, vault) = vault();
+        let captured = vault
+            .capture(&Capture {
+                title: Some("Rechnung #A1".to_owned()),
+                ..Capture::default()
+            })
+            .unwrap();
+        assert_eq!(body(&captured), "# Rechnung \\#A1\n");
+        assert!(extract_tags(body(&captured)).is_empty());
+        // A # that starts no tag stays as it is.
+        let captured = vault
+            .capture(&Capture {
+                title: Some("Kanal # 5".to_owned()),
+                ..Capture::default()
+            })
+            .unwrap();
+        assert_eq!(body(&captured), "# Kanal # 5\n");
+    }
+
+    #[test]
+    fn a_web_address_or_text_that_only_looks_like_one() {
+        assert_eq!(url_line("https://a.org/x?y=1#z"), "https://a.org/x?y=1#z");
+        assert_eq!(url_line("https://a.org/"), "https://a.org/");
+        // A fragment in a bare link is no tag.
+        assert!(extract_tags(&url_line("https://a.org/x#Antennen")).is_empty());
+        assert_eq!(
+            url_line("https://de.wikipedia.org/wiki/X_(Y)"),
+            "<https://de.wikipedia.org/wiki/X_(Y)>"
+        );
+        assert_eq!(url_line("mailto:dl@oe1.at"), "<mailto:dl@oe1.at>");
+        assert_eq!(url_line("www.example.org"), "www.example.org");
+        assert_eq!(url_line("https://a.org/x y"), "https://a.org/x y");
+        assert_eq!(url_line("1:2"), "1:2");
+    }
+
+    #[test]
+    fn a_document_note_from_a_pdf() {
+        let (_dir, vault) = vault();
+        let pdf = CapturedFile {
+            name: "Rechnung Huber.pdf".to_owned(),
+            bytes: b"%PDF-1.4 Huber".to_vec(),
+            created_ms: Some(1_546_300_800_000), // 2019-01-01
+        };
+        let captured = vault.capture_file(&pdf, &[], true).unwrap();
+        let text = body(&captured);
+        assert!(text.starts_with("# Rechnung Huber\n\n![Rechnung Huber.pdf](../attachments/"));
+        assert!(text.ends_with(".pdf)\n\n#inbox\n"), "{text}");
+        assert_eq!(captured.path, "rechnung-huber.md");
+        assert_eq!(
+            front_matter::get(&captured.saved.text, "created").as_deref(),
+            Some(rfc3339_utc(1_546_300_800_000).as_str())
+        );
+        assert_ne!(
+            front_matter::get(&captured.saved.text, "modified"),
+            front_matter::get(&captured.saved.text, "created")
+        );
+        assert!(captured.known_attachments.is_empty());
+
+        // The same file again: a note of its own, its attachment known.
+        let again = vault.capture_file(&pdf, &[], true).unwrap();
+        assert_eq!(again.path, "rechnung-huber-2.md");
+        assert_eq!(again.known_attachments.len(), 1);
+        assert!(again.known_attachments[0].starts_with("attachments/"));
+
+        // A date in the future is no date: created is now.
+        let later = CapturedFile {
+            name: "Später.pdf".to_owned(),
+            created_ms: Some(now_ms() + 86_400_000),
+            ..pdf
+        };
+        let captured = vault.capture_file(&later, &[], true).unwrap();
+        let created = front_matter::get(&captured.saved.text, "created").unwrap();
+        assert!(created <= rfc3339_utc(now_ms()), "{created}");
+    }
+
+    #[test]
+    fn a_markdown_file_gives_its_text() {
+        let (_dir, vault) = vault();
+        let md = file(
+            "Notiz.md",
+            b"\xef\xbb\xbf---\r\nid: 01JABCDEFGHJKMNPQRSTVWXYZ0\r\naliases: x\r\n---\r\n# Antennen\r\n\r\nDipol\r\n",
+        );
+        let captured = vault.capture_file(&md, &["funk".to_owned()], true).unwrap();
+        let text = &captured.saved.text;
+        // Its own keys stay, but not the id of the note it may be a copy of.
+        assert_ne!(
+            front_matter::get(text, "id").as_deref(),
+            Some("01JABCDEFGHJKMNPQRSTVWXYZ0")
+        );
+        assert_eq!(front_matter::get(text, "aliases").as_deref(), Some("x"));
+        assert_eq!(body(&captured), "# Antennen\n\nDipol\n\n#inbox #funk\n");
+        assert_eq!(captured.path, "antennen.md");
+
+        // An empty text file gets its name as the title.
+        let empty = vault
+            .capture_file(&file("Leer.txt", b" \n"), &[], false)
+            .unwrap();
+        assert_eq!(body(&empty), "# Leer\n");
+        // Text that is not UTF-8 is kept as an attachment.
+        let latin = vault
+            .capture_file(&file("Alt.txt", b"Gr\xfc\xdfe"), &[], false)
+            .unwrap();
+        assert!(body(&latin).starts_with("# Alt\n\n[Alt.txt](../attachments/"));
+    }
+
+    #[test]
+    fn a_file_without_an_extension_or_a_folder_is_refused() {
+        let (dir, vault) = vault();
+        assert!(
+            vault
+                .capture_file(&file("README", b"x"), &[], true)
+                .is_err()
+        );
+        assert!(CapturedFile::read(dir.path()).is_err());
+        let path = dir.path().join("Scan 7.pdf");
+        fs::write(&path, b"%PDF-1.4").unwrap();
+        let read = CapturedFile::read(&path).unwrap();
+        assert_eq!(read.name, "Scan 7.pdf");
+        assert_eq!(read.stem(), "Scan 7");
+        assert!(read.created_ms.is_some());
+    }
+
+    #[test]
+    fn a_read_only_vault_takes_no_capture() {
+        let (dir, vault) = vault();
+        fs::write(
+            dir.path().join(".notesapp/vault.yaml"),
+            fs::read_to_string(dir.path().join(".notesapp/vault.yaml"))
+                .unwrap()
+                .replace("format: 1", "format: 99"),
+        )
+        .unwrap();
+        drop(vault);
+        let vault = Vault::open(dir.path()).unwrap();
+        assert!(vault.read_only().is_some());
+        let result = vault.capture(&Capture {
+            text: Some("Hallo".to_owned()),
+            ..Capture::default()
+        });
+        assert!(result.is_err());
+    }
+}

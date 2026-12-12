@@ -5,7 +5,8 @@
 
 use std::fmt::Write as _;
 
-use schnipsle_core::{extract_tags, front_matter, tags::normalize};
+use schnipsle_core::tags::{is_tag_name, tags_not_in, with_tag_line};
+use schnipsle_core::{extract_tags, front_matter};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::note::Source;
@@ -54,8 +55,7 @@ fn level(name: &str) -> String {
 
 /// `true` if `#name` is a tag by format.md §5.3, as a whole.
 fn recognized(name: &str) -> bool {
-    let tags = extract_tags(&format!("#{name}"));
-    tags.len() == 1 && tags[0].name == name
+    is_tag_name(name)
 }
 
 /// The tag for a source's folder path, without `#` (§12.1 rule 4):
@@ -79,34 +79,6 @@ pub fn tag_from(name: &str) -> Option<String> {
     recognized(&name).then_some(name)
 }
 
-/// The tags the user typed to add to every note of an import (§12.1 rule
-/// 5), without `#`: words separated by spaces or commas, each a tag by
-/// §5.3 as a whole, with or without its `#`, NFC-normalized; a repeat
-/// (after normalization) is left out.
-///
-/// # Errors
-/// The first word that is not a tag, without `#`.
-pub fn typed_tags(input: &str) -> Result<Vec<String>, String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut seen = Vec::new();
-    for word in input.split(|c: char| c == ',' || c.is_whitespace()) {
-        let word = word.strip_prefix('#').unwrap_or(word);
-        if word.is_empty() {
-            continue;
-        }
-        let name: String = word.nfc().collect();
-        if !recognized(&name) {
-            return Err(name);
-        }
-        let key = normalize(&name);
-        if !seen.contains(&key) {
-            seen.push(key);
-            out.push(name);
-        }
-    }
-    Ok(out)
-}
-
 /// The tags for the final line: the tags the user added to the whole
 /// import, the folder tag, then the source's tags, without those the text
 /// already carries and without repeats.
@@ -116,21 +88,14 @@ pub(crate) fn final_tags(
     folders: &[String],
     tags: &[String],
 ) -> Vec<String> {
-    let mut seen: Vec<String> = extract_tags(body).into_iter().map(|t| t.key).collect();
-    let mut out = Vec::new();
-    for tag in added
-        .iter()
-        .cloned()
-        .chain(folder_tag(folders))
-        .chain(tags.iter().filter_map(|t| tag_from(t)))
-    {
-        let key = normalize(&tag);
-        if !seen.contains(&key) {
-            seen.push(key);
-            out.push(tag);
-        }
-    }
-    out
+    tags_not_in(
+        body,
+        added
+            .iter()
+            .cloned()
+            .chain(folder_tag(folders))
+            .chain(tags.iter().filter_map(|t| tag_from(t))),
+    )
 }
 
 /// Tags at the start of a line that goes on with words that are no tags,
@@ -177,21 +142,7 @@ pub(crate) fn code_like_tags_problem(body: &str) -> Option<String> {
 
 /// `body` with `tags` on one final line after an empty line (§12.1 rule 5).
 pub(crate) fn append_tags(body: &str, tags: &[String]) -> String {
-    if tags.is_empty() {
-        return body.to_owned();
-    }
-    let line = tags
-        .iter()
-        .map(|t| format!("#{t}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    if body.trim().is_empty() {
-        format!("{line}\n")
-    } else if body.ends_with('\n') {
-        format!("{body}\n{line}\n")
-    } else {
-        format!("{body}\n\n{line}\n")
-    }
+    with_tag_line(body, tags)
 }
 
 /// The front matter keys of an imported note (format.md §4, §12.1).
@@ -283,6 +234,7 @@ fn path_part(name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use schnipsle_core::tags::typed_tags;
 
     fn strings(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_owned()).collect()

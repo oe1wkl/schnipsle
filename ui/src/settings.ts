@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The settings view (ADR-0039): Settings… (⌘,) on the Mac, the Settings button
 // on the iPhone. Settings of the vault (how long earlier versions are kept, the
-// chord names of song sheets) are saved in its `settings.yaml` and apply on
+// chord names of song sheets, the tag of captured notes) are saved in its
+// `settings.yaml` and apply on
 // every device; settings of this Mac (the Pandoc program, the update check) are
 // saved on the Mac only. Each change is saved at once, as is usual on the Mac.
 // A change of the retention that would remove versions asks first, saying how
@@ -41,6 +42,8 @@ const keepDaily = el("settings-keep-daily") as HTMLInputElement;
 const retentionNote = el("settings-retention-note");
 const chords = el("settings-chords") as HTMLSelectElement;
 const chordsNote = el("settings-chords-note");
+const captureTag = el("settings-capture-tag") as HTMLInputElement;
+const captureTagNote = el("settings-capture-tag-note");
 const confirmBox = el("settings-confirm");
 const confirmText = el("settings-confirm-text");
 const confirmYes = el("settings-confirm-yes") as HTMLButtonElement;
@@ -120,6 +123,13 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
     const note = deviationText(t.settings.chordNames, s.chordNotation, t.settings.chordValues);
     chordsNote.textContent = note ?? "";
     chordsNote.hidden = note === null;
+    captureTag.value = s.captureTag.value;
+    captureTagNote.textContent = [
+      deviationText(t.settings.captureTagName, s.captureTag, t.settings.captureTagValues),
+      t.settings.captureTagHint,
+    ]
+      .filter((n) => n !== null)
+      .join(" ");
   }
 
   function showDevice(d: DeviceSettings | null): void {
@@ -152,7 +162,7 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
     } else {
       vaultHint.textContent = t.settings.inVault;
     }
-    for (const control of [keepAll, keepDaily, chords]) {
+    for (const control of [keepAll, keepDaily, chords, captureTag]) {
       control.disabled = !state.open || state.readOnly !== null;
     }
     const [vault, here] = await Promise.all([
@@ -219,14 +229,18 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
     pending = changes;
     confirmText.textContent = t.settings.removes(thinning.versions, thinning.notes);
     confirmBox.hidden = false;
-    for (const control of [keepAll, keepDaily, chords, closeButton]) control.disabled = true;
+    for (const control of [keepAll, keepDaily, chords, captureTag, closeButton]) {
+      control.disabled = true;
+    }
     confirmNo.focus();
   }
 
   function endConfirm(): void {
     pending = null;
     confirmBox.hidden = true;
-    for (const control of [keepAll, keepDaily, chords, closeButton]) control.disabled = false;
+    for (const control of [keepAll, keepDaily, chords, captureTag, closeButton]) {
+      control.disabled = false;
+    }
   }
 
   async function changeDevice(command: string, args?: Record<string, unknown>): Promise<void> {
@@ -247,6 +261,13 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
     if (s === null) return;
     const value = chords.value as ChordNotation;
     void save([{ key: "chordNotation", value: value === s.chordNotation.default ? null : value }]);
+  });
+  captureTag.addEventListener("change", () => {
+    const s = settings;
+    if (s === null) return;
+    // Typed with or without its #; the default is the file without the key.
+    const value = captureTag.value.trim().replace(/^#/, "");
+    void save([{ key: "captureTag", value: value === s.captureTag.default ? null : value }]);
   });
   confirmYes.addEventListener("click", () => {
     const changes = pending;

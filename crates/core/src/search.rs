@@ -696,6 +696,24 @@ mod tests {
             index.linked_files().unwrap(),
             [LETTER, INVOICE, "notes/steuer/lose.pdf"]
         );
+        // The notes that link to a file, without the one in the trash.
+        let linking = index.notes_linking(INVOICE).unwrap();
+        assert_eq!(
+            linking,
+            [
+                ("notes/rechnung.md".to_owned(), "Rechnung Huber".to_owned()),
+                (
+                    "notes/steuer/belege.md".to_owned(),
+                    "Belege 2026".to_owned()
+                ),
+            ]
+        );
+        assert!(
+            index
+                .notes_linking("attachments/00/none.pdf")
+                .unwrap()
+                .is_empty()
+        );
         // Only attachments get a text file.
         assert_eq!(index.files_to_read("pdf").unwrap(), [LETTER]);
         index.mark_read(LETTER).unwrap();

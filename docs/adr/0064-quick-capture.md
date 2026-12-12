@@ -1,6 +1,6 @@
 # ADR-0064: Quick capture: one core function, several ways in, an inbox tag
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-12
 - Deciders: Willi Kraml
 - Related: F-21, F-25, ADR-0008, ADR-0039, ADR-0042, ADR-0043, ADR-0062, ADR-0063, format.md §3, §5.2, §5.3, §6, §7, §10

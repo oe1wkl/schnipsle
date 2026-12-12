@@ -11,5 +11,25 @@
 	<!-- Import from Apple Notes reads note dates and folders through Notes (ADR-0019). -->
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Schnipsle reads the dates and folders of your notes from Notes when you import them. It does not change anything in Notes.</string>
+	<!--
+	  Any file dropped on the Dock icon or opened with the app becomes a note
+	  (ADR-0064 rule 3). The rank "Alternate" keeps Schnipsle from becoming
+	  the default app for any kind of file.
+	-->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

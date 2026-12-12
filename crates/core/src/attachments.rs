@@ -49,6 +49,8 @@ pub struct AddedAttachment {
     /// Markdown to insert into the note: an image for pictures and PDFs,
     /// which the note shows, else a link.
     pub markdown: String,
+    /// Whether the vault had this content already.
+    pub known: bool,
 }
 
 /// What a link in a note points to, see [`Vault::link_target`]. Serialized
@@ -186,7 +188,8 @@ impl Vault {
         if let Some(dir) = target.parent() {
             fs::create_dir_all(dir)?;
         }
-        if self.place_new_file(&target, bytes)? {
+        let written = self.place_new_file(&target, bytes)?;
+        if written {
             let sidecar = target.with_file_name(format!("{hash}.{ext}.yaml"));
             let record = format!(
                 "name: {}\nadded: {}\n",
@@ -209,6 +212,7 @@ impl Vault {
             path,
             link,
             markdown,
+            known: !written,
         })
     }
 

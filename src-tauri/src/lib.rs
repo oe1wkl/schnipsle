@@ -5,6 +5,7 @@
 //! here (ADR-0003). Commands that may show system UI or wait for iOS are `async`,
 //! so they run off the main thread.
 
+mod capturing;
 mod closing;
 mod documents;
 mod exporting;
@@ -50,6 +51,8 @@ struct AppState {
     import: importing::PendingImport,
     /// The last tag rename, for Undo (ADR-0040).
     last_rename: retagging::LastRename,
+    /// Files given to the app that wait for the page (ADR-0064).
+    given: capturing::GivenFiles,
 }
 
 /// Error sent to the UI: a machine-readable `kind` plus a message.
@@ -1010,6 +1013,13 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &MenuItem::with_id(app, "new-note", text.new_note, true, Some("CmdOrCtrl+N"))?,
             &MenuItem::with_id(
                 app,
+                "new-note-from-clipboard",
+                text.new_note_from_clipboard,
+                true,
+                Some("Ctrl+Cmd+V"),
+            )?,
+            &MenuItem::with_id(
+                app,
                 "open-vault",
                 text.open_vault,
                 true,
@@ -1106,6 +1116,7 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
     if matches!(
         id,
         "new-note"
+            | "new-note-from-clipboard"
             | "open-vault"
             | "import"
             | "imports"
@@ -1247,12 +1258,16 @@ pub fn run() {
             read_linked_file,
             documents::pdf_info,
             documents::pdf_page,
-            documents::pdf_quick_look,
+            documents::quick_look_linked,
             documents::download_linked_file,
             open_link,
             stray_notes,
             move_stray_notes,
             new_note,
+            capturing::capture_clipboard,
+            capturing::capture_given_files,
+            capturing::discard_given_files,
+            capturing::capture_dropped_file,
             rename_after_edit,
             trash_note,
             list_trash,
@@ -1322,12 +1337,21 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// Quitting waits until the page has saved the open note (ADR-0042).
+/// Quitting waits until the page has saved the open note (ADR-0042); files
+/// given to the app wait for the page to make them into notes (ADR-0064).
 #[allow(
     clippy::needless_pass_by_value,
     reason = "the signature `App::run` asks for"
 )]
 fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    // Files dropped on the Dock icon or opened with the app (ADR-0064).
+    #[cfg(target_os = "macos")]
+    if let tauri::RunEvent::Opened { urls } = &event {
+        capturing::given(
+            app,
+            urls.iter().filter_map(|u| u.to_file_path().ok()).collect(),
+        );
+    }
     #[cfg(desktop)]
     if let tauri::RunEvent::ExitRequested { api, .. } = event
         && !closing::may_close(app)

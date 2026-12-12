@@ -810,6 +810,23 @@ impl Index {
         Ok(paths)
     }
 
+    /// The notes outside the trash that link to the file at `path` (below
+    /// the vault root), as their path below the vault root and title, in
+    /// order of path; for the notice of a capture (ADR-0064 rule 3).
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn notes_linking(&self, path: &str) -> Result<Vec<(String, String)>> {
+        let mut statement = self.db.prepare(
+            "SELECT DISTINCT n.path, n.title FROM note_files f JOIN notes n ON n.rowid = f.note
+             WHERE f.path = ?1 AND n.state = 'active' ORDER BY n.path",
+        )?;
+        let notes = statement
+            .query_map([path], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(notes)
+    }
+
     /// The attachments with the extension `ext` (lower case, without the
     /// dot) that notes link to and that this device has neither read for
     /// their text nor has text for (ADR-0063 rule 4), each once. Other files
