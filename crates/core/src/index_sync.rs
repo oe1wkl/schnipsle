@@ -16,6 +16,12 @@
 //! Both give a note back its `id` and `created` when a change made
 //! elsewhere removed them (ADR-0044, format.md §4): the index still has them
 //! from the version before.
+//!
+//! A note in the trash is analyzed as if it were at its `original_path`
+//! (format.md §8), so its links to attachments resolve as they did. After the
+//! notes, [`Vault::sync_index`] brings the text of the attachments they link
+//! to in step with their text files (ADR-0063); [`Vault::index_file`] adds
+//! the text of a note's attachments that the index does not have yet.
 
 use std::collections::HashSet;
 use std::fs;
@@ -25,12 +31,13 @@ use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
+use crate::document_text::text_path;
 use crate::front_matter;
-use crate::index::{FileStamp, Index, IndexError, NoteState, analyze};
+use crate::index::{FileStamp, Index, IndexError, LinkedFile, NoteState, analyze};
 use crate::layout::NOTES_DIR;
 use crate::listing::{EntryKind, FolderLister, is_dataless};
-use crate::trash::TRASH_DIR;
-use crate::vault::{Access, Result, Vault, VaultError, sha256_hex};
+use crate::trash::{TRASH_DIR, original_path_of};
+use crate::vault::{Access, Result, Vault, VaultError, has_md_extension, sha256_hex};
 
 impl From<IndexError> for VaultError {
     fn from(e: IndexError) -> Self {
@@ -52,6 +59,9 @@ pub struct IndexSync {
     pub failed: usize,
     /// Notes whose `id` and `created` were written back (ADR-0044).
     pub restored: usize,
+    /// Text files of attachments read, or gone, since the last sync
+    /// (ADR-0063).
+    pub texts: usize,
 }
 
 /// A note whose file lost its `id` through a change made elsewhere, with the
@@ -131,7 +141,10 @@ impl Vault {
                 report.touched += 1;
             } else {
                 lost.extend(lost_identity(index, &file.key, file.state, &bytes)?);
-                let facts = analyze(&file.key, &String::from_utf8_lossy(&bytes));
+                let facts = analyze(
+                    &self.analysis_path(&file.key, file.state),
+                    &String::from_utf8_lossy(&bytes),
+                );
                 index.put(&file.key, file.state, &stamp, &facts)?;
                 report.indexed += 1;
             }
@@ -146,7 +159,68 @@ impl Vault {
                 report.restored += 1;
             }
         }
+        report.texts = self.sync_texts(index)?;
         Ok(report)
+    }
+
+    /// Brings the text of the attachments the notes link to in step with
+    /// their text files, and forgets the text of attachments no note links
+    /// to any more; returns how many texts were read or removed.
+    fn sync_texts(&self, index: &mut Index) -> Result<usize> {
+        let linked: HashSet<String> = index
+            .linked_files()?
+            .into_iter()
+            .filter(|path| text_path(path).is_some())
+            .collect();
+        let mut changed = 0;
+        for path in index.file_text_paths()? {
+            if !linked.contains(&path) && index.remove_file_text(&path)? {
+                changed += 1;
+            }
+        }
+        for path in &linked {
+            match self.index_attachment_text(index, path) {
+                Ok(true) => changed += 1,
+                Ok(false) => {}
+                Err(e) => eprintln!("text of {path} not indexed: {e}"),
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Adds the text of the attachments in `files` that the index has no
+    /// text for yet, e.g. after a note got a link to one.
+    fn index_texts_of(&self, index: &mut Index, files: &[LinkedFile]) -> Result<()> {
+        for file in files {
+            if text_path(&file.path).is_some()
+                && index.file_text_stamp(&file.path)?.is_none()
+                && let Err(e) = self.index_attachment_text(index, &file.path)
+            {
+                eprintln!("text of {} not indexed: {e}", file.path);
+            }
+        }
+        Ok(())
+    }
+
+    /// The path to analyze the note at `key` as: its own, or for a note in
+    /// the trash the `original_path` of its record (format.md §8), so that
+    /// its links resolve as they did in `notes/`.
+    fn analysis_path(&self, key: &str, state: NoteState) -> String {
+        if state != NoteState::Trash {
+            return key.to_owned();
+        }
+        let record = key
+            .strip_suffix(".md")
+            .map(|stem| self.full_path(&format!("{stem}.yaml")));
+        record
+            .and_then(|record| fs::read_to_string(record).ok())
+            .and_then(|record| original_path_of(&record))
+            .filter(|path| {
+                path.strip_prefix(NOTES_DIR)
+                    .is_some_and(|rest| rest.starts_with('/'))
+                    && has_md_extension(path)
+            })
+            .unwrap_or_else(|| key.to_owned())
     }
 
     /// Updates the index for one path below the vault root: a note in
@@ -185,8 +259,12 @@ impl Vault {
             hash: sha256_hex(&bytes),
         };
         let lost = lost_identity(index, key, state, &bytes)?;
-        let facts = analyze(key, &String::from_utf8_lossy(&bytes));
+        let facts = analyze(
+            &self.analysis_path(key, state),
+            &String::from_utf8_lossy(&bytes),
+        );
         index.put(key, state, &stamp, &facts)?;
+        self.index_texts_of(index, &facts.files)?;
         if let Some(lost) = lost {
             self.restore_identity(index, &lost)?;
         }

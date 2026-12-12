@@ -87,6 +87,15 @@ pub fn attachment_hash(path: &str) -> Option<&str> {
     (hex && stored_path(hash, &extension_of(name)?) == path).then_some(hash)
 }
 
+/// The attachment whose sidecar is at `path`: its record `<file>.yaml` or its
+/// text `<file>.txt` (format.md §6); `None` for any other path.
+#[must_use]
+pub fn sidecar_of(path: &str) -> Option<&str> {
+    path.strip_suffix(".yaml")
+        .or_else(|| path.strip_suffix(".txt"))
+        .filter(|attachment| attachment_hash(attachment).is_some())
+}
+
 impl Vault {
     /// Copies an attachment of another vault, such as an archive (format.md
     /// §13.3 rule 7), from `source` to `path` (relative to the vault root),
@@ -129,20 +138,17 @@ impl Vault {
         }
     }
 
-    /// Copies the sidecar `<file>.yaml` of an attachment of another vault
-    /// (format.md §13.3 rule 7) to `path`, unless the vault has one; `true`
-    /// if it was written.
+    /// Copies a sidecar of an attachment of another vault (format.md §13.3
+    /// rule 7), its record `<file>.yaml` or its text `<file>.txt`
+    /// (ADR-0063), to `path`, unless the vault has one; `true` if it was
+    /// written.
     ///
     /// # Errors
     /// [`VaultError::ReadOnly`], [`VaultError::InvalidPath`] if `path` is not
     /// an attachment's sidecar, or I/O errors.
     pub fn copy_attachment_record(&self, path: &str, bytes: &[u8]) -> Result<bool> {
         self.check_writable()?;
-        if path
-            .strip_suffix(".yaml")
-            .and_then(attachment_hash)
-            .is_none()
-        {
+        if sidecar_of(path).is_none() {
             return Err(VaultError::InvalidPath(path.to_owned()));
         }
         let target = self.full_path(path);

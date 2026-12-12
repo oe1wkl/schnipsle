@@ -268,7 +268,8 @@ mod tests {
             .map(|path| {
                 let facts = analyze(path, &fs::read_to_string(root.join(path)).unwrap());
                 let own = format!("{}\n{}", facts.title, facts.body).to_lowercase();
-                (path.clone(), own, facts.files)
+                let linked = facts.files.into_iter().map(|f| f.path).collect();
+                (path.clone(), own, linked)
             })
             .collect();
         let searches = fs::read_to_string(root.join("searches.yaml")).unwrap();

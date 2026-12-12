@@ -38,13 +38,16 @@ pub struct VaultChanges {
     pub rescan: bool,
     /// `true` if the smart folders (format.md §9) may have changed.
     pub smart_folders: bool,
+    /// Vault-relative paths of attachments whose text file (ADR-0063) may
+    /// have changed, appeared or gone.
+    pub texts: Vec<String>,
 }
 
 impl VaultChanges {
     /// `true` if there is nothing to report.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.paths.is_empty() && !self.rescan && !self.smart_folders
+        self.paths.is_empty() && !self.rescan && !self.smart_folders && self.texts.is_empty()
     }
 }
 
@@ -53,6 +56,7 @@ impl VaultChanges {
 #[must_use]
 pub fn collect(vault: &Vault, hints: impl IntoIterator<Item = Hint>) -> VaultChanges {
     let mut paths = BTreeSet::new();
+    let mut texts = BTreeSet::new();
     let mut rescan = false;
     let mut smart_folders = false;
     for hint in hints {
@@ -64,6 +68,9 @@ pub fn collect(vault: &Vault, hints: impl IntoIterator<Item = Hint>) -> VaultCha
                 }
                 PathKind::Folder => rescan = true,
                 PathKind::SmartFolders => smart_folders = true,
+                PathKind::AttachmentText(attachment) => {
+                    texts.insert(attachment);
+                }
                 PathKind::Ignored => {}
             },
         }
@@ -72,6 +79,7 @@ pub fn collect(vault: &Vault, hints: impl IntoIterator<Item = Hint>) -> VaultCha
         paths: paths.into_iter().collect(),
         rescan,
         smart_folders,
+        texts: texts.into_iter().collect(),
     }
 }
 
@@ -281,6 +289,7 @@ mod tests {
                 paths: vec!["a.md".into(), "b.md".into()],
                 rescan: false,
                 smart_folders: false,
+                texts: Vec::new(),
             }
         );
         assert!(collect(&vault, [at(".DS_Store")]).is_empty());
@@ -293,6 +302,18 @@ mod tests {
             )],
         );
         assert!(smart.smart_folders && !smart.rescan && smart.paths.is_empty());
+        let pdf =
+            "attachments/d7/d7722ea22d04ddfd70c3324d4f086d6fe33b76d42510335ce76df47bf8a18ee4.pdf";
+        let text = collect(
+            &vault,
+            [
+                Hint::Path(dir.path().join(format!("{pdf}.txt"))),
+                Hint::Path(dir.path().join(format!("{pdf}.yaml"))),
+                Hint::Path(dir.path().join(pdf)),
+            ],
+        );
+        assert_eq!(text.texts, [pdf]);
+        assert!(!text.rescan && text.paths.is_empty() && !text.is_empty());
     }
 
     #[test]
@@ -312,6 +333,7 @@ mod tests {
                 paths: vec!["a.md".into(), "b.md".into()],
                 rescan: false,
                 smart_folders: false,
+                texts: Vec::new(),
             }]
         );
     }
@@ -322,11 +344,12 @@ mod tests {
             paths: vec!["a.md".into()],
             rescan: true,
             smart_folders: false,
+            texts: Vec::new(),
         })
         .unwrap();
         assert_eq!(
             json,
-            r#"{"paths":["a.md"],"rescan":true,"smartFolders":false}"#
+            r#"{"paths":["a.md"],"rescan":true,"smartFolders":false,"texts":[]}"#
         );
     }
 

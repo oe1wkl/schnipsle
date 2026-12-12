@@ -72,7 +72,7 @@ pub use pdf::{PdfPage, print_pdf};
 #[cfg(target_os = "ios")]
 pub use pdf_ios::{PdfPage, print_pdf};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-pub use pdf_pages::{PageImage, PageKind, PageSize, PdfInfo, pdf_info, pdf_page};
+pub use pdf_pages::{PageImage, PageKind, PageSize, PdfInfo, pdf_info, pdf_page, pdf_text};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use picture::{ConvertedPicture, convert_picture, is_turned};
 #[cfg(any(target_os = "macos", target_os = "ios"))]

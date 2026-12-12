@@ -468,7 +468,7 @@ async function refreshList(): Promise<void> {
   const filter = sidebar.filter();
   showFilter(filter);
   let found: NoteEntry[] = [];
-  let snippets = new Map<string, SnippetPart[]>();
+  let snippets = new Map<string, SnippetOf>();
   /** Search hits in the trash (`in:trash`): restored from the Trash view, not opened. */
   let inTrash = new Set<string>();
   // Timed until drawn (ADR-0045).
@@ -505,7 +505,7 @@ async function refreshList(): Promise<void> {
               })
             : await invoke<SearchHit[]>("search_notes", { query: filter.query, utcOffsetMinutes });
         found = hits.map((h) => ({ ...h, available: true }));
-        snippets = new Map(hits.map((h) => [h.path, h.snippet]));
+        snippets = new Map(hits.map((h) => [h.path, h]));
         inTrash = new Set(hits.filter((h) => h.inTrash).map((h) => h.path));
         break;
       }
@@ -550,7 +550,7 @@ async function refreshList(): Promise<void> {
     }
     item.append(button);
     const snippet = snippets.get(note.path);
-    if (snippet && snippet.length > 0) {
+    if (snippet && snippet.snippet.length > 0) {
       item.append(snippetElement(snippet));
     } else {
       const meta = document.createElement("small");
@@ -638,20 +638,54 @@ function listName(filter: ListFilter): string | null {
   }
 }
 
-/** A search snippet with the matching words emphasized. */
-function snippetElement(parts: SnippetPart[]): HTMLElement {
+/** What a search hit says about its snippet. */
+type SnippetOf = Pick<SearchHit, "snippet" | "snippetFrom" | "snippetPage" | "snippetPagesFound">;
+
+/**
+ * A search snippet with the matching words emphasized. One from a document's
+ * text (ADR-0063) names the document and its page on a line of their own,
+ * with the text on up to two lines below.
+ */
+function snippetElement(hit: SnippetOf): HTMLElement {
   const small = document.createElement("small");
   small.className = "snippet";
+  let text: HTMLElement = small;
+  if (hit.snippetFrom !== null) {
+    small.classList.add("in-document");
+    const from = document.createElement("span");
+    from.className = "from";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = t.list.inDocument(hit.snippetFrom, hit.snippetPage !== null);
+    from.append(name);
+    if (hit.snippetPage !== null) {
+      const page = document.createElement("span");
+      page.className = "page";
+      page.textContent = t.list.onPage(hit.snippetPage);
+      if (hit.snippetPagesFound !== null) {
+        page.textContent += t.list.foundOnPages(hit.snippetPagesFound);
+      }
+      from.append(page);
+    }
+    text = document.createElement("span");
+    text.className = "text";
+    small.append(from, text);
+  }
+  appendSnippet(text, hit.snippet);
+  return small;
+}
+
+/** Appends the parts of a snippet to `host`, the matching words emphasized. */
+function appendSnippet(host: HTMLElement, parts: SnippetPart[]): void {
   for (const part of parts) {
     if (part.hit) {
       const mark = document.createElement("mark");
       mark.textContent = part.text;
-      small.append(mark);
+      host.append(mark);
     } else {
-      small.append(part.text);
+      host.append(part.text);
     }
   }
-  return small;
 }
 
 /**
@@ -1824,6 +1858,12 @@ void listen<VaultChanges>("vault-changed", (event) => {
 });
 
 // The index was (re)built: tags and filtered lists can be shown now.
+// Documents' text read in the background (ADR-0063): a search may find more now.
+void listen("document-texts", () => {
+  const kind = sidebar.filter().kind;
+  if (kind === "search" || kind === "smart") void refreshList();
+});
+
 void listen("index-synced", () => {
   void sidebar.refresh();
   if (sidebar.filter().kind !== "all") void refreshList();

@@ -10,7 +10,10 @@
 //! (§5.6 rule 5) and `chordpro` blocks their lyrics and song details (§5.7
 //! rule 8) instead of their source.
 //! [`Index`] keeps that per note, keyed by its path below the vault root
-//! (`notes/…` or `.notesapp/trash/…`).
+//! (`notes/…` or `.notesapp/trash/…`). It also keeps the text of the
+//! attachments the notes link to, once per attachment and page by page, from
+//! their text files (ADR-0063), and which attachments this device has read
+//! for their text.
 //!
 //! The file lives outside the vault (the app passes a path in its cache
 //! folder). A file with another schema version, or one SQLite cannot read, is
@@ -27,7 +30,7 @@ use comrak::{Arena, parse_document};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::abc;
-use crate::attachments::percent_decode;
+use crate::attachments::{attachment_hash, percent_decode};
 use crate::chordpro::Song;
 use crate::conflicts::KnownNote;
 use crate::dates::parse_rfc3339;
@@ -38,7 +41,7 @@ use crate::tags::{Tag, extract_tags, parse_options};
 use crate::vault::{title_of, title_sort_key};
 
 /// Version of the tables below; a file with another version is rebuilt.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 8;
 
 const SCHEMA: &str = "
 CREATE TABLE notes (
@@ -80,9 +83,33 @@ CREATE TABLE note_links (
 CREATE INDEX note_links_target ON note_links(kind, target);
 CREATE TABLE note_files (
     note INTEGER NOT NULL REFERENCES notes(rowid) ON DELETE CASCADE,
-    path TEXT NOT NULL              -- linked file below the vault root, e.g. attachments/…
+    path TEXT NOT NULL,             -- linked file below the vault root, e.g. attachments/…
+    label TEXT NOT NULL             -- the text of the note's first link to it
 );
 CREATE INDEX note_files_path ON note_files(path);
+-- the text of attachments from their text files (ADR-0063), once per attachment
+CREATE TABLE file_texts (
+    rowid INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,      -- the attachment below the vault root
+    mtime_ms INTEGER NOT NULL,      -- of its text file, for the sync
+    size INTEGER NOT NULL,
+    pages INTEGER NOT NULL          -- pages in its text, separated by form feeds
+);
+-- each page of an attachment's text that has any, searched on its own
+CREATE TABLE file_pages (
+    rowid INTEGER PRIMARY KEY,
+    file INTEGER NOT NULL REFERENCES file_texts(rowid) ON DELETE CASCADE,
+    page INTEGER NOT NULL           -- from 1
+);
+CREATE INDEX file_pages_file ON file_pages(file);
+-- rowid = file_pages.rowid
+CREATE VIRTUAL TABLE file_texts_fts USING fts5(
+    text, tokenize = 'unicode61 remove_diacritics 2'
+);
+-- attachments this device has read for their text (ADR-0063 rule 4)
+CREATE TABLE files_read (
+    path TEXT PRIMARY KEY
+) WITHOUT ROWID;
 CREATE TABLE note_chords (
     note INTEGER NOT NULL REFERENCES notes(rowid) ON DELETE CASCADE,
     chord TEXT NOT NULL,            -- normalized: chordpro::normalize_chord
@@ -165,6 +192,25 @@ pub enum NoteLink {
     Path(String),
 }
 
+/// A file a note links to, see [`NoteFacts::files`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedFile {
+    /// Below the vault root, e.g. `attachments/d7/d772….pdf`.
+    pub path: String,
+    /// The text of the note's first link to it, such as an image's
+    /// description (`Rechnung Huber.pdf`); may be empty.
+    pub label: String,
+}
+
+/// The stamp of an attachment's text file, for the sync.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextStamp {
+    /// Modification time, milliseconds since the Unix epoch.
+    pub mtime_ms: u64,
+    /// Size in bytes.
+    pub size: u64,
+}
+
 /// What the index stores about a note, see [`analyze`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts, one index column each
@@ -186,8 +232,9 @@ pub struct NoteFacts {
     pub tags: Vec<Tag>,
     /// Links to other notes.
     pub links: Vec<NoteLink>,
-    /// Other linked files below the vault root (attachments, images).
-    pub files: Vec<String>,
+    /// Other linked files below the vault root (attachments, images), each
+    /// once, in order of their first link.
+    pub files: Vec<LinkedFile>,
     /// Chord names in `chordpro` blocks, each once ([`Song::chords`]).
     pub chords: Vec<String>,
     /// The note has a task list item.
@@ -246,7 +293,7 @@ struct Walk<'d> {
     dir: &'d [String],
     body: String,
     links: Vec<NoteLink>,
-    files: Vec<String>,
+    files: Vec<LinkedFile>,
     chords: Vec<String>,
     has_task: bool,
     has_image: bool,
@@ -285,8 +332,10 @@ impl Walk<'_> {
                 } else {
                     self.has_link = true;
                 }
-                self.destination(&link.url);
+                let start = self.body.len();
                 self.children(node);
+                let label = self.body.get(start..).unwrap_or_default().trim().to_owned();
+                self.destination(&link.url, label);
             }
             NodeValue::WikiLink(link) => {
                 self.has_link = true;
@@ -317,8 +366,9 @@ impl Walk<'_> {
         }
     }
 
-    /// Records a relative link destination that stays inside the vault.
-    fn destination(&mut self, url: &str) {
+    /// Records a relative link destination that stays inside the vault, with
+    /// the text of its link.
+    fn destination(&mut self, url: &str, label: String) {
         let path = url.split(['#', '?']).next().unwrap_or_default();
         let Some(target) = percent_decode(path).and_then(|p| resolve_from(self.dir, &p)) else {
             return; // a URL, absolute, outside the vault or broken
@@ -329,8 +379,11 @@ impl Walk<'_> {
             if !self.links.contains(&link) {
                 self.links.push(link);
             }
-        } else if !self.files.contains(&target) {
-            self.files.push(target);
+        } else if !self.files.iter().any(|f| f.path == target) {
+            self.files.push(LinkedFile {
+                path: target,
+                label,
+            });
         }
     }
 }
@@ -481,9 +534,10 @@ impl Index {
                 };
                 link.execute(params![rowid, kind, target])?;
             }
-            let mut file = tx.prepare("INSERT INTO note_files (note, path) VALUES (?1, ?2)")?;
+            let mut file =
+                tx.prepare("INSERT INTO note_files (note, path, label) VALUES (?1, ?2, ?3)")?;
             for f in &facts.files {
-                file.execute(params![rowid, f])?;
+                file.execute(params![rowid, f.path, f.label])?;
             }
             let mut chord = tx.prepare("INSERT INTO note_chords (note, chord) VALUES (?1, ?2)")?;
             for c in &facts.chords {
@@ -658,6 +712,141 @@ impl Index {
         )?)
     }
 
+    /// Stores `text`, read from the text file of the attachment at `path`
+    /// (below the vault root) with `stamp`, replacing what was stored for it.
+    /// Each page (separated by form feeds, ADR-0063 rule 1) is searched on
+    /// its own, so a hit can name its page.
+    ///
+    /// # Errors
+    /// SQLite errors; the index is unchanged then.
+    pub fn put_file_text(&mut self, path: &str, stamp: TextStamp, text: &str) -> Result<()> {
+        let tx = self.db.transaction()?;
+        delete_file_text(&tx, path)?;
+        let pages: Vec<&str> = text.split('\u{c}').collect();
+        tx.execute(
+            "INSERT INTO file_texts (path, mtime_ms, size, pages) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                path,
+                i64::try_from(stamp.mtime_ms).unwrap_or(i64::MAX),
+                i64::try_from(stamp.size).unwrap_or(i64::MAX),
+                i64::try_from(pages.len()).unwrap_or(i64::MAX),
+            ],
+        )?;
+        let file = tx.last_insert_rowid();
+        {
+            let mut page_row = tx.prepare("INSERT INTO file_pages (file, page) VALUES (?1, ?2)")?;
+            let mut page_text =
+                tx.prepare("INSERT INTO file_texts_fts (rowid, text) VALUES (?1, ?2)")?;
+            for (number, page) in (1_i64..).zip(&pages) {
+                if page.trim().is_empty() {
+                    continue;
+                }
+                page_row.execute(params![file, number])?;
+                page_text.execute(params![tx.last_insert_rowid(), page])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Removes the text of the attachment at `path`; `false` if there was
+    /// none.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn remove_file_text(&mut self, path: &str) -> Result<bool> {
+        let tx = self.db.transaction()?;
+        let removed = delete_file_text(&tx, path)?;
+        tx.commit()?;
+        Ok(removed)
+    }
+
+    /// The stamp of the text file whose text is stored for the attachment
+    /// at `path`, if any.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn file_text_stamp(&self, path: &str) -> Result<Option<TextStamp>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT mtime_ms, size FROM file_texts WHERE path = ?1",
+                [path],
+                |row| {
+                    Ok(TextStamp {
+                        mtime_ms: u64::try_from(row.get::<_, i64>(0)?).unwrap_or(0),
+                        size: u64::try_from(row.get::<_, i64>(1)?).unwrap_or(0),
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// The attachments whose text is stored.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn file_text_paths(&self) -> Result<Vec<String>> {
+        let mut statement = self
+            .db
+            .prepare("SELECT path FROM file_texts ORDER BY path")?;
+        let paths = statement
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(paths)
+    }
+
+    /// The files the notes, in the trash too, link to, each once.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn linked_files(&self) -> Result<Vec<String>> {
+        let mut statement = self
+            .db
+            .prepare("SELECT DISTINCT path FROM note_files ORDER BY path")?;
+        let paths = statement
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(paths)
+    }
+
+    /// The attachments with the extension `ext` (lower case, without the
+    /// dot) that notes link to and that this device has neither read for
+    /// their text nor has text for (ADR-0063 rule 4), each once. Other files
+    /// get no text file.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn files_to_read(&self, ext: &str) -> Result<Vec<String>> {
+        let mut statement = self.db.prepare(
+            "SELECT DISTINCT f.path FROM note_files f
+             WHERE lower(f.path) LIKE '%.' || ?1
+               AND f.path NOT IN (SELECT path FROM file_texts)
+               AND f.path NOT IN (SELECT path FROM files_read)
+             ORDER BY f.path",
+        )?;
+        let paths: Vec<String> = statement
+            .query_map([ext], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(paths
+            .into_iter()
+            .filter(|path| attachment_hash(path).is_some())
+            .collect())
+    }
+
+    /// Remembers that this device has read the file at `path` for its text,
+    /// so that it is not read again (ADR-0063 rule 4).
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn mark_read(&mut self, path: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT OR IGNORE INTO files_read (path) VALUES (?1)",
+            [path],
+        )?;
+        Ok(())
+    }
+
     /// The connection, for the queries of later modules in this crate.
     #[allow(dead_code)] // used by the tag and search queries (M2)
     pub(crate) fn db(&self) -> &Connection {
@@ -666,6 +855,27 @@ impl Index {
 }
 
 /// Removes a database file with its write-ahead log and shared-memory file.
+/// Deletes the text stored for the attachment at `path`, its pages
+/// included; `false` if there was none.
+fn delete_file_text(tx: &rusqlite::Transaction<'_>, path: &str) -> Result<bool> {
+    let old: Option<i64> = tx
+        .query_row(
+            "SELECT rowid FROM file_texts WHERE path = ?1",
+            [path],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(file) = old {
+        tx.execute(
+            "DELETE FROM file_texts_fts WHERE rowid IN (SELECT rowid FROM file_pages WHERE file = ?1)",
+            [file],
+        )?;
+        tx.execute("DELETE FROM file_pages WHERE file = ?1", [file])?;
+        tx.execute("DELETE FROM file_texts WHERE rowid = ?1", [file])?;
+    }
+    Ok(old.is_some())
+}
+
 fn remove_database(file: &Path) -> io::Result<()> {
     for suffix in ["", "-wal", "-shm"] {
         let mut name = file.as_os_str().to_owned();
@@ -741,7 +951,13 @@ mod tests {
                 NoteLink::Path("notes/Projekte/tuner.md".into())
             ]
         );
-        assert_eq!(facts.files, ["attachments/ab/x.png"]);
+        assert_eq!(
+            facts.files,
+            [LinkedFile {
+                path: "attachments/ab/x.png".into(),
+                label: "Plan".into()
+            }]
+        );
         assert!(facts.has_task && facts.has_image);
 
         let plain = analyze("notes/b.md", "just text");

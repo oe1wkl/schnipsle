@@ -11,11 +11,24 @@
 //! and parentheses become `NOT`, `OR` and parentheses in SQL. The trash is searched only by a query that mentions
 //! `in:trash`.
 //!
+//! A note is also found by the text of the attachments it links to, as if it
+//! were part of the note (ADR-0063 rule 5): a word or phrase matches a note
+//! whose own text has it, or a page of one of its linked files' text
+//! (`file_pages`) does.
+//!
 //! Results are ranked with `bm25` over the words and phrases that must match,
-//! the title counting five times the body, and carry a snippet of the text
-//! (which starts with a heading title) with the hits marked; the title alone
-//! would repeat what the list shows already. A query with only tags or exclusions sorts by modification time.
+//! the title counting five times the body; notes with a hit only in their
+//! attachments' text come after those with one in their own text, ranked by
+//! `bm25` over their best page. Results carry a snippet of the text (which
+//! starts with a heading title) with the hits marked; the title alone would
+//! repeat what the list shows already. A note with a hit only in an
+//! attachment's text gets a snippet of its best page instead (the earlier
+//! page if two are as good), labelled with the text of its link and, in a
+//! document of several pages, the page and how many of its pages have a hit.
+//! A query with only tags or exclusions sorts by modification time.
 //! [`Index::search_sorted`] orders by a smart folder's `sort` instead.
+
+use std::collections::HashMap;
 
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
@@ -34,6 +47,10 @@ pub const MAX_HITS: usize = 200;
 /// they cannot occur in the text and need no escaping.
 const HIT_START: char = '\u{2}';
 const HIT_END: char = '\u{3}';
+
+/// Words in a snippet of an attachment's text: the list shows it on two
+/// lines, under the attachment's name.
+const FILE_SNIPPET_TOKENS: usize = 24;
 
 /// A piece of a snippet. Serialized with camelCase names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -57,6 +74,16 @@ pub struct SearchHit {
     pub modified_ms: u64,
     /// Text around the hits; empty if the query has no words.
     pub snippet: Vec<SnippetPart>,
+    /// Set if the snippet comes from the text of an attachment the note
+    /// links to (ADR-0063): the text of that link, such as
+    /// `Rechnung Huber.pdf`, or empty if the link has none.
+    pub snippet_from: Option<String>,
+    /// The page (from 1) of that attachment the snippet comes from, if its
+    /// text has more than one page.
+    pub snippet_page: Option<u32>,
+    /// How many pages of that attachment have a hit (any of the words or
+    /// phrases searched for), if more than one.
+    pub snippet_pages_found: Option<u32>,
     /// In the trash: `path` is then below the vault root
     /// (`.notesapp/trash/…`) and the note must be restored to be opened.
     pub in_trash: bool,
@@ -87,8 +114,17 @@ fn fts_term(term: &Query) -> Option<String> {
 fn compile(query: &Query, clock: Clock, sql: &mut String, params: &mut Vec<Value>) {
     match query {
         Query::Word(_) | Query::Phrase(_) => {
-            sql.push_str("n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)");
-            params.extend(fts_term(query).map(Value::Text));
+            sql.push_str(
+                "(n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)
+                  OR n.rowid IN (SELECT f.note FROM note_files f
+                                 JOIN file_texts t ON t.path = f.path
+                                 JOIN file_pages p ON p.file = t.rowid
+                                 WHERE p.rowid IN (SELECT rowid FROM file_texts_fts
+                                                   WHERE file_texts_fts MATCH ?)))",
+            );
+            let term = fts_term(query).map(Value::Text);
+            params.extend(term.clone());
+            params.extend(term);
         }
         Query::Tag(key) => {
             sql.push_str("n.rowid IN (SELECT note FROM note_tags WHERE key = ?)");
@@ -188,7 +224,7 @@ fn snippet_parts(snippet: &str) -> Vec<SnippetPart> {
             }
             hit = c == HIT_START;
         } else {
-            text.push(if c == '\n' { ' ' } else { c });
+            text.push(if c == '\n' || c == '\u{c}' { ' ' } else { c });
         }
     }
     if !text.is_empty() {
@@ -276,22 +312,36 @@ impl Index {
         // The ranking is computed once (MATERIALIZED), not per note; snippets
         // only for the hits returned, in a second query that goes through the
         // matches once: `+rowid` keeps the rowid list away from FTS5, which
-        // would otherwise run the MATCH again for every rowid in it.
+        // would otherwise run the MATCH again for every rowid in it. `d` ranks
+        // a note by the best page of its attachments' texts.
         let sql = if let Some(rank_query) = &rank_query {
             params.insert(0, Value::Text(rank_query.clone()));
+            params.insert(1, Value::Text(rank_query.clone()));
             format!(
                 "WITH r AS MATERIALIZED (
                      SELECT rowid, bm25(notes_fts, 5.0, 1.0) AS rank
-                     FROM notes_fts WHERE notes_fts MATCH ?)
-                 SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned FROM notes n
+                     FROM notes_fts WHERE notes_fts MATCH ?),
+                 x AS MATERIALIZED (
+                     SELECT rowid, bm25(file_texts_fts) AS rank
+                     FROM file_texts_fts WHERE file_texts_fts MATCH ?),
+                 d AS MATERIALIZED (
+                     SELECT f.note AS note, min(x.rank) AS rank
+                     FROM x
+                     JOIN file_pages p ON p.rowid = x.rowid
+                     JOIN file_texts t ON t.rowid = p.file
+                     JOIN note_files f ON f.path = t.path
+                     GROUP BY f.note)
+                 SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned, r.rank IS NULL
+                 FROM notes n
                  LEFT JOIN r ON r.rowid = n.rowid
+                 LEFT JOIN d ON d.note = n.rowid
                  WHERE {scope}{condition}
                  ORDER BY n.pinned DESC, {}, n.path LIMIT {MAX_HITS}",
-                order.unwrap_or("r.rank IS NULL, r.rank, n.mtime_ms DESC")
+                order.unwrap_or("r.rank IS NULL, r.rank, d.rank IS NULL, d.rank, n.mtime_ms DESC")
             )
         } else {
             format!(
-                "SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned FROM notes n
+                "SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned, 0 FROM notes n
                  WHERE {scope}{condition}
                  ORDER BY n.pinned DESC, {}, n.path LIMIT {MAX_HITS}",
                 order.unwrap_or("n.mtime_ms DESC")
@@ -302,40 +352,143 @@ impl Index {
         let rows = statement.query_map(params_from_iter(&params), |row| {
             let path: String = row.get(1)?;
             let in_trash = row.get::<_, String>(4)? == "trash";
-            Ok((
-                row.get::<_, i64>(0)?,
-                SearchHit {
+            Ok(Found {
+                rowid: row.get(0)?,
+                only_in_files: row.get(6)?,
+                hit: SearchHit {
                     path: path.strip_prefix(&prefix).unwrap_or(&path).to_owned(),
                     title: row.get(2)?,
                     modified_ms: u64::try_from(row.get::<_, i64>(3)?).unwrap_or(0),
                     snippet: Vec::new(),
+                    snippet_from: None,
+                    snippet_page: None,
+                    snippet_pages_found: None,
                     in_trash,
                     pinned: row.get(5)?,
                 },
-            ))
+            })
         })?;
-        let mut hits: Vec<(i64, SearchHit)> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut hits: Vec<Found> = rows.collect::<rusqlite::Result<_>>()?;
         if let Some(rank_query) = rank_query
             && !hits.is_empty()
         {
-            let marks = vec!["?"; hits.len()].join(", ");
-            let mut snippets = self.db().prepare(&format!(
-                "SELECT rowid, snippet(notes_fts, 1, char(2), char(3), '…', 16) FROM notes_fts
-                 WHERE notes_fts MATCH ? AND +rowid IN ({marks})"
-            ))?;
-            let args = std::iter::once(Value::Text(rank_query))
-                .chain(hits.iter().map(|(rowid, _)| Value::Integer(*rowid)));
-            let found: std::collections::HashMap<i64, String> = snippets
-                .query_map(params_from_iter(args), |row| Ok((row.get(0)?, row.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            for (rowid, hit) in &mut hits {
-                if let Some(snippet) = found.get(rowid) {
-                    hit.snippet = snippet_parts(snippet);
-                }
+            self.own_snippets(&rank_query, &mut hits)?;
+            self.file_snippets(&rank_query, &mut hits)?;
+        }
+        Ok(hits.into_iter().map(|found| found.hit).collect())
+    }
+
+    /// Snippets of the notes' own text for the hits found there.
+    fn own_snippets(&self, rank_query: &str, hits: &mut [Found]) -> Result<()> {
+        let own: Vec<&mut Found> = hits.iter_mut().filter(|f| !f.only_in_files).collect();
+        if own.is_empty() {
+            return Ok(());
+        }
+        let marks = vec!["?"; own.len()].join(", ");
+        let mut snippets = self.db().prepare(&format!(
+            "SELECT rowid, snippet(notes_fts, 1, char(2), char(3), '…', 16) FROM notes_fts
+             WHERE notes_fts MATCH ? AND +rowid IN ({marks})"
+        ))?;
+        let args = std::iter::once(Value::Text(rank_query.to_owned()))
+            .chain(own.iter().map(|found| Value::Integer(found.rowid)));
+        let snippets: HashMap<i64, String> = snippets
+            .query_map(params_from_iter(args), |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for found in own {
+            if let Some(snippet) = snippets.get(&found.rowid) {
+                found.hit.snippet = snippet_parts(snippet);
             }
         }
-        Ok(hits.into_iter().map(|(_, hit)| hit).collect())
+        Ok(())
     }
+
+    /// Snippets of an attachment's text for the hits found only there: from
+    /// the page that matches best (the earlier one, then the attachment
+    /// first in path order, if two are as good), labelled with its link, its
+    /// page and the number of the attachment's pages with a hit.
+    fn file_snippets(&self, rank_query: &str, hits: &mut [Found]) -> Result<()> {
+        let in_files: Vec<&mut Found> = hits.iter_mut().filter(|f| f.only_in_files).collect();
+        if in_files.is_empty() {
+            return Ok(());
+        }
+        // FTS5's functions only work in a query of their own table, so the
+        // snippets are made first and joined with the notes after.
+        let marks = vec!["?"; in_files.len()].join(", ");
+        let mut snippets = self.db().prepare(&format!(
+            "WITH s AS MATERIALIZED (
+                 SELECT rowid,
+                        snippet(file_texts_fts, 0, char(2), char(3), '…', {FILE_SNIPPET_TOKENS})
+                            AS snippet,
+                        bm25(file_texts_fts) AS rank
+                 FROM file_texts_fts
+                 WHERE file_texts_fts MATCH ?
+                   AND +rowid IN (SELECT p.rowid FROM file_pages p
+                                  JOIN file_texts t ON t.rowid = p.file
+                                  JOIN note_files f ON f.path = t.path
+                                  WHERE f.note IN ({marks})))
+             SELECT f.note, t.rowid, f.label, s.snippet, p.page, t.pages FROM s
+             JOIN file_pages p ON p.rowid = s.rowid
+             JOIN file_texts t ON t.rowid = p.file
+             JOIN note_files f ON f.path = t.path
+             WHERE f.note IN ({marks})
+             ORDER BY f.note, s.rank, p.page, t.path"
+        ))?;
+        let rowids = in_files.iter().map(|found| Value::Integer(found.rowid));
+        let args = std::iter::once(Value::Text(rank_query.to_owned()))
+            .chain(rowids.clone())
+            .chain(rowids);
+        let rows = snippets.query_map(params_from_iter(args), |row| {
+            let page: i64 = row.get(4)?;
+            let pages: i64 = row.get(5)?;
+            Ok((
+                row.get::<_, i64>(0)?,
+                FileSnippet {
+                    file: row.get(1)?,
+                    label: row.get(2)?,
+                    text: row.get(3)?,
+                    page: (pages > 1).then(|| u32::try_from(page).unwrap_or(0)),
+                },
+            ))
+        })?;
+        // A note's best page comes first; every row is a page with a hit.
+        let mut best: HashMap<i64, FileSnippet> = HashMap::new();
+        let mut pages_found: HashMap<(i64, i64), u32> = HashMap::new();
+        for row in rows {
+            let (note, snippet) = row?;
+            *pages_found.entry((note, snippet.file)).or_default() += 1;
+            best.entry(note).or_insert(snippet);
+        }
+        for found in in_files {
+            if let Some(snippet) = best.remove(&found.rowid) {
+                let pages = pages_found
+                    .get(&(found.rowid, snippet.file))
+                    .copied()
+                    .unwrap_or(1);
+                found.hit.snippet = snippet_parts(&snippet.text);
+                found.hit.snippet_from = Some(snippet.label);
+                found.hit.snippet_page = snippet.page;
+                found.hit.snippet_pages_found = (pages > 1).then_some(pages);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A snippet of a page of a note's attachments' text.
+struct FileSnippet {
+    /// The attachment's row in `file_texts`.
+    file: i64,
+    label: String,
+    text: String,
+    page: Option<u32>,
+}
+
+/// A note found, before its snippet is added.
+struct Found {
+    rowid: i64,
+    /// Its own text has none of the words; only its attachments' text has.
+    only_in_files: bool,
+    hit: SearchHit,
 }
 
 #[cfg(test)]
@@ -392,6 +545,164 @@ mod tests {
             .into_iter()
             .map(|h| h.path)
             .collect()
+    }
+
+    const INVOICE: &str =
+        "attachments/d7/d7722ea22d04ddfd70c3324d4f086d6fe33b76d42510335ce76df47bf8a18ee4.pdf";
+    const LETTER: &str =
+        "attachments/32/32b4dde00e8649b73af265695f87a616f3710300c299255880c0d33fd0af70af.pdf";
+
+    /// Notes with documents (ADR-0063): the invoice's text is known, the
+    /// letter's is not.
+    fn documents() -> Index {
+        let mut index = index(&[
+            (
+                "notes/rechnung.md",
+                &format!("# Rechnung Huber\n![Rechnung Huber.pdf](../{INVOICE})"),
+                1,
+            ),
+            (
+                "notes/steuer/belege.md",
+                &format!(
+                    "# Belege 2026\n[die Rechnung](../../{INVOICE}) und ![](../../{LETTER}) \
+                     und ![lose](lose.pdf)"
+                ),
+                2,
+            ),
+            ("notes/mast.md", "# Mast\nDer Antennenmast steht.", 3),
+            (
+                ".notesapp/trash/X.md",
+                &format!("# Alt\n![Kopie](../../{INVOICE})"),
+                4,
+            ),
+        ]);
+        let stamp = crate::index::TextStamp {
+            mtime_ms: 1,
+            size: 1,
+        };
+        index
+            .put_file_text(
+                INVOICE,
+                stamp,
+                "Rechnung Nr. 4711\nFunkgeräte Huber, Antennenmast 12 m\u{c}Zahlbar innerhalb von 14 Tagen.",
+            )
+            .unwrap();
+        index
+    }
+
+    #[test]
+    fn notes_are_found_by_their_documents_text() {
+        let index = documents();
+        // Equally good hits in one document: the newest note first.
+        assert_eq!(paths(&index, "4711"), ["steuer/belege.md", "rechnung.md"]);
+        assert_eq!(
+            paths(&index, "zahlbar belege"),
+            ["steuer/belege.md"],
+            "one word in the note, one in its document"
+        );
+        assert_eq!(paths(&index, "\"innerhalb von\""), paths(&index, "4711"));
+        assert!(paths(&index, "4711 -rechnung").is_empty());
+        assert_eq!(paths(&index, "4711 in:trash"), [".notesapp/trash/X.md"]);
+    }
+
+    #[test]
+    fn a_hit_in_the_note_ranks_above_one_in_its_documents() {
+        let index = documents();
+        // "Antennenmast" is in the note mast.md and in the invoice.
+        assert_eq!(
+            paths(&index, "antennenmast"),
+            ["mast.md", "steuer/belege.md", "rechnung.md"]
+        );
+        let hits = index.search("antennenmast", 0).unwrap();
+        assert_eq!(hits[0].snippet_from, None);
+        assert_eq!(hits[1].snippet_from.as_deref(), Some("die Rechnung"));
+        assert_eq!(hits[2].snippet_from.as_deref(), Some("Rechnung Huber.pdf"));
+        let text: String = hits[2].snippet.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(
+            text,
+            "Rechnung Nr. 4711 Funkgeräte Huber, Antennenmast 12 m"
+        );
+        // The invoice has two pages: the snippet names its page.
+        assert_eq!(hits[2].snippet_page, Some(1));
+        let on_two = index.search("innerhalb", 0).unwrap();
+        assert_eq!(on_two[0].snippet_page, Some(2));
+        let text: String = on_two[0].snippet.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(text, "Zahlbar innerhalb von 14 Tagen.");
+        assert!(
+            hits[2]
+                .snippet
+                .iter()
+                .any(|p| p.hit && p.text == "Antennenmast")
+        );
+        // A word of the note's own title: its own snippet, not the document's.
+        let hits = index.search("rechnung", 0).unwrap();
+        assert!(hits.iter().all(|h| h.snippet_from.is_none()));
+    }
+
+    #[test]
+    fn a_document_of_one_page_names_no_page() {
+        let mut index = documents();
+        let stamp = crate::index::TextStamp {
+            mtime_ms: 1,
+            size: 1,
+        };
+        index
+            .put_file_text(LETTER, stamp, "Sehr geehrter Herr Huber,\nanbei der Plan.")
+            .unwrap();
+        let hits = index.search("geehrter", 0).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(
+            hits[0].snippet_from.as_deref(),
+            Some(""),
+            "a link without text"
+        );
+        assert_eq!(hits[0].snippet_page, None);
+        // A page with no text is not searched, but counts.
+        index
+            .put_file_text(LETTER, stamp, "\u{c} \u{c}Seite drei")
+            .unwrap();
+        assert_eq!(index.search("seite", 0).unwrap()[0].snippet_page, Some(3));
+    }
+
+    #[test]
+    fn the_earlier_of_two_equal_pages_wins_and_the_pages_found_are_counted() {
+        let mut index = documents();
+        let stamp = crate::index::TextStamp {
+            mtime_ms: 1,
+            size: 1,
+        };
+        // Pages 2 and 4 are as good; page 3 has the word less often.
+        index
+            .put_file_text(
+                LETTER,
+                stamp,
+                "Vorwort\u{c}Mast und Mast\u{c}Ein Mast, viel anderes Gerede hier\u{c}Mast und Mast",
+            )
+            .unwrap();
+        let hits = index.search("mast", 0).unwrap();
+        let belege = hits.iter().find(|h| h.path == "steuer/belege.md").unwrap();
+        assert_eq!(belege.snippet_page, Some(2));
+        assert_eq!(belege.snippet_pages_found, Some(3));
+        // One page with a hit: no count.
+        let hits = index.search("vorwort", 0).unwrap();
+        assert_eq!(hits[0].snippet_page, Some(1));
+        assert_eq!(hits[0].snippet_pages_found, None);
+    }
+
+    #[test]
+    fn documents_text_is_kept_once_and_can_go() {
+        let mut index = documents();
+        assert_eq!(
+            index.linked_files().unwrap(),
+            [LETTER, INVOICE, "notes/steuer/lose.pdf"]
+        );
+        // Only attachments get a text file.
+        assert_eq!(index.files_to_read("pdf").unwrap(), [LETTER]);
+        index.mark_read(LETTER).unwrap();
+        assert!(index.files_to_read("pdf").unwrap().is_empty());
+        assert!(index.remove_file_text(INVOICE).unwrap());
+        assert!(paths(&index, "4711").is_empty());
+        assert_eq!(index.files_to_read("pdf").unwrap(), [INVOICE]);
     }
 
     #[test]

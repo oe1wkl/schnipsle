@@ -128,6 +128,8 @@ export interface VaultChanges {
   rescan: boolean;
   /** The smart folders may have changed (`.notesapp/smart-folders.yaml`). */
   smartFolders: boolean;
+  /** Attachments whose text file (ADR-0063) may have changed, below the vault root. */
+  texts: string[];
 }
 /** What a save wrote: the text on disk, with the front matter the core maintains. */
 export interface SavedNote {
@@ -213,6 +215,15 @@ export interface SearchHit {
   title: string;
   modifiedMs: number;
   snippet: SnippetPart[];
+  /**
+   * Set if the snippet comes from the text of a document the note links to
+   * (ADR-0063): the text of that link, or "" if it has none.
+   */
+  snippetFrom: string | null;
+  /** The page of that document the snippet comes from, if it has several. */
+  snippetPage: number | null;
+  /** How many pages of that document have a hit, if more than one. */
+  snippetPagesFound: number | null;
   /** In the trash: `path` is below the vault root and the note must be restored first. */
   inTrash: boolean;
   pinned: boolean;

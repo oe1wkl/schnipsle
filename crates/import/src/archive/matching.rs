@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use schnipsle_core::attachments::attachment_hash;
+use schnipsle_core::attachments::{attachment_hash, sidecar_of};
 use schnipsle_core::history::snapshot_text;
 use schnipsle_core::smart_folders::SmartFolder;
 use schnipsle_core::stamp::is_ulid;
@@ -454,7 +454,7 @@ impl Planner<'_> {
             .records
             .iter()
             .filter(|r| {
-                r.strip_suffix(".yaml").is_some_and(|a| valid.contains(a))
+                sidecar_of(r).is_some_and(|a| valid.contains(a))
                     && !self.vault.full_path(r).exists()
             })
             .cloned()

@@ -553,6 +553,7 @@ fn header(request: &tauri::ipc::Request<'_>, name: &str) -> CmdResult<String> {
 /// `x-note` (note path) and `x-name` (original file name) are percent-encoded.
 #[tauri::command]
 async fn add_attachment(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: tauri::ipc::Request<'_>,
 ) -> CmdResult<AddedAttachment> {
@@ -568,7 +569,14 @@ async fn add_attachment(
             json_bytes.as_slice()
         }
     };
-    with_vault(&state, |v| Ok(v.add_attachment(&note, &name, bytes)?))
+    with_vault(&state, |v| {
+        let added = v.add_attachment(&note, &name, bytes)?;
+        if schnipsle_core::documents::is_document_link(&added.path) {
+            // Its text, in the background (ADR-0063 rule 4).
+            state.index.read_texts(&app, v, Some(added.path.clone()));
+        }
+        Ok(added)
+    })
 }
 
 /// The bytes of the file a link in a note points to (format.md §5.5), e.g. an

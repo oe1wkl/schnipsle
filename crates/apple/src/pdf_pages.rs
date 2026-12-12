@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A PDF's pages drawn for its note (ADR-0062, format.md §5.5).
+//! A PDF's pages drawn for its note (ADR-0062, format.md §5.5), and its
+//! text for search (ADR-0063).
 //!
 //! `PDFKit` opens the file and draws one page's crop box, turned as the page
 //! says, into a bitmap of the width asked for, on white; `ImageIO` encodes it.
@@ -139,6 +140,42 @@ pub fn pdf_page(path: &Path, index: usize, width: usize) -> io::Result<PageImage
         let page = unsafe { document.pageAtIndex(index) }
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no such page"))?;
         draw(&page, width)
+    })
+}
+
+/// The text of each page of the PDF at `path`, as `PDFKit` gives it
+/// (`PDFPage.string`), in order; an empty string for a page without text,
+/// such as a scan without a text layer (ADR-0063 rule 1).
+///
+/// # Errors
+/// [`io::ErrorKind::InvalidData`] if `PDFKit` cannot open the file,
+/// [`io::ErrorKind::PermissionDenied`] if it needs a password.
+pub fn pdf_text(path: &Path) -> io::Result<Vec<String>> {
+    objc2::rc::autoreleasepool(|_| {
+        let document = open(path)?;
+        // SAFETY: a document PDFKit opened.
+        if unsafe { document.isLocked() } {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the PDF needs a password",
+            ));
+        }
+        // SAFETY: a document PDFKit opened.
+        let count = unsafe { document.pageCount() };
+        Ok((0..count)
+            .map(|index| {
+                // One pool per page: a long document's text otherwise stays
+                // autoreleased until the end.
+                objc2::rc::autoreleasepool(|_| {
+                    // SAFETY: `index` is below the page count.
+                    unsafe { document.pageAtIndex(index) }
+                        // SAFETY: a page of the document opened above.
+                        .and_then(|page| unsafe { page.string() })
+                        .map(|text| text.to_string())
+                        .unwrap_or_default()
+                })
+            })
+            .collect())
     })
 }
 
@@ -498,6 +535,41 @@ mod tests {
             i += 2 + len;
         }
         panic!("no frame in the JPEG");
+    }
+
+    #[test]
+    fn the_text_comes_page_by_page() {
+        let file = write(
+            &[
+                ("0 0 595 842", 0, "", TEXT),
+                ("0 0 595 842", 0, "", ""),
+                (
+                    "0 0 595 842",
+                    0,
+                    "",
+                    "BT /F1 12 Tf 72 720 Td (Seite drei) Tj ET",
+                ),
+            ],
+            &[],
+        );
+        assert_eq!(pdf_text(&file).unwrap(), ["Hallo", "", "Seite drei"]);
+        let not_a_pdf = tempfile::NamedTempFile::new().unwrap();
+        assert_eq!(
+            pdf_text(not_a_pdf.path()).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    /// The fixture of ADR-0063: its text file is what this gives, pages
+    /// joined by a form feed.
+    #[test]
+    fn the_fixture_invoice_gives_its_text_file() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/format/6-document-text/attachments/d7");
+        let name = "d7722ea22d04ddfd70c3324d4f086d6fe33b76d42510335ce76df47bf8a18ee4.pdf";
+        let pages = pdf_text(&dir.join(name)).unwrap();
+        let expected = std::fs::read_to_string(dir.join(format!("{name}.txt"))).unwrap();
+        assert_eq!(pages.join("\u{c}"), expected);
     }
 
     #[test]
