@@ -676,3 +676,48 @@ fn undo_tells_notes_with_one_id_apart() {
         );
     }
 }
+
+/// ADR-0063 rule 6: the text file of an attachment comes along like its
+/// record, and is copied only if the vault has none.
+#[test]
+fn the_text_of_an_attachment_comes_along() {
+    let (dir, vault) = vault_before();
+    let mut added = None;
+    let input = archive_folder(dir.path(), |source| {
+        let attachment = source
+            .add_attachment("rechnung.md", "Rechnung.pdf", b"%PDF-1.4 invoice")
+            .unwrap();
+        source
+            .write_attachment_text(&attachment.path, &["Rechnung 4711"])
+            .unwrap();
+        source
+            .create_note(
+                "rechnung.md",
+                &format!("# Rechnung\n{}\n", attachment.markdown),
+            )
+            .unwrap();
+        added = Some(attachment.path);
+    });
+    let pdf = added.unwrap();
+    let plan = archive::plan(&vault, &input).unwrap();
+    assert!(plan.archive.as_ref().unwrap().mismatched.is_empty());
+    apply(&vault, plan, &FixtureEnv::new()).unwrap();
+    assert_eq!(
+        vault.attachment_text(&pdf).unwrap().as_deref(),
+        Some("Rechnung 4711")
+    );
+
+    // A vault with its own text keeps it.
+    let (other_dir, other) = vault_before();
+    let _ = other_dir;
+    fs::create_dir_all(other.full_path(&pdf).parent().unwrap()).unwrap();
+    fs::write(other.full_path(&pdf), b"%PDF-1.4 invoice").unwrap();
+    other
+        .write_attachment_text(&pdf, &["Eigener Text"])
+        .unwrap();
+    import(&other, &input);
+    assert_eq!(
+        other.attachment_text(&pdf).unwrap().as_deref(),
+        Some("Eigener Text")
+    );
+}

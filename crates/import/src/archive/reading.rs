@@ -11,7 +11,7 @@ use std::time::SystemTime;
 
 use schnipsle_core::VaultError;
 use schnipsle_core::archive::ARCHIVE_FILE;
-use schnipsle_core::attachments::attachment_hash;
+use schnipsle_core::attachments::{attachment_hash, sidecar_of};
 use schnipsle_core::stamp::is_ulid;
 use unicode_normalization::UnicodeNormalization as _;
 
@@ -313,10 +313,7 @@ pub(super) fn contents(files: &[String], macosx: bool) -> Contents {
             }
             if attachment_hash(file).is_some() {
                 c.attachments.push(file.clone());
-            } else if file
-                .strip_suffix(".yaml")
-                .is_some_and(|a| attachment_hash(a).is_some() && all.contains(a))
-            {
+            } else if sidecar_of(file).is_some_and(|a| all.contains(a)) {
                 c.records.push(file.clone());
             } else {
                 c.misnamed.push(file.clone());

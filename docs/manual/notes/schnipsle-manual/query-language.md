@@ -28,6 +28,12 @@ The search field and smart folders (format.md §9) use the same language. A quer
 
 Operators and their values ignore case: `Has:Task` works too. An operator with a value it does not know (`has:music`, `created:soon`) is searched as a word.
 
+## Documents
+
+Words and phrases also find a note by the text of the PDFs it links to, whether it shows them or links to them: `4711` finds the note with the invoice whose text has that number. Notes whose own text has the words come first, then those found only in a PDF, ranked by the PDF's best page. For such a note, the list shows the PDF's name and, if it has several pages, that page and on how many pages the words were found ("In Invoice March, page 2 · found on 5 pages"), and below them the words around the hit. Of two pages that match equally well, the earlier one is shown.
+
+Schnipsle reads a PDF's text once, on the first Mac or iPhone that has the PDF, and keeps it beside the PDF in `attachments`, as `….pdf.txt`. Your other devices search that text without downloading the PDF. A PDF only in iCloud is read once it is downloaded. Scans without a text layer have no text to find yet.
+
 ## Songs and scores
 
 How to write them is in [Music](music.md).

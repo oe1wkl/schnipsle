@@ -204,6 +204,9 @@ pub enum PathKind {
     Folder,
     /// `.notesapp/smart-folders.yaml` (format.md §9).
     SmartFolders,
+    /// The text file of an attachment (ADR-0063); the attachment's path
+    /// relative to the vault root.
+    AttachmentText(String),
     /// Outside `notes/`, hidden, or not a note.
     Ignored,
 }
@@ -1088,6 +1091,9 @@ fn outside_notes(parts: &[String], file: &Path) -> PathKind {
     let Some((last, dirs)) = parts.split_last() else {
         return PathKind::Folder;
     };
+    if let Some(attachment) = crate::document_text::attachment_of_text(&parts.join("/")) {
+        return PathKind::AttachmentText(attachment.to_owned());
+    }
     if parts[0] == ATTACHMENTS_DIR || dirs.iter().any(|p| p.starts_with('.')) {
         return PathKind::Ignored; // the app's own folders and hidden ones
     }

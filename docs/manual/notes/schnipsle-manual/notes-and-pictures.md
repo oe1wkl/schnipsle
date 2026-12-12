@@ -67,7 +67,7 @@ Drop a recording, a spreadsheet or any other file onto a note, and Schnipsle kee
 
 Paste or drop a PDF onto a note, and Schnipsle keeps it in `attachments` like a picture and shows it in the note, linked like a picture with an exclamation mark in front: `![Invoice March](../attachments/…pdf)`. You see its first page with its name and the number of pages. **All pages** shows every page, one below the other, and **First page only** goes back to the first. **Quick Look** shows the PDF in the system's viewer, where you can read it large, search its text and share it; on the Mac it can open the PDF in Preview from there. Without the exclamation mark the PDF stays a link, `[Invoice March](../attachments/…pdf)`, which ⌘-click opens on the Mac.
 
-The Mac and the iPhone draw the pages themselves; the PDF stays as it is, and the text of its pages cannot be selected in the note. A PDF that is only in iCloud shows its name with **Download**, and its pages once it is on the device. One protected by a password shows its name, and Quick Look asks for the password.
+The Mac and the iPhone draw the pages themselves; the PDF stays as it is, and the text of its pages cannot be selected in the note. Search finds the PDF's text, though: see [Query language](query-language.md). A PDF that is only in iCloud shows its name with **Download**, and its pages once it is on the device. One protected by a password shows its name, and Quick Look asks for the password.
 
 Pictures in HEIC, the format of the iPhone's camera, are kept as they are. Exports turn them into JPEG, as most programs other than Apple's cannot show HEIC. See [Export](export.md).
 

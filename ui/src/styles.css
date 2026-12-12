@@ -392,6 +392,37 @@ button.small {
   color: var(--fg);
   font-weight: 600;
 }
+.snippet.in-document {
+  display: flex;
+  flex-direction: column;
+  white-space: normal;
+}
+/* The page goes to a line of its own when it does not fit beside the name. */
+.snippet .from {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
+  min-width: 0;
+  font-style: italic;
+}
+.snippet .from .name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snippet .from .page {
+  flex: none;
+  white-space: nowrap;
+}
+.snippet.in-document .text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 
 /* History of the open note, in place of the editor. */
 .history {

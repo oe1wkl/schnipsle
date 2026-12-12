@@ -44,6 +44,7 @@ fn vault() -> (tempfile::TempDir, Vault) {
     write("attachments/ab/ab01.png", PICTURE);
     write("attachments/ab/ab01.png.yaml", b"name: kit.png\n");
     write("attachments/cd/cd02.pdf", b"%PDF-1.4\n");
+    write("attachments/cd/cd02.pdf.txt", b"The plan"); // its text (ADR-0063)
     write(
         "attachments/99/9901.txt",
         b"only an old version links to me\n",
@@ -182,6 +183,7 @@ fn a_whole_vault_archive_holds_every_file_but_hidden_ones() {
             "attachments/ab/ab01.png",
             "attachments/ab/ab01.png.yaml",
             "attachments/cd/cd02.pdf",
+            "attachments/cd/cd02.pdf.txt",
             "notes/logbook.md",
             "notes/radio/antenna.md",
             "notes/radio/photo.jpg",
@@ -189,7 +191,7 @@ fn a_whole_vault_archive_holds_every_file_but_hidden_ones() {
         ]
     );
     assert_eq!(report.notes, 3);
-    assert_eq!(report.files, 19);
+    assert_eq!(report.files, 20);
     assert_eq!(report.bytes, fs::metadata(&zip).unwrap().len());
     assert!(report.problems.is_empty() && report.left_out.is_empty());
 
@@ -240,7 +242,7 @@ fn the_switches_leave_out_the_history_and_the_trash() {
         "{names:?}"
     );
     assert!(names.contains(&".notesapp/settings.yaml".to_owned()));
-    assert_eq!(report.files, 15);
+    assert_eq!(report.files, 16);
     let manifest = Manifest::parse(&text(&zip, "Backup/.notesapp/archive.yaml")).unwrap();
     assert_eq!(
         (manifest.history, manifest.trash),
@@ -261,6 +263,7 @@ fn chosen_notes_bring_the_attachments_they_link_to() {
             "attachments/ab/ab01.png",
             "attachments/ab/ab01.png.yaml",
             "attachments/cd/cd02.pdf",
+            "attachments/cd/cd02.pdf.txt",
             "notes/radio/antenna.md",
             "notes/radio/tuner.md",
         ]

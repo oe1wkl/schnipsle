@@ -11,11 +11,19 @@
 //! A snapshot of what the index knows per note is kept beside it, taken when
 //! it opens and after each sync, so the list and the copy search can skip
 //! unchanged files even while a sync holds the index (ADR-0046).
+//!
+//! After each sync, and right after a PDF is added, a background thread reads
+//! the text of the PDFs that have no text file yet and writes one (ADR-0063
+//! rule 4), one file at a time, only for files on this device; each file is
+//! read once per device. The index is held only to update it, never while a
+//! file is read.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use schnipsle_core::document_text::TextRead;
 use schnipsle_core::vault::sha256_hex;
 use schnipsle_core::watch::VaultChanges;
 use schnipsle_core::{Index, KnownNotes, NotesById, Vault};
@@ -58,6 +66,19 @@ pub struct SharedIndex {
     known: Arc<Mutex<Snapshot>>,
     /// Run once the next sync of their vault has ended well.
     jobs: Arc<Mutex<Jobs>>,
+    /// The reading of documents' text (ADR-0063).
+    texts: Arc<TextReading>,
+}
+
+/// The state of the thread that reads documents' text.
+#[derive(Debug, Default)]
+struct TextReading {
+    /// A thread is reading.
+    running: AtomicBool,
+    /// Asked to read (again) since the thread last looked.
+    again: AtomicBool,
+    /// Attachments to read first, by vault root, e.g. a PDF just added.
+    first: Mutex<Vec<(PathBuf, String)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -136,6 +157,7 @@ impl SharedIndex {
                     Ok(report) => {
                         shared.drain_pending(&vault);
                         let _ = app.emit("index-synced", report);
+                        shared.read_texts(&app, &vault, None);
                     }
                     Err(e) => eprintln!("search index not synced: {e}"),
                 }
@@ -182,7 +204,8 @@ impl SharedIndex {
     }
 
     /// Updates the given paths (below the vault root) now, or after the sync
-    /// that is running. Paths queued earlier for this vault come along.
+    /// that is running: notes, and attachments whose text file changed
+    /// (ADR-0063). Paths queued earlier for this vault come along.
     pub fn update(&self, vault: &Vault, keys: &[String]) {
         let Ok(mut open) = self.open.try_lock() else {
             let mut pending = lock(&self.pending);
@@ -195,7 +218,14 @@ impl SharedIndex {
         let mut keys = keys.to_vec();
         keys.extend(self.take_pending(vault));
         for key in &keys {
-            if let Err(e) = vault.index_file(&mut open.index, key) {
+            let indexed = if is_attachment(key) {
+                vault
+                    .index_attachment_text(&mut open.index, key)
+                    .map(|_| ())
+            } else {
+                vault.index_file(&mut open.index, key)
+            };
+            if let Err(e) = indexed {
                 eprintln!("not indexed: {key}: {e}");
             }
         }
@@ -207,9 +237,113 @@ impl SharedIndex {
         if changes.rescan {
             self.sync_in_background(app, vault);
         } else {
-            let keys: Vec<String> = changes.paths.iter().map(|p| note_key(p)).collect();
+            let keys: Vec<String> = changes
+                .paths
+                .iter()
+                .map(|p| note_key(p))
+                .chain(changes.texts.iter().cloned())
+                .collect();
             self.update(vault, &keys);
         }
+    }
+
+    /// Reads the text of documents that have none yet in a background thread
+    /// (ADR-0063 rule 4), `first` before the others. If a thread is reading
+    /// already, it reads again when it is done. Only on Apple's platforms,
+    /// where `PDFKit` reads them.
+    pub fn read_texts(&self, app: &AppHandle, vault: &Vault, first: Option<String>) {
+        if !cfg!(any(target_os = "macos", target_os = "ios")) {
+            return;
+        }
+        if let Some(path) = first {
+            lock(&self.texts.first).push((vault.root().to_owned(), path));
+        }
+        self.texts.again.store(true, Ordering::SeqCst);
+        if self.texts.running.swap(true, Ordering::SeqCst) {
+            return; // the running thread sees `again`
+        }
+        let shared = self.clone();
+        let vault = vault.clone();
+        let app = app.clone();
+        let spawned = std::thread::Builder::new()
+            .name("document-text".into())
+            .spawn(move || {
+                loop {
+                    while shared.texts.again.swap(false, Ordering::SeqCst) {
+                        let written = shared.read_texts_once(&vault);
+                        if written > 0 {
+                            let _ = app.emit("document-texts", written);
+                        }
+                    }
+                    shared.texts.running.store(false, Ordering::SeqCst);
+                    // Asked again after the last look, before `running` was cleared?
+                    if !shared.texts.again.load(Ordering::SeqCst)
+                        || shared.texts.running.swap(true, Ordering::SeqCst)
+                    {
+                        break;
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            self.texts.running.store(false, Ordering::SeqCst);
+            eprintln!("documents' text not read: {e}");
+        }
+    }
+
+    /// Reads the documents asked for first, then every PDF a note links to
+    /// that has no text yet; returns how many text files were written. Stops
+    /// when another vault is opened or this one is read-only.
+    fn read_texts_once(&self, vault: &Vault) -> usize {
+        let first: Vec<String> = {
+            let mut first = lock(&self.texts.first);
+            let (mine, others): (Vec<_>, Vec<_>) =
+                first.drain(..).partition(|(root, _)| root == vault.root());
+            *first = others;
+            mine.into_iter().map(|(_, path)| path).collect()
+        };
+        let Some(Ok(rest)) = self.write(vault, |index| index.files_to_read("pdf")) else {
+            return 0;
+        };
+        let mut written = 0;
+        for path in first.into_iter().chain(rest) {
+            let read = match vault.read_attachment_text(&path, read_pdf) {
+                Ok(read) => read,
+                Err(e @ schnipsle_core::VaultError::ReadOnly(_)) => {
+                    eprintln!("documents' text not read: {e}");
+                    return written;
+                }
+                Err(e) => {
+                    eprintln!("text of {path} not read: {e}");
+                    continue;
+                }
+            };
+            let indexed = self.write(vault, |index| -> Result<bool, String> {
+                if read.is_done() {
+                    index.mark_read(&path).map_err(|e| e.to_string())?;
+                }
+                vault
+                    .index_attachment_text(index, &path)
+                    .map_err(|e| e.to_string())
+            });
+            match indexed {
+                None => return written, // another vault is open
+                Some(Err(e)) => eprintln!("text of {path} not indexed: {e}"),
+                Some(Ok(_)) => {}
+            }
+            if read == TextRead::Written {
+                written += 1;
+            }
+        }
+        written
+    }
+
+    /// Runs `f` on the index of `vault` to change it, waiting for a running
+    /// sync; `None` if there is no index for it.
+    fn write<T>(&self, vault: &Vault, f: impl FnOnce(&mut Index) -> T) -> Option<T> {
+        let mut open = lock(&self.open);
+        open.as_mut()
+            .filter(|o| o.root == vault.root())
+            .map(|o| f(&mut o.index))
     }
 
     /// Takes the snapshot of what `index` knows about the notes of `vault`.
@@ -281,6 +415,23 @@ impl NotesById for IndexIds {
             .filter(|(root, _)| *root == self.root)
             .map(|(_, known)| Arc::clone(known))
     }
+}
+
+/// The text of each page of the PDF at `file` (ADR-0063 rule 1).
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn read_pdf(file: &std::path::Path) -> std::io::Result<Vec<String>> {
+    schnipsle_apple::pdf_text(file)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn read_pdf(_file: &std::path::Path) -> std::io::Result<Vec<String>> {
+    Err(std::io::Error::other("no PDF reader on this platform"))
+}
+
+/// Whether `key` is an attachment (below the vault root), not a note.
+fn is_attachment(key: &str) -> bool {
+    key.strip_prefix(schnipsle_core::layout::ATTACHMENTS_DIR)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// The index key of a note path (relative to `notes/`).

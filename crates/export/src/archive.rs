@@ -438,13 +438,15 @@ impl ArchivePlan {
         Ok(())
     }
 
-    /// Adds the attachment at `path` (relative to the vault root) and its sidecar.
+    /// Adds the attachment at `path` (relative to the vault root) and its
+    /// sidecars: its record and its text (format.md §6, ADR-0063 rule 6).
     fn attachment(&mut self, vault: &Vault, path: &str) {
         self.add(vault, path);
-        let sidecar = format!("{path}.yaml");
-        let full = vault.full_path(&sidecar);
-        if full.exists() || not_downloaded(&full) {
-            self.add(vault, &sidecar);
+        for sidecar in [format!("{path}.yaml"), format!("{path}.txt")] {
+            let full = vault.full_path(&sidecar);
+            if full.exists() || not_downloaded(&full) {
+                self.add(vault, &sidecar);
+            }
         }
     }
 

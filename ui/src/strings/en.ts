@@ -263,6 +263,16 @@ export const en = {
     inTrashStatus: (title: string) =>
       `${q(title)} is in the trash. Restore it from the Trash view to open it.`,
     pinned: "Pinned",
+    /**
+     * Above a snippet from a document's text; `name` is its link's text, if any,
+     * and `more` says that the page follows.
+     */
+    inDocument: (name: string, more: boolean) =>
+      (name ? `In ${name}` : "In a document") + (more ? "," : ""),
+    /** After `inDocument` for a document of several pages, on its line or the next. */
+    onPage: (page: number) => `page ${String(page)}`,
+    /** After `onPage` when more than one page of the document has a hit. */
+    foundOnPages: (pages: number) => ` · found on ${String(pages)} pages`,
   },
 
   trash: {
