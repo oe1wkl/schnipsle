@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **The quick entry panel** (Mac): a small window over every other app, also one in full screen, for writing a note down without leaving what you are doing, with a title, text, tags and files. Open it with **File › Quick Entry…**, from the Dock icon's menu, or with a shortcut of your own that works in every app, chosen in **Settings › This Mac**. Text dragged from another app goes into the field it is dropped on, and files dropped on the panel are linked in the note. **Save** (⌘Return) writes the note with the tag `#inbox`, which can be removed for one note; the app you were working in stays in front. Closing the panel or quitting keeps what it holds until you save it or click **Discard**.
+
 ## [0.9.4] - 2026-12-12
 
 Search finds the text in PDFs, and quick capture makes notes from the clipboard and from files.

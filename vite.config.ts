@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vite";
 
 // Set by `tauri ios dev` / `tauri android dev` so devices can reach the dev server.
@@ -12,6 +14,13 @@ export default defineConfig({
     outDir: "../dist",
     emptyOutDir: true,
     target: "safari16",
+    // The main window, and the quick entry panel's window (ADR-0064 rule 6).
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL("ui/index.html", import.meta.url)),
+        quickEntry: fileURLToPath(new URL("ui/quick-entry.html", import.meta.url)),
+      },
+    },
   },
   server: {
     port: 1420,

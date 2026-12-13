@@ -87,3 +87,7 @@ Some of the ways in take content from other programs, and one of them, a link, c
   - `src-tauri`: New Note from Clipboard, files dropped on the Dock icon or the note list, or opened with the app (`RunEvent::Opened`; the document type `public.data` with the rank "Alternate" in `Info.macos.plist`), the panel window and its shortcut, Services, the link, the share extension's inbox.
   - UI: the panel, the notices, the setting under "This vault", the shortcut under "This Mac".
   - The manual: a chapter on quick capture, growing with each step; the changelog.
+
+## Amendments
+
+- 2026-12-12: On the Mac the quick entry panel (rule 6) is a non-activating `NSPanel`, made from the Tauri window with `tauri-nspanel`: floating, on every Space and over apps in full screen. Since macOS 10.14 an ordinary window of an app with a Dock icon cannot show over another app's full screen; a panel that does not activate its app can. The panel takes the keyboard without bringing Schnipsle to the front, so the app the user is in stays in front and gets the keyboard back when the panel closes. Making the window a panel changes its class at run time and uses one private AppKit call (`_setPreventsActivation:`), which the Developer ID build allows (ADR-0036); the library skips the call if macOS no longer has it. Hiding the Dock icon while the panel is open (Electron's way) was rejected: the icon would vanish and come back each time.

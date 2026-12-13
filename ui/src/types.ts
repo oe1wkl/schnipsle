@@ -510,6 +510,30 @@ export interface DeviceSettings {
   /** Why the picked Pandoc does not run. */
   pandocProblem: string | null;
   checkForUpdates: boolean;
+  /** The shortcut that opens the quick entry panel, as shown (`⌃⌥N`); `null` for none. */
+  quickEntryShortcut: string | null;
+  /** Why that shortcut does not open the panel, if it does not. */
+  quickEntryProblem: string | null;
+}
+/** What the quick entry panel holds (schnipsle-core `Draft`, ADR-0064 rule 6). */
+export interface QuickEntryDraft {
+  title: string;
+  text: string;
+  /** The tags field as typed, e.g. `#inbox #funk`. */
+  tags: string;
+  /** Paths of the copies of the files dropped on the panel. */
+  files: string[];
+}
+/** What the quick entry panel shows when it opens (src-tauri `PanelState`). */
+export interface QuickEntryState {
+  /** What the panel held when it was last closed, if anything. */
+  draft: QuickEntryDraft | null;
+  /** The tags field of a new entry: the vault's inbox tag with its `#`, or empty. */
+  newTags: string;
+  /** The open vault's name; `null` if none is open. */
+  vault: string | null;
+  /** Why the open vault is read-only, if it is. */
+  readOnly: string | null;
 }
 /** A note a tag rename changes (schnipsle-core `PlannedNote`). */
 export interface PlannedNote {

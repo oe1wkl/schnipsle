@@ -1,12 +1,12 @@
 ---
 id: 01M8EAJZW0AYVW01SZ37N5QK5V
 created: 2026-12-12T12:00:00+01:00
-modified: 2026-12-12T12:00:00+01:00
+modified: 2026-12-12T23:30:00+01:00
 ---
 
 # Quick capture
 
-On the Mac, Schnipsle makes notes from the clipboard and from files without going through a new note of your own. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
+On the Mac, Schnipsle makes notes from the clipboard, from files and from a small panel that opens over any app, without going through a new note of your own. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
 
 ## From the clipboard
 
@@ -31,6 +31,19 @@ Drop files on Schnipsle's icon in the Dock or on the list of notes, or choose **
 For more than ten files at once, Schnipsle asks first. If Schnipsle is not running, dropping files on its icon starts it, and the notes are made once the vault is open. A file that is already in the vault still gets a note of its own; the line under the note names the notes that have it.
 
 To add a file to the note you are writing instead, drop it into the note.
+
+## The quick entry panel
+
+The quick entry panel is a small window over every other app, for writing something down without leaving what you are doing. Open it with **File › Quick Entry…**, from Schnipsle's icon in the Dock (click it with the right mouse button, then **Quick Entry…**), or with a shortcut of your own that works in every app while Schnipsle runs: choose it in [Settings](settings.md), under **This Mac**.
+
+- Type a title and the text. Without a title, the first line of the text is the note's title. **Return** in the title goes on to the text.
+- The tags field starts with `#inbox`. Remove it for this note, or add tags, separated by spaces.
+- Drag text from another app into the title or the text. Drop files anywhere on the panel, or click **Add Files…**: the note shows a PDF or a picture and links to other files. Folders are not taken; **×** takes a file off again.
+- **Save** (⌘Return) writes the note into the open vault and closes the panel. The main window stays as it is: the line under it says what was saved, and the note is in the list.
+
+**Esc**, ⌘W or the close button close the panel without saving, and Schnipsle keeps what it holds, also when you quit: it is there when you open the panel again. Only **Discard** empties it. Files dropped on the panel are kept as copies until then, so it does not matter if you move the originals. If the note cannot be saved, for example because no vault is open, the panel says why and keeps everything.
+
+The panel opens over the app you are working in, also when that app fills the screen, and that app stays in front: when the panel closes, you go on where you were.
 
 ## The tag of captured notes
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The text of the desktop menu (ADR-0041 rule 4), in one table per
+//! The text of the desktop menu and the Dock menu (ADR-0041 rule 4), and the
+//! quick entry panel's window title, in one table per
 //! language; English only in 1.0. The menu is built before the web view, so
 //! it cannot use the UI's catalog (`ui/src/strings/en.ts`). The standard items
 //! (Undo, Copy, Hide, …) keep the texts the menu library gives them.
@@ -13,6 +14,10 @@ pub struct MenuText {
     pub new_note: &'static str,
     /// File › New Note from Clipboard (ADR-0064 rule 5).
     pub new_note_from_clipboard: &'static str,
+    /// File › Quick Entry… and the Dock menu's item (ADR-0064 rule 6).
+    pub quick_entry: &'static str,
+    /// The title of the quick entry panel's window.
+    pub quick_entry_window: &'static str,
     pub open_vault: &'static str,
     pub import: &'static str,
     pub imports: &'static str,
@@ -39,6 +44,8 @@ const EN: MenuText = MenuText {
     help: "Help",
     new_note: "New Note",
     new_note_from_clipboard: "New Note from Clipboard",
+    quick_entry: "Quick Entry…",
+    quick_entry_window: "Quick Entry",
     open_vault: "Open Vault…",
     import: "Import…",
     imports: "Imports…",

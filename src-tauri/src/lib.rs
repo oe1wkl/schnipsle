@@ -13,6 +13,8 @@ mod importing;
 mod indexing;
 mod manual;
 mod measuring;
+#[cfg(desktop)]
+mod quick_entry;
 mod retagging;
 mod settings;
 mod smart_folders;
@@ -259,6 +261,9 @@ fn remember(app: &tauri::AppHandle, state: &AppState, vault: Vault) -> CmdResult
     state.index.open_for(app, &vault);
     tidy_in_background(&vault);
     *state.vault.lock().map_err(CommandError::other)? = Some(vault);
+    // An open quick entry panel shows where Save writes, and its inbox tag.
+    #[cfg(desktop)]
+    let _ = tauri::Emitter::emit_to(app, quick_entry::LABEL, "quick-entry-vault", ());
     Ok(info)
 }
 
@@ -1020,6 +1025,13 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             )?,
             &MenuItem::with_id(
                 app,
+                quick_entry::MENU_ID,
+                text.quick_entry,
+                true,
+                None::<&str>,
+            )?,
+            &MenuItem::with_id(
+                app,
                 "open-vault",
                 text.open_vault,
                 true,
@@ -1108,7 +1120,8 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Hands the menu's own items to the page, and quits after Quit.
+/// Hands the menu's own items to the page, opens the quick entry panel, and
+/// quits after Quit.
 #[cfg(desktop)]
 fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
     use tauri::Emitter as _;
@@ -1129,6 +1142,8 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "check-updates"
     ) {
         let _ = app.emit("menu", id);
+    } else if id == quick_entry::MENU_ID {
+        quick_entry::show(app);
     } else if id == "quit" && closing::may_close(app) {
         app.exit(0);
     }
@@ -1213,20 +1228,30 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(quick_entry::shortcut_plugin())
         .manage(updating::Updates::default())
+        .manage(quick_entry::QuickEntry::default())
         .setup(|app| {
             install_menu(app)?;
             #[cfg(target_os = "macos")]
             closing::hold_back_terminate(app.handle());
+            quick_entry::setup(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+            // Closing the quick entry panel only hides it; closing the main
+            // window quits, once the open note is saved.
+            if window.label() == quick_entry::LABEL {
+                quick_entry::window_event(window, event);
+            } else if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && !closing::may_close(tauri::Manager::app_handle(window))
             {
                 api.prevent_close();
             }
         });
+    // The quick entry panel is an NSPanel on the Mac (ADR-0064 rule 6).
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_nspanel::init());
     builder
         .invoke_handler(tauri::generate_handler![
             closing::quit_heard,
@@ -1299,6 +1324,7 @@ pub fn run() {
             settings::write_settings,
             settings::read_device_settings,
             settings::set_update_check,
+            settings::set_quick_entry_shortcut,
             settings::find_pandoc_again,
             settings::pick_pandoc,
             exporting::export_choices,
@@ -1323,6 +1349,22 @@ pub fn run() {
             measuring::ui_started,
             measuring::ui_measured,
             measuring::diagnostics,
+            #[cfg(desktop)]
+            quick_entry::quick_entry_state,
+            #[cfg(desktop)]
+            quick_entry::keep_quick_entry,
+            #[cfg(desktop)]
+            quick_entry::discard_quick_entry,
+            #[cfg(desktop)]
+            quick_entry::stage_quick_entry_file,
+            #[cfg(desktop)]
+            quick_entry::unstage_quick_entry_file,
+            #[cfg(desktop)]
+            quick_entry::pick_quick_entry_files,
+            #[cfg(desktop)]
+            quick_entry::save_quick_entry,
+            #[cfg(desktop)]
+            quick_entry::close_quick_entry,
             #[cfg(desktop)]
             updating::updates_if_due,
             #[cfg(desktop)]

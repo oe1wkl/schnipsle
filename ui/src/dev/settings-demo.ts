@@ -86,6 +86,8 @@ let device: DeviceSettings = {
         },
   pandocProblem: params.has("broken") ? "No such file or directory (os error 2)" : null,
   checkForUpdates: true,
+  quickEntryShortcut: params.has("shortcut") ? "⌃⌥Space" : null,
+  quickEntryProblem: params.has("taken") ? "the shortcut cannot be used: already registered" : null,
 };
 
 /** Times like those of a vault of 10,000 notes (ADR-0045), invented. */
@@ -154,6 +156,8 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
         pandoc: { path: "/opt/pandoc-3.6/bin/pandoc", version: "3.6" },
         pandocProblem: null,
         checkForUpdates: device.checkForUpdates,
+        quickEntryShortcut: device.quickEntryShortcut,
+        quickEntryProblem: device.quickEntryProblem,
       };
       return device;
     case "find_pandoc_again":
@@ -164,8 +168,24 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
           : { path: "/opt/homebrew/bin/pandoc", version: "3.12.1" },
         pandocProblem: null,
         checkForUpdates: device.checkForUpdates,
+        quickEntryShortcut: device.quickEntryShortcut,
+        quickEntryProblem: device.quickEntryProblem,
       };
       return device;
+    case "set_quick_entry_shortcut": {
+      await wait(150);
+      const keys = args?.keys as string | null;
+      if (keys !== null && !/Control|Alt/.test(keys)) {
+        throw Object.assign(new Error("needs Control or Option"), {
+          kind: "shortcutNeedsModifier",
+          value: keys,
+        });
+      }
+      const label = (args?.label as string | null) ?? null;
+      device = { ...device, quickEntryShortcut: label, quickEntryProblem: null };
+      document.title = keys ?? "(no shortcut)";
+      return device;
+    }
     default:
       return null;
   }
