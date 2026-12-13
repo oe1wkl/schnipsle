@@ -299,6 +299,8 @@ const PANDOC: &str = "pandoc";
 const CHECK_FOR_UPDATES: &str = "checkForUpdates";
 const MANUAL_NOTICED: &str = "manualNoticed";
 const UPDATES_CHECKED: &str = "updatesChecked";
+const QUICK_ENTRY_SHORTCUT: &str = "quickEntryShortcut";
+const QUICK_ENTRY_LABEL: &str = "quickEntryShortcutLabel";
 
 /// How long the app waits between two update checks of its own (ADR-0036).
 pub const UPDATE_CHECK_EVERY_MS: u64 = 24 * 60 * 60 * 1000;
@@ -398,6 +400,40 @@ impl DeviceSettings {
             && self
                 .updates_checked()
                 .is_none_or(|last| last > now_ms || now_ms - last >= UPDATE_CHECK_EVERY_MS)
+    }
+
+    /// The global shortcut that opens the quick entry panel (ADR-0064 rule
+    /// 6): the keys as the shortcut library reads them (`Control+Alt+KeyN`)
+    /// and the label Settings shows (`⌃⌥N`, the keys if it has none). `None`
+    /// until the user picks one.
+    #[must_use]
+    pub fn quick_entry_shortcut(&self) -> Option<(&str, &str)> {
+        let keys = self
+            .values
+            .get(QUICK_ENTRY_SHORTCUT)
+            .and_then(Value::as_str)
+            .filter(|keys| !keys.is_empty())?;
+        let label = self
+            .values
+            .get(QUICK_ENTRY_LABEL)
+            .and_then(Value::as_str)
+            .filter(|label| !label.is_empty())
+            .unwrap_or(keys);
+        Some((keys, label))
+    }
+
+    /// Sets the quick entry panel's shortcut as `(keys, label)`, or `None`
+    /// for none.
+    pub fn set_quick_entry_shortcut(&mut self, shortcut: Option<(&str, &str)>) {
+        if let Some((keys, label)) = shortcut {
+            self.values
+                .insert(QUICK_ENTRY_SHORTCUT.to_owned(), Value::from(keys));
+            self.values
+                .insert(QUICK_ENTRY_LABEL.to_owned(), Value::from(label));
+        } else {
+            self.values.remove(QUICK_ENTRY_SHORTCUT);
+            self.values.remove(QUICK_ENTRY_LABEL);
+        }
     }
 
     /// The fingerprint of the manual this device last told the user about
@@ -717,6 +753,30 @@ mod tests {
         settings.save(&file).unwrap();
         let settings = DeviceSettings::load(&file).unwrap();
         assert_eq!(settings.manual_noticed(), Some("abc123"));
+    }
+
+    #[test]
+    fn the_quick_entry_shortcut_is_kept_with_its_label() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut settings = DeviceSettings::load(&file).unwrap();
+        assert_eq!(settings.quick_entry_shortcut(), None);
+        settings.set_quick_entry_shortcut(Some(("Control+Alt+KeyY", "⌃⌥Y")));
+        settings.save(&file).unwrap();
+        let mut settings = DeviceSettings::load(&file).unwrap();
+        assert_eq!(
+            settings.quick_entry_shortcut(),
+            Some(("Control+Alt+KeyY", "⌃⌥Y"))
+        );
+        // Without a label, the keys are shown.
+        settings.values.remove(QUICK_ENTRY_LABEL);
+        assert_eq!(
+            settings.quick_entry_shortcut(),
+            Some(("Control+Alt+KeyY", "Control+Alt+KeyY"))
+        );
+        settings.set_quick_entry_shortcut(None);
+        assert_eq!(settings.quick_entry_shortcut(), None);
+        assert!(settings.values.is_empty());
     }
 
     #[test]

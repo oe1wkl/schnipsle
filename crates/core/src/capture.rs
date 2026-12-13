@@ -8,6 +8,9 @@
 //! app on its own: titled after the file, `created` at the file's date, and a
 //! Markdown or text file with its text instead of an attachment.
 //!
+//! [`Draft`] is what the quick entry panel holds, kept on the device until it
+//! is saved as a note or discarded.
+//!
 //! The attachments are stored first, then the note, which is written
 //! atomically and never over another file (format.md §10). If the note
 //! cannot be written, the caller still has what was captured; attachments
@@ -15,16 +18,16 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::front_matter;
 use crate::names::{NewNote, create_unique, slug};
 use crate::stamp::{new_ulid, now_ms};
-use crate::tags::{extract_tags, is_tag_name, tags_not_in, with_tag_line};
-use crate::vault::{Result, SavedNote, Vault, created_ms, title_of};
+use crate::tags::{extract_tags, is_tag_name, tags_not_in, typed_tags, with_tag_line};
+use crate::vault::{Result, SavedNote, TempFile, Vault, created_ms, title_of};
 
 /// Files whose text becomes the note's text (ADR-0064 rule 3).
 const TEXT_EXTENSIONS: &[&str] = &["md", "markdown", "txt"];
@@ -131,9 +134,7 @@ impl Vault {
     pub fn capture(&self, capture: &Capture) -> Result<Captured> {
         self.check_writable()?;
         if let Some(tag) = capture.tags.iter().find(|t| !is_tag_name(t)) {
-            return Err(invalid(format!(
-                "#{tag} is not a tag: use letters, digits, _, - and / between levels"
-            )));
+            return Err(invalid(not_a_tag(tag)));
         }
         let title = capture
             .title
@@ -243,8 +244,205 @@ impl Vault {
     }
 }
 
+/// What the quick entry panel holds (ADR-0064 rule 6): kept on this device
+/// while the panel is closed and after the app quits, until it is saved as a
+/// note or discarded. Stored as JSON with camelCase names.
+///
+/// Files dropped on the panel are copied into a folder of the panel's own
+/// ([`Draft::stage`]), so the draft has them even if the originals move or
+/// go; the copies are removed once the draft no longer holds them
+/// ([`Draft::tidy`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Draft {
+    /// The title field.
+    pub title: String,
+    /// The text field.
+    pub text: String,
+    /// The tags field as typed, such as `#inbox #funk`; it starts with the
+    /// vault's inbox tag, which can be removed for one note.
+    pub tags: String,
+    /// The files dropped on the panel: the paths of their copies.
+    pub files: Vec<PathBuf>,
+}
+
+impl Draft {
+    /// The draft kept in `file`; `None` if there is none.
+    ///
+    /// # Errors
+    /// I/O errors other than a missing file; [`io::ErrorKind::InvalidData`]
+    /// if the file is not a draft.
+    pub fn load(file: &Path) -> io::Result<Option<Self>> {
+        match fs::read(file) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Keeps the draft in `file`, written atomically, creating its folder.
+    ///
+    /// # Errors
+    /// I/O errors; the file stays as it was.
+    pub fn save(&self, file: &Path) -> io::Result<()> {
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let mut text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        text.push('\n');
+        TempFile::write(file, text.as_bytes())?.replace(file)
+    }
+
+    /// Removes the draft kept in `file`, if there is one.
+    ///
+    /// # Errors
+    /// I/O errors other than a missing file.
+    pub fn remove(file: &Path) -> io::Result<()> {
+        match fs::remove_file(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// Keeps a copy of a file for a draft in `dir`, the panel's own folder,
+    /// as `dir/<new id>/<name>`, and returns the copy's path.
+    ///
+    /// # Errors
+    /// I/O errors; [`io::ErrorKind::InvalidInput`] for a name that is no
+    /// file name.
+    pub fn stage(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+        let name = Path::new(name)
+            .file_name()
+            .filter(|n| n.to_string_lossy() == name)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("{name:?} is no file name"),
+                )
+            })?;
+        let folder = dir.join(new_ulid()?);
+        fs::create_dir_all(&folder)?;
+        let path = folder.join(name);
+        fs::write(&path, bytes)?;
+        Ok(path)
+    }
+
+    /// Like [`Draft::stage`], for the file at `source`.
+    ///
+    /// # Errors
+    /// I/O errors, and a path that is a folder or has no name.
+    pub fn stage_file(dir: &Path, source: &Path) -> io::Result<PathBuf> {
+        if source.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::IsADirectory,
+                source.display().to_string(),
+            ));
+        }
+        let name = source
+            .file_name()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a file without a name"))?;
+        let folder = dir.join(new_ulid()?);
+        fs::create_dir_all(&folder)?;
+        let path = folder.join(name);
+        if let Err(e) = fs::copy(source, &path) {
+            let _ = fs::remove_dir_all(&folder);
+            return Err(e);
+        }
+        Ok(path)
+    }
+
+    /// Removes a copy made by [`Draft::stage`]. A path that is not such a
+    /// copy in `dir` is left alone.
+    ///
+    /// # Errors
+    /// I/O errors other than a copy already gone.
+    pub fn unstage(dir: &Path, path: &Path) -> io::Result<()> {
+        match path.parent() {
+            Some(folder) if folder.parent() == Some(dir) => remove_folder(folder),
+            _ => Ok(()),
+        }
+    }
+
+    /// Removes the copies in `dir` that the draft does not hold, such as
+    /// all of them once it is saved or discarded.
+    ///
+    /// # Errors
+    /// I/O errors.
+    pub fn tidy(&self, dir: &Path) -> io::Result<()> {
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        for entry in entries {
+            let folder = entry?.path();
+            if !self.files.iter().any(|f| f.parent() == Some(&folder)) {
+                remove_folder(&folder)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether there is something to save: a title, text or a file. Tags
+    /// alone are not a note.
+    #[must_use]
+    pub fn has_content(&self) -> bool {
+        !self.title.trim().is_empty() || !self.text.trim().is_empty() || !self.files.is_empty()
+    }
+
+    /// What [`Vault::capture`] writes from the draft: its fields, its tags as
+    /// typed (the inbox tag only if the field still has it), and its files
+    /// read from disk.
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::InvalidInput`] if a tag is not a tag; the errors of
+    /// [`CapturedFile::read`], with the file's path in the message.
+    pub fn capture(&self) -> io::Result<Capture> {
+        let tags = typed_tags(&self.tags)
+            .map_err(|tag| io::Error::new(io::ErrorKind::InvalidInput, not_a_tag(&tag)))?;
+        let files = self
+            .files
+            .iter()
+            .map(|path| {
+                CapturedFile::read(path)
+                    .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        let field = |value: &str| (!value.trim().is_empty()).then(|| value.to_owned());
+        Ok(Capture {
+            title: field(&self.title),
+            text: field(&self.text),
+            url: None,
+            files,
+            tags,
+            inbox: false,
+            created_ms: None,
+        })
+    }
+}
+
+/// Removes `folder` with what is in it, or a file at its place; nothing if
+/// it is gone.
+fn remove_folder(folder: &Path) -> io::Result<()> {
+    let removed = if folder.is_dir() {
+        fs::remove_dir_all(folder)
+    } else {
+        fs::remove_file(folder)
+    };
+    match removed {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 fn invalid(message: String) -> crate::VaultError {
     io::Error::new(io::ErrorKind::InvalidInput, message).into()
+}
+
+fn not_a_tag(tag: &str) -> String {
+    format!("#{tag} is not a tag: use letters, digits, _, - and / between levels")
 }
 
 /// `title` on one line, without spaces around it.
@@ -581,6 +779,127 @@ mod tests {
         assert_eq!(read.name, "Scan 7.pdf");
         assert_eq!(read.stem(), "Scan 7");
         assert!(read.created_ms.is_some());
+    }
+
+    #[test]
+    fn a_draft_is_kept_loaded_and_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("app/quick-entry.json");
+        assert_eq!(Draft::load(&file).unwrap(), None);
+        let draft = Draft {
+            title: "Funk".to_owned(),
+            text: "Zeile\n".to_owned(),
+            tags: "#inbox #radio".to_owned(),
+            files: vec![dir.path().join("Plan.pdf")],
+        };
+        draft.save(&file).unwrap();
+        assert_eq!(Draft::load(&file).unwrap(), Some(draft));
+        // Fields the file lacks are empty; a file that is no draft is an error.
+        fs::write(&file, r#"{"text": "nur Text"}"#).unwrap();
+        let partial = Draft::load(&file).unwrap().unwrap();
+        assert_eq!(partial.text, "nur Text");
+        assert!(partial.tags.is_empty() && partial.files.is_empty());
+        fs::write(&file, "kein JSON").unwrap();
+        assert_eq!(
+            Draft::load(&file).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        Draft::remove(&file).unwrap();
+        Draft::remove(&file).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_draft_becomes_a_capture_with_its_tags_as_typed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut draft = Draft {
+            tags: "#inbox".to_owned(),
+            ..Draft::default()
+        };
+        // Tags alone are not a note; blank fields count as none.
+        assert!(!draft.has_content());
+        draft.title = "  ".to_owned();
+        assert!(!draft.has_content());
+        draft.text = "Antenne".to_owned();
+        assert!(draft.has_content());
+        let path = dir.path().join("Plan.pdf");
+        fs::write(&path, b"%PDF-1.4").unwrap();
+        draft.files.push(path.clone());
+        draft.tags = "#inbox, radio #Radio".to_owned();
+        let capture = draft.capture().unwrap();
+        assert_eq!(capture.title, None);
+        assert_eq!(capture.text.as_deref(), Some("Antenne"));
+        assert_eq!(capture.tags, ["inbox", "radio"]);
+        assert!(!capture.inbox, "the field holds the inbox tag itself");
+        assert_eq!(capture.files.len(), 1);
+        assert_eq!(capture.files[0].name, "Plan.pdf");
+        // Without the inbox tag in the field, the note has none.
+        let (_vault_dir, vault) = vault();
+        draft.tags = "radio".to_owned();
+        let captured = vault.capture(&draft.capture().unwrap()).unwrap();
+        assert!(
+            body(&captured).ends_with("\n\n#radio\n"),
+            "{}",
+            body(&captured)
+        );
+        // A word that is no tag, and a file that has gone, are refused.
+        draft.tags = "#ok #a..b".to_owned();
+        let error = draft.capture().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(
+            error.to_string().starts_with("#a..b is not a tag"),
+            "{error}"
+        );
+        draft.tags.clear();
+        fs::remove_file(&path).unwrap();
+        let error = draft.capture().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(error.to_string().contains("Plan.pdf"), "{error}");
+    }
+
+    #[test]
+    fn a_drafts_files_are_copies_removed_when_it_lets_them_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("quick-entry-files");
+        let original = dir.path().join("Plan.pdf");
+        fs::write(&original, b"%PDF-1.4").unwrap();
+        let a = Draft::stage(&staged, "Scan 1.pdf", b"%PDF scan").unwrap();
+        let b = Draft::stage_file(&staged, &original).unwrap();
+        let c = Draft::stage(&staged, "Scan 1.pdf", b"%PDF other").unwrap();
+        assert_eq!(a.file_name().unwrap(), "Scan 1.pdf");
+        assert_eq!(b.file_name().unwrap(), "Plan.pdf");
+        assert_ne!(a, c, "the same name twice gets two copies");
+        assert_eq!(fs::read(&b).unwrap(), b"%PDF-1.4");
+        fs::remove_file(&original).unwrap();
+        assert_eq!(fs::read(&b).unwrap(), b"%PDF-1.4", "the copy stays");
+        // Names that are no file names, and folders, are refused.
+        for name in ["", "..", "a/b.pdf", "/etc/passwd"] {
+            assert_eq!(
+                Draft::stage(&staged, name, b"x").unwrap_err().kind(),
+                io::ErrorKind::InvalidInput,
+                "{name}"
+            );
+        }
+        assert!(Draft::stage_file(&staged, dir.path()).is_err());
+
+        // Unstaging removes one copy, and only copies.
+        Draft::unstage(&staged, &c).unwrap();
+        assert!(!c.exists() && !c.parent().unwrap().exists());
+        Draft::unstage(&staged, &c).unwrap();
+        Draft::unstage(&staged, &dir.path().join("elsewhere.pdf")).unwrap();
+        // Tidying keeps what the draft holds.
+        let draft = Draft {
+            files: vec![b.clone()],
+            ..Draft::default()
+        };
+        draft.tidy(&staged).unwrap();
+        assert!(b.exists());
+        assert!(!a.exists());
+        Draft::default().tidy(&staged).unwrap();
+        assert_eq!(fs::read_dir(&staged).unwrap().count(), 0);
+        Draft::default()
+            .tidy(&dir.path().join("never-made"))
+            .unwrap();
     }
 
     #[test]

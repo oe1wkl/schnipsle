@@ -766,6 +766,31 @@
               <span data-text="settings.updates"></span>
             </label>
             <p class="muted" data-text="settings.updatesHint"></p>
+            <fieldset id="settings-quick-entry">
+              <legend data-text="settings.quickEntry"></legend>
+              <div class="folder-buttons">
+                <label>
+                  <span data-text="settings.shortcut"></span>
+                  <input
+                    id="settings-shortcut"
+                    class="shortcut-field"
+                    type="text"
+                    readonly
+                    autocomplete="off"
+                    spellcheck="false"
+                    data-placeholder="settings.shortcutNone"
+                  />
+                </label>
+                <button
+                  id="settings-shortcut-clear"
+                  type="button"
+                  data-text="settings.shortcutClear"
+                  hidden
+                ></button>
+              </div>
+              <p class="muted" data-text="settings.shortcutHint"></p>
+              <p id="settings-shortcut-problem" class="folder-error" hidden></p>
+            </fieldset>
           </div>
           <p id="settings-device-error" class="folder-error" role="alert" hidden></p>
         </section>

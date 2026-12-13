@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0JJPMEYKV1014546V
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-12T12:00:00+01:00
+modified: 2026-12-12T18:00:00+01:00
 ---
 
 # Settings
@@ -27,6 +27,8 @@ These settings are saved on this Mac only.
 **Pandoc, for Word and EPUB.** Shows the Pandoc that [Export](export.md) uses for Word and EPUB, and its version, or that none was found. **Choose Program…** picks another one, for example a newer version you installed elsewhere; **Find It Automatically** goes back to looking for it. A Pandoc that does not run is named, and Word and EPUB are then not offered.
 
 **Check for updates once a day.** When this is on, Schnipsle asks GitHub, a little after it starts and at most once a day, whether a newer version exists, and sends nothing else. If there is one, a bar at the top says so; **Show** tells you what is new. **Check for Updates…** in the Schnipsle menu asks at once, whether this is on or not. Schnipsle installs a new version only when you click **Install**, checks that it was signed by the project, and restarts only when you click **Restart Now**, after saving the open note. Without an internet connection, the check says nothing.
+
+**Quick Entry shortcut.** A shortcut that opens the [quick entry panel](quick-capture.md) from any app while Schnipsle runs. Click the field and type the keys: Control (⌃) or Option (⌥), with any of Shift (⇧) and Command (⌘), and one more key, for example ⌃⌥Space. **Esc** leaves the shortcut as it was, and **Remove** takes it away. A shortcut that another app or the system uses already is refused. There is none until you choose one.
 
 ## Manual
 

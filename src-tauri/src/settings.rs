@@ -2,7 +2,8 @@
 //! The settings view (ADR-0039) as commands: the settings of the open vault,
 //! kept by the core in `.notesapp/settings.yaml`, and those of this device, in
 //! `settings.json` in the app's configuration folder, next to the remembered
-//! vault. The iPhone has no settings of its own yet.
+//! vault (the Pandoc program, the update check, the quick entry panel's
+//! shortcut). The iPhone has no settings of its own yet.
 
 use std::path::PathBuf;
 
@@ -68,6 +69,11 @@ pub struct DeviceView {
     pandoc_problem: Option<String>,
     /// Whether the app looks for updates (ADR-0036).
     check_for_updates: bool,
+    /// The shortcut that opens the quick entry panel, as Settings shows it
+    /// (`⌃⌥N`); `None` if there is none (ADR-0064 rule 6).
+    quick_entry_shortcut: Option<String>,
+    /// Why that shortcut does not open the panel, if it does not.
+    quick_entry_problem: Option<String>,
 }
 
 /// A Pandoc that runs.
@@ -83,13 +89,46 @@ pub async fn read_device_settings(app: AppHandle) -> CmdResult<Option<DeviceView
     if cfg!(mobile) {
         return Ok(None);
     }
-    Ok(Some(view(&load(&app)?)))
+    Ok(Some(view(&app, &load(&app)?)))
 }
 
 /// Turns the update check on or off.
 #[tauri::command]
 pub async fn set_update_check(app: AppHandle, on: bool) -> CmdResult<DeviceView> {
     change(&app, |settings| settings.set_check_for_updates(on))
+}
+
+/// Sets the shortcut that opens the quick entry panel (ADR-0064 rule 6):
+/// `keys` as the shortcut library reads them (`Control+Alt+KeyN`), `label`
+/// as Settings shows them (`⌃⌥N`); `None` for none. A shortcut without ⌃ or
+/// ⌥, or one that another app has, is refused and not saved.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "commands take their arguments by value"
+)]
+pub async fn set_quick_entry_shortcut(
+    app: AppHandle,
+    keys: Option<String>,
+    label: Option<String>,
+) -> CmdResult<DeviceView> {
+    #[cfg(desktop)]
+    {
+        crate::quick_entry::set_shortcut(&app, keys.as_deref())?;
+        change(&app, |settings| {
+            settings.set_quick_entry_shortcut(
+                keys.as_deref()
+                    .map(|keys| (keys, label.as_deref().unwrap_or(keys))),
+            );
+        })
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, keys, label);
+        Err(CommandError::other(
+            "There is no quick entry panel on this device",
+        ))
+    }
 }
 
 /// Finds Pandoc again instead of using a picked one.
@@ -150,7 +189,7 @@ pub fn pandoc(app: &AppHandle) -> Result<Option<Pandoc>, String> {
     }
 }
 
-fn view(settings: &DeviceSettings) -> DeviceView {
+fn view(app: &AppHandle, settings: &DeviceSettings) -> DeviceView {
     let chosen = settings.pandoc();
     let (pandoc, pandoc_problem) = match &chosen {
         Some(path) => match Pandoc::at(path.clone()) {
@@ -167,7 +206,21 @@ fn view(settings: &DeviceSettings) -> DeviceView {
         }),
         pandoc_problem,
         check_for_updates: settings.check_for_updates(),
+        quick_entry_shortcut: settings
+            .quick_entry_shortcut()
+            .map(|(_, label)| label.to_owned()),
+        quick_entry_problem: quick_entry_problem(app),
     }
+}
+
+#[cfg(desktop)]
+fn quick_entry_problem(app: &AppHandle) -> Option<String> {
+    app.state::<crate::quick_entry::QuickEntry>().problem()
+}
+
+#[cfg(mobile)]
+fn quick_entry_problem(_app: &AppHandle) -> Option<String> {
+    None
 }
 
 /// The device's settings file, in the app's configuration folder.
@@ -179,7 +232,7 @@ pub(crate) fn file(app: &AppHandle) -> CmdResult<PathBuf> {
         .join("settings.json"))
 }
 
-fn load(app: &AppHandle) -> CmdResult<DeviceSettings> {
+pub(crate) fn load(app: &AppHandle) -> CmdResult<DeviceSettings> {
     DeviceSettings::load(&file(app)?).map_err(CommandError::other)
 }
 
@@ -193,5 +246,5 @@ fn change(app: &AppHandle, edit: impl FnOnce(&mut DeviceSettings)) -> CmdResult<
     });
     edit(&mut settings);
     settings.save(&file).map_err(CommandError::other)?;
-    Ok(view(&settings))
+    Ok(view(app, &settings))
 }

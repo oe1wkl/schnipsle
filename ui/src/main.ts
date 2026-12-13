@@ -26,6 +26,7 @@ import { musicMenu } from "./snippets";
 import { t } from "./strings";
 import type { SongHost } from "./song";
 import type {
+  CapturedNote,
   FirstStart,
   ManualAdded,
   ManualUpdate,
@@ -1879,6 +1880,17 @@ const capture = createCapture({
 void listen("files-given", () => {
   if (vaultIsOpen && readOnly === null) void capture.givenFiles();
   else setStatus(t.capture.noVault);
+});
+// A note saved from the quick entry panel (ADR-0064 rule 6): the main window
+// stays as it is, and says what was made.
+void listen<CapturedNote>("quick-entry-saved", (event) => {
+  const note = event.payload;
+  setStatus(
+    [t.quickEntry.saved(note.title), note.alsoIn.length > 0 ? t.capture.alsoIn(note.alsoIn) : ""]
+      .join(" ")
+      .trim(),
+  );
+  queueCheck();
 });
 // Files dropped on the note list become notes of their own.
 const listPane = ui.notes.closest("nav") ?? ui.notes;

@@ -56,6 +56,11 @@ export const en = {
       `#${name} is not a tag: use letters, digits, _, - and / between levels`,
     tagIntoItself: () => "A tag cannot be moved into one of its own subtags",
     emptyClipboard: () => "The clipboard holds nothing a note can be made of",
+    nothingToSave: () => "Enter a title or text, or add a file",
+    notAShortcut: () => "These keys cannot be a shortcut",
+    shortcutNeedsModifier: () =>
+      "Use Control (⌃) or Option (⌥) in the shortcut, with any of Shift (⇧) and Command (⌘)",
+    shortcutTaken: () => "Another app or the system uses this shortcut already",
     updateCheck: (detail: string) => `Could not look for updates: ${detail}`,
     updateInstall: (detail: string) => `The update could not be installed: ${detail}`,
     /** The files an archive waited for in vain, one per line (ADR-0061). */
@@ -949,6 +954,33 @@ export const en = {
     noVault: "Open a vault first; the files are kept until then.",
   },
 
+  /** The quick entry panel (ADR-0064 rule 6), and what the main window says about it. */
+  quickEntry: {
+    titleLabel: "Title",
+    titlePlaceholder: "Title",
+    textLabel: "Text",
+    textPlaceholder: "Text",
+    tags: "Tags",
+    files: "Files",
+    drop: "Drop files here, or",
+    addFiles: "Add Files…",
+    remove: (name: string) => `Remove ${q(name)}`,
+    discard: "Discard",
+    discardAsk: "Discard the title, text and files?",
+    discardYes: "Discard",
+    discardNo: "Keep",
+    save: "Save",
+    saveTitle: "Save as a note (⌘Return)",
+    into: (vault: string) => `Saved as a note in ${q(vault)}.`,
+    noVault: "Open a vault in Schnipsle to save; this entry is kept until then.",
+    readOnly: (why: string) => `The vault is open read-only. ${why}`,
+    notSaved: (message: string) => `Not saved: ${message}`,
+    notKept: (message: string) => `This entry could not be kept for later: ${message}`,
+    notAdded: (name: string, message: string) => `${q(name)} was not added: ${message}`,
+    folders: (names: string[]) => `Folders are not taken: ${names.join(", ")}.`,
+    saved: (title: string) => `Saved ${q(title)} from Quick Entry.`,
+  },
+
   settings: {
     vault: "This vault",
     retention: "Earlier versions of a note",
@@ -973,6 +1005,15 @@ export const en = {
     updates: "Check for updates once a day",
     updatesHint:
       "Schnipsle then asks GitHub whether a newer version exists. It sends nothing else.",
+    quickEntry: "Quick Entry",
+    shortcut: "Shortcut",
+    shortcutNone: "None",
+    shortcutTyping: "Type the shortcut",
+    shortcutClear: "Remove",
+    shortcutHint:
+      "Opens the quick entry panel from any app. Click the field and type the keys: Control " +
+      "or Option, with any of Shift and Command.",
+    shortcutProblem: (problem: string) => `It does not open the panel now: ${problem}`,
     invalid: (written: string, name: string, valid: string) =>
       `The vault's settings file has ${q(written)} for ${name}, which is not ${valid}; the ` +
       `default applies.`,

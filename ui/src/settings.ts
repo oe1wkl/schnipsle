@@ -3,8 +3,8 @@
 // on the iPhone. Settings of the vault (how long earlier versions are kept, the
 // chord names of song sheets, the tag of captured notes) are saved in its
 // `settings.yaml` and apply on
-// every device; settings of this Mac (the Pandoc program, the update check) are
-// saved on the Mac only. Each change is saved at once, as is usual on the Mac.
+// every device; settings of this Mac (the Pandoc program, the update check, the
+// shortcut of the quick entry panel) are saved on the Mac only. Each change is saved at once, as is usual on the Mac.
 // A change of the retention that would remove versions asks first, saying how
 // many.
 import { invoke } from "@tauri-apps/api/core";
@@ -54,6 +54,9 @@ const pandocStatus = el("settings-pandoc-status");
 const pandocPick = el("settings-pandoc-pick") as HTMLButtonElement;
 const pandocFind = el("settings-pandoc-find") as HTMLButtonElement;
 const updates = el("settings-updates") as HTMLInputElement;
+const shortcutField = el("settings-shortcut") as HTMLInputElement;
+const shortcutClear = el("settings-shortcut-clear") as HTMLButtonElement;
+const shortcutProblem = el("settings-shortcut-problem");
 const deviceError = el("settings-device-error");
 const closeButton = el("settings-close") as HTMLButtonElement;
 const manualButton = el("settings-manual") as HTMLButtonElement;
@@ -101,12 +104,79 @@ function daysChange(
   return { key, value: value === setting.default ? null : value };
 }
 
+/** Keys that only modify another; a shortcut needs one more. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "OS"]);
+
+/** How the Mac shows keys that are not characters. */
+const KEY_SYMBOLS: Partial<Record<string, string>> = {
+  Space: "Space",
+  Enter: "↩",
+  Tab: "⇥",
+  Backspace: "⌫",
+  Delete: "⌦",
+  Escape: "⎋",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Home: "↖",
+  End: "↘",
+  PageUp: "⇞",
+  PageDown: "⇟",
+};
+
+/** The key pressed as the Mac shows it: the character on the key where it can tell. */
+function keyLabel(event: KeyboardEvent): string {
+  const symbol = KEY_SYMBOLS[event.code];
+  if (symbol !== undefined) return symbol;
+  // Option changes the character, so its key's name is used then.
+  const printed = !event.altKey && event.key.length === 1 && event.key.trim() !== "";
+  if (/^Key[A-Z]$/.test(event.code)) {
+    return printed && /^\p{L}$/u.test(event.key) ? event.key.toUpperCase() : event.code.slice(3);
+  }
+  if (/^Digit\d$/.test(event.code)) return event.code.slice(5);
+  if (printed && !event.shiftKey) return event.key.toUpperCase();
+  return event.code;
+}
+
+/**
+ * The shortcut typed (ADR-0064 rule 6): `keys` as the app's shortcut library
+ * reads them (`Control+Alt+KeyN`, by the key's place, whatever the layout),
+ * `label` as the Mac shows it (`⌃⌥N`). `null` while only modifiers are down.
+ */
+function typedShortcut(event: KeyboardEvent): { keys: string; label: string } | null {
+  if (MODIFIERS.has(event.key) || event.code === "") return null;
+  const parts: [boolean, string, string][] = [
+    [event.ctrlKey, "Control", "⌃"],
+    [event.altKey, "Alt", "⌥"],
+    [event.shiftKey, "Shift", "⇧"],
+    [event.metaKey, "Super", "⌘"],
+  ];
+  const down = parts.filter(([pressed]) => pressed);
+  return {
+    keys: [...down.map(([, name]) => name), event.code].join("+"),
+    label: down.map(([, , symbol]) => symbol).join("") + keyLabel(event),
+  };
+}
+
+/** The modifiers held while a shortcut is typed, as the Mac shows them. */
+function heldModifiers(event: KeyboardEvent): string {
+  return (
+    (event.ctrlKey ? "⌃" : "") +
+    (event.altKey ? "⌥" : "") +
+    (event.shiftKey ? "⇧" : "") +
+    (event.metaKey ? "⌘" : "")
+  );
+}
+
 export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } {
   let settings: VaultSettings | null = null;
   /** A change waiting for the user to agree that versions are removed. */
   let pending: SettingChange[] | null = null;
   /** Bumped when the dialog opens, so an answer for an earlier opening is dropped. */
   let generation = 0;
+  /** The quick entry panel's shortcut as shown, while none is being typed. */
+  let shortcut: string | null = null;
 
   function showVault(s: VaultSettings | null): void {
     settings = s;
@@ -145,6 +215,13 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
     }
     pandocFind.hidden = d.pandocChosen === null;
     updates.checked = d.checkForUpdates;
+    shortcut = d.quickEntryShortcut;
+    if (document.activeElement !== shortcutField) shortcutField.value = shortcut ?? "";
+    shortcutClear.hidden = shortcut === null;
+    showError(
+      shortcutProblem,
+      d.quickEntryProblem === null ? null : t.settings.shortcutProblem(d.quickEntryProblem),
+    );
   }
 
   async function open(): Promise<void> {
@@ -253,6 +330,56 @@ export function createSettings(hooks: SettingsHooks): { open(): Promise<void> } 
       void invoke<DeviceSettings | null>("read_device_settings").then(showDevice);
     }
   }
+
+  /** Sets the quick entry panel's shortcut, or none; a refusal is said below the field. */
+  async function setShortcut(keys: string | null, label: string | null): Promise<void> {
+    try {
+      const shown = await invoke<DeviceSettings | null>("set_quick_entry_shortcut", {
+        keys,
+        label,
+      });
+      if (shown !== null) showDevice(shown);
+      if (keys !== null) shortcutField.blur();
+    } catch (e) {
+      shortcutField.value = "";
+      showError(shortcutProblem, asError(e).message);
+    }
+  }
+
+  // The field records the next shortcut typed while it has the keyboard; Tab
+  // leaves it and Esc gives up.
+  shortcutField.addEventListener("focus", () => {
+    shortcutField.value = "";
+    shortcutField.placeholder = t.settings.shortcutTyping;
+  });
+  shortcutField.addEventListener("blur", () => {
+    shortcutField.value = shortcut ?? "";
+    shortcutField.placeholder = t.settings.shortcutNone;
+  });
+  shortcutField.addEventListener("keydown", (event) => {
+    if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape" && heldModifiers(event) === "") {
+      shortcutField.blur();
+      return;
+    }
+    const typed = typedShortcut(event);
+    if (typed === null) {
+      shortcutField.value = heldModifiers(event);
+      return;
+    }
+    shortcutField.value = typed.label;
+    void setShortcut(typed.keys, typed.label);
+  });
+  shortcutField.addEventListener("keyup", (event) => {
+    if (MODIFIERS.has(event.key) && document.activeElement === shortcutField) {
+      shortcutField.value = heldModifiers(event);
+    }
+  });
+  shortcutClear.addEventListener("click", () => {
+    void setShortcut(null, null);
+  });
 
   keepAll.addEventListener("change", () => void retentionChanged());
   keepDaily.addEventListener("change", () => void retentionChanged());

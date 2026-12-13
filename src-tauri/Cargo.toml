@@ -36,6 +36,13 @@ schnipsle-apple.workspace = true
 tauri-plugin-dialog = "2"
 open = "5"
 tauri-plugin-updater = "2"
+# The quick entry panel's shortcut (ADR-0064 rule 6).
+tauri-plugin-global-shortcut = "2"
+
+# The quick entry panel as a non-activating NSPanel, so that it shows over
+# full-screen apps (ADR-0064 rule 6).
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = "2.1"
 
 [lints]
 workspace = true

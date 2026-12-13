@@ -949,6 +949,11 @@ button.danger {
 #settings-pandoc-status {
   overflow-wrap: anywhere;
 }
+.settings-fields input.shortcut-field {
+  width: 9em;
+  text-align: center;
+  caret-color: transparent;
+}
 .settings-section [hidden] {
   display: none;
 }
@@ -1126,4 +1131,107 @@ button.danger {
   .cm-image-look {
     opacity: 0.9;
   }
+}
+
+/* The quick entry panel (ADR-0064 rule 6), a window of its own. */
+.qe {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+}
+.qe.drop-files {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: rgb(76 155 255 / 8%);
+}
+.qe input[type="text"],
+.qe textarea {
+  font: inherit;
+  font-size: 15px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.qe-title {
+  font-weight: 600;
+}
+.qe-text {
+  flex: 1;
+  min-height: 80px;
+  resize: none;
+}
+.qe-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.qe-tags input {
+  flex: 1;
+  min-width: 0;
+}
+.qe-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qe-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 96px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.qe-file-list[hidden] {
+  display: none;
+}
+.qe-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.qe-file-list li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qe-remove {
+  min-height: 0;
+  padding: 0 6px;
+  border: none;
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.qe-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.qe-drop button {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 13px;
+}
+.qe-where {
+  margin: 0;
+}
+.qe-save:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
 }

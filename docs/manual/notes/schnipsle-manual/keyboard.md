@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-12-12T12:00:00+01:00
+modified: 2026-12-12T18:00:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -38,7 +38,13 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 | ⌘W   | Close Window            |
 | ⌘Q   | Quit Schnipsle          |
 
-Import…, Imports… and Export… are in the File menu, beside Print….
+Quick Entry…, Import…, Imports… and Export… are in the File menu.
+
+## In the quick entry panel
+
+- **⌘Return** saves the note; **Esc** or **⌘W** closes the panel and keeps what it holds.
+- **Return** in the title goes on to the text.
+- The shortcut you choose in [Settings](settings.md) opens the panel from any app.
 
 ## VoiceOver
 

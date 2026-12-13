@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page's elements and small helpers shared by the UI modules.
 
-import { applyStrings, t } from "./strings";
-import type { CommandError } from "./types";
+import { applyStrings } from "./strings";
 
 // The page names its text by key (ADR-0041); fill it before anything reads it.
 applyStrings();
@@ -118,22 +117,7 @@ export const ui = {
   quitCancel: el("quit-cancel") as HTMLButtonElement,
 };
 
-/**
- * A command's error, or any other failure, as a `CommandError`. An error of a
- * kind the catalog knows gets its message from there (ADR-0041 rule 5); the
- * others keep the core's text, usually the system's own.
- */
-export function asError(e: unknown): CommandError {
-  if (typeof e !== "object" || e === null || !("kind" in e)) {
-    return { kind: "other", message: String(e), currentHash: null };
-  }
-  const err = e as CommandError;
-  const words: Partial<Record<string, (value: string) => string>> = t.errors;
-  const word = words[err.kind];
-  // A text about a path or name needs the value; without one, the core's text stays.
-  if (!word || (word.length > 0 && (err.value ?? null) === null)) return err;
-  return { ...err, message: word(err.value ?? "") };
-}
+export { asError } from "./errors";
 
 /** Shows a message in the status line under the editor. */
 export function setStatus(message: string): void {

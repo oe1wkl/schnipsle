@@ -67,7 +67,7 @@ pub struct Failure {
 
 /// Indexes a captured note and names the notes that link to its
 /// attachments already.
-fn record(state: &AppState, vault: &Vault, captured: Captured) -> CapturedNote {
+pub(crate) fn record(state: &AppState, vault: &Vault, captured: Captured) -> CapturedNote {
     let mut also_in: Vec<String> = Vec::new();
     for path in &captured.known_attachments {
         let notes = state
