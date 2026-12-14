@@ -396,8 +396,9 @@ async function folderOpened(opened: Opened): Promise<void> {
   // Shown at once with "reading": its rows are gone, a slow listing should not look stuck.
   showView("list");
   await refreshList();
-  // Files dropped on the Dock icon before the vault was open (ADR-0064).
+  // Files dropped on the Dock icon, or what Services sent, before the vault was open (ADR-0064).
   void capture.givenFiles();
+  void capture.served();
 }
 
 /** Asks before a folder without vault.yaml becomes a vault (format.md §1). */
@@ -1880,6 +1881,12 @@ const capture = createCapture({
 void listen("files-given", () => {
   if (vaultIsOpen && readOnly === null) void capture.givenFiles();
   else setStatus(t.capture.noVault);
+});
+// "New Schnipsle Note" in the Services menu (ADR-0064 rule 7): made at once
+// and opened, with Schnipsle brought to the front.
+void listen("served", () => {
+  if (vaultIsOpen && readOnly === null) void capture.served();
+  else setStatus(vaultIsOpen ? t.common.readOnly : t.capture.servedNoVault);
 });
 // A note saved from the quick entry panel (ADR-0064 rule 6): the main window
 // stays as it is, and says what was made.

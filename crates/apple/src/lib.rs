@@ -11,7 +11,8 @@
 //! On macOS, [`share_files`] shows the share menu for an export,
 //! [`print_document`] the print panel for a PDF (ADR-0059), and
 //! [`ask_before_terminating`] holds back quitting until the open note is saved
-//! (ADR-0042). [`set_dock_menu`] adds items to the Dock icon's menu (ADR-0064).
+//! (ADR-0042). [`set_dock_menu`] adds items to the Dock icon's menu, and
+//! [`serve_new_notes`] answers the app's services (ADR-0064).
 //! [`pdf_info`] and [`pdf_page`] draw a PDF's pages for its note, and on macOS
 //! [`quick_look`] shows it in the Quick Look panel (ADR-0062).
 //! [`convert_picture`] turns a picture many programs cannot show into one they can
@@ -57,6 +58,8 @@ mod process;
 #[cfg(target_os = "macos")]
 mod quick_look;
 #[cfg(target_os = "macos")]
+mod services;
+#[cfg(target_os = "macos")]
 mod share;
 #[cfg(target_os = "macos")]
 mod terminate;
@@ -91,6 +94,8 @@ pub use print_panel::print_document;
 pub use process::{Footprint, device_model, footprint, system_version};
 #[cfg(target_os = "macos")]
 pub use quick_look::quick_look;
+#[cfg(target_os = "macos")]
+pub use services::{FROM_FILES, FROM_LINK, FROM_TEXT, serve_new_notes};
 #[cfg(target_os = "macos")]
 pub use share::share_files;
 #[cfg(target_os = "macos")]

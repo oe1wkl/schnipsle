@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Quick capture (ADR-0064) as commands, the first step: New Note from
-//! Clipboard, files given to the app (dropped on its Dock icon, opened with
-//! it) and files dropped on the note list. Each way in only collects what to
-//! capture; `schnipsle_core::capture` writes the notes.
+//! Quick capture (ADR-0064) as commands: New Note from Clipboard, files
+//! given to the app (dropped on its Dock icon, opened with it), files dropped
+//! on the note list, and on the Mac the service "New Schnipsle Note" (rule 7).
+//! Each way in only collects what to capture; `schnipsle_core::capture`
+//! writes the notes.
 //!
-//! Files given to the app wait here until the page takes them, so that a drop
-//! that starts the app is made into notes once the vault is open. More than
-//! [`ASK_ABOVE`] files at once wait for the user's OK.
+//! Files given to the app and what Services sent wait here until the page
+//! takes them, so that a drop or a service that starts the app is made into
+//! notes once the vault is open. More than [`ASK_ABOVE`] files at once wait
+//! for the user's OK.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -28,6 +30,21 @@ pub struct GivenFiles(Mutex<Vec<PathBuf>>);
 
 impl GivenFiles {
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<PathBuf>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// What Services sent, waiting for the page (ADR-0064 rule 7): the
+/// selection of each service chosen, in order.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+pub struct Served(Mutex<Vec<schnipsle_apple::Clipboard>>);
+
+#[cfg(target_os = "macos")]
+impl Served {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<schnipsle_apple::Clipboard>> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -145,29 +162,13 @@ pub async fn capture_clipboard(
     {
         let clipboard = schnipsle_apple::read_clipboard();
         with_vault(&state, |vault| {
-            if !clipboard.files.is_empty() {
-                if clipboard.files.len() > ASK_ABOVE && !confirmed {
-                    return Ok(CaptureReport {
-                        to_confirm: Some(clipboard.files.len()),
-                        ..CaptureReport::default()
-                    });
-                }
-                let report = capture_paths(&state, vault, &clipboard.files);
-                read_texts(&app, &state, vault, &report);
-                return Ok(report);
+            if clipboard.files.len() > ASK_ABOVE && !confirmed {
+                return Ok(CaptureReport {
+                    to_confirm: Some(clipboard.files.len()),
+                    ..CaptureReport::default()
+                });
             }
-            let capture =
-                from_clipboard(clipboard, &untitled, &picture).ok_or_else(|| CommandError {
-                    kind: "emptyClipboard",
-                    message: "The clipboard holds nothing a note can take".into(),
-                    current_hash: None,
-                    value: None,
-                })?;
-            let captured = vault.capture(&capture)?;
-            let report = CaptureReport {
-                notes: vec![record(&state, vault, captured)],
-                ..CaptureReport::default()
-            };
+            let report = capture_board(&state, vault, clipboard, &untitled, &picture)?;
             read_texts(&app, &state, vault, &report);
             Ok(report)
         })
@@ -181,6 +182,32 @@ pub async fn capture_clipboard(
     }
 }
 
+/// The notes what the clipboard or a service's pasteboard holds makes:
+/// files a note each; else pictures, text and a web address one note.
+#[cfg(target_os = "macos")]
+fn capture_board(
+    state: &AppState,
+    vault: &Vault,
+    board: schnipsle_apple::Clipboard,
+    untitled: &str,
+    picture: &str,
+) -> CmdResult<CaptureReport> {
+    if !board.files.is_empty() {
+        return Ok(capture_paths(state, vault, &board.files));
+    }
+    let capture = from_clipboard(board, untitled, picture).ok_or_else(|| CommandError {
+        kind: "emptyClipboard",
+        message: "The clipboard holds nothing a note can take".into(),
+        current_hash: None,
+        value: None,
+    })?;
+    let captured = vault.capture(&capture)?;
+    Ok(CaptureReport {
+        notes: vec![record(state, vault, captured)],
+        ..CaptureReport::default()
+    })
+}
+
 /// The note the clipboard's pictures, text and web address make; `None` if
 /// it holds none of them.
 #[cfg(target_os = "macos")]
@@ -189,7 +216,11 @@ fn from_clipboard(
     untitled: &str,
     picture: &str,
 ) -> Option<schnipsle_core::capture::Capture> {
-    let url = clipboard.url.map(|u| u.trim().to_owned());
+    // A link, else the page text from Safari came from.
+    let url = clipboard
+        .url
+        .or(clipboard.page_url)
+        .map(|u| u.trim().to_owned());
     // Safari copies a link's address as its text too.
     let text = clipboard
         .text
@@ -269,6 +300,125 @@ pub async fn capture_given_files(
     Ok(report)
 }
 
+/// Makes the app answer the service "New Schnipsle Note" (ADR-0064 rule 7),
+/// which `Info.macos.plist` declares. Call in `setup`.
+#[cfg(target_os = "macos")]
+pub fn serve(app: &AppHandle) {
+    let handle = app.clone();
+    if let Err(e) = schnipsle_apple::serve_new_notes(move |board| served(&handle, board)) {
+        eprintln!("the Services menu items do not work: {e}");
+    }
+}
+
+/// What a service sent (ADR-0064 rule 7): kept until the page takes it, with
+/// the main window brought to the front, where the page opens the note made.
+#[cfg(target_os = "macos")]
+pub fn served(app: &AppHandle, board: schnipsle_apple::Clipboard) {
+    use tauri::{Emitter as _, Manager as _};
+    if board == schnipsle_apple::Clipboard::default() {
+        return;
+    }
+    app.state::<AppState>().served.lock().push(board);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit_to("main", "served", ());
+}
+
+/// Makes what Services sent into notes: selected text one note, selected
+/// files a note each. With more than [`ASK_ABOVE`] files and not
+/// `confirmed`, only says how many wait. Without a vault they keep waiting.
+/// `untitled` and `picture` as for [`capture_clipboard`].
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "commands take their arguments by value"
+)]
+pub async fn capture_served(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    confirmed: bool,
+    untitled: String,
+    picture: String,
+) -> CmdResult<CaptureReport> {
+    #[cfg(target_os = "macos")]
+    {
+        let boards = state.served.lock().clone();
+        if boards.is_empty() {
+            return Ok(CaptureReport::default());
+        }
+        let files: usize = boards.iter().map(|board| board.files.len()).sum();
+        if files > ASK_ABOVE && !confirmed {
+            return Ok(CaptureReport {
+                to_confirm: Some(files),
+                ..CaptureReport::default()
+            });
+        }
+        let taken = boards.len();
+        let report = with_vault(&state, |vault| {
+            let mut report = CaptureReport::default();
+            for board in boards {
+                let name = served_name(&board);
+                match capture_board(&state, vault, board, &untitled, &picture) {
+                    Ok(made) => {
+                        report.notes.extend(made.notes);
+                        report.folders.extend(made.folders);
+                        report.failed.extend(made.failed);
+                    }
+                    // The selection is still where it came from (rule 4).
+                    Err(e) => report.failed.push(Failure {
+                        name,
+                        message: e.message,
+                    }),
+                }
+            }
+            read_texts(&app, &state, vault, &report);
+            Ok(report)
+        })?;
+        // What a service sent meanwhile waits for the next call.
+        let mut served = state.served.lock();
+        let made = taken.min(served.len());
+        served.drain(..made);
+        Ok(report)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, state, confirmed, untitled, picture);
+        Ok(CaptureReport::default())
+    }
+}
+
+/// What a message about a service's selection calls it: its first line of
+/// text, else its web address.
+#[cfg(target_os = "macos")]
+fn served_name(board: &schnipsle_apple::Clipboard) -> String {
+    const LONGEST: usize = 60;
+    let line = board
+        .text
+        .as_deref()
+        .and_then(|text| text.lines().map(str::trim).find(|line| !line.is_empty()))
+        .or(board.url.as_deref())
+        .unwrap_or_default();
+    if line.chars().count() > LONGEST {
+        let cut: String = line.chars().take(LONGEST - 1).collect();
+        format!("{}…", cut.trim_end())
+    } else {
+        line.to_owned()
+    }
+}
+
+/// Forgets what Services sent, when the user does not want it.
+#[tauri::command]
+pub async fn discard_served(state: State<'_, AppState>) -> CmdResult<()> {
+    #[cfg(target_os = "macos")]
+    state.served.lock().clear();
+    #[cfg(not(target_os = "macos"))]
+    let _ = state;
+    Ok(())
+}
+
 /// Forgets the files given to the app, when the user does not want them.
 #[tauri::command]
 pub async fn discard_given_files(state: State<'_, AppState>) -> CmdResult<()> {
@@ -306,4 +456,92 @@ pub async fn capture_dropped_file(
         state.index.read_texts(&app, vault, None);
         Ok(note)
     })
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn info_plist_declares_the_services_the_provider_answers() {
+        let plist = include_str!("../Info.macos.plist");
+        for message in [
+            schnipsle_apple::FROM_TEXT,
+            schnipsle_apple::FROM_FILES,
+            schnipsle_apple::FROM_LINK,
+        ] {
+            assert!(
+                plist.contains(&format!("<string>{message}</string>")),
+                "{message} is not declared"
+            );
+        }
+    }
+
+    #[test]
+    fn text_from_a_web_page_keeps_the_pages_address() {
+        let capture = from_clipboard(
+            schnipsle_apple::Clipboard {
+                text: Some("Dipol am Balkon".to_owned()),
+                page_url: Some("https://oe1wkl.at/antennen".to_owned()),
+                ..schnipsle_apple::Clipboard::default()
+            },
+            "Picture 13 Dec",
+            "Picture",
+        )
+        .unwrap();
+        assert_eq!(capture.text.as_deref(), Some("Dipol am Balkon"));
+        assert_eq!(capture.url.as_deref(), Some("https://oe1wkl.at/antennen"));
+        assert_eq!(capture.title, None);
+        // A link of its own wins, with its title.
+        let link = from_clipboard(
+            schnipsle_apple::Clipboard {
+                url: Some("https://oe1wkl.at/".to_owned()),
+                url_title: Some("OE1WKL".to_owned()),
+                page_url: Some("https://example.org/".to_owned()),
+                ..schnipsle_apple::Clipboard::default()
+            },
+            "Picture 13 Dec",
+            "Picture",
+        )
+        .unwrap();
+        assert_eq!(link.url.as_deref(), Some("https://oe1wkl.at/"));
+        assert_eq!(link.title.as_deref(), Some("OE1WKL"));
+        // A picture alone gets the title it is given.
+        let picture = from_clipboard(
+            schnipsle_apple::Clipboard {
+                pictures: vec![schnipsle_apple::ClipboardPicture {
+                    extension: "png",
+                    bytes: vec![1, 2, 3],
+                }],
+                ..schnipsle_apple::Clipboard::default()
+            },
+            "Picture 13 Dec",
+            "Picture",
+        )
+        .unwrap();
+        assert_eq!(picture.title.as_deref(), Some("Picture 13 Dec"));
+        assert_eq!(picture.files[0].name, "Picture.png");
+    }
+
+    #[test]
+    fn a_selection_is_named_by_its_first_line() {
+        let board = |text: &str| schnipsle_apple::Clipboard {
+            text: Some(text.to_owned()),
+            ..schnipsle_apple::Clipboard::default()
+        };
+        assert_eq!(
+            served_name(&board("\n  Antenne am Balkon \nDipol")),
+            "Antenne am Balkon"
+        );
+        let long =
+            "Ein sehr langer erster Satz, der nicht in eine Meldung passt, weil er so lang ist";
+        let name = served_name(&board(long));
+        assert_eq!(name.chars().count(), 60);
+        assert!(name.ends_with('…'));
+        let url = schnipsle_apple::Clipboard {
+            url: Some("https://oe1wkl.at".to_owned()),
+            ..schnipsle_apple::Clipboard::default()
+        };
+        assert_eq!(served_name(&url), "https://oe1wkl.at");
+    }
 }

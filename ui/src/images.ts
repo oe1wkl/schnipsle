@@ -24,6 +24,12 @@ const EXTENSION_OF_TYPE: Record<string, string> = {
   "image/webp": "webp",
 };
 
+/** The type of a picture the web view shows, by the end of its name or link. */
+export function imageType(name: string): string | undefined {
+  const ext = /\.([a-z0-9]+)(?:[?#]|$)/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  return IMAGE_TYPES[ext];
+}
+
 /** A file's name, or one made from its type for a pasted image without one. */
 export function fileName(file: File): string {
   return file.name || `image.${EXTENSION_OF_TYPE[file.type] ?? "bin"}`;
@@ -44,9 +50,8 @@ export function createImageCache(notePath: () => string | null): {
       if (path === null) return Promise.reject(new Error("no note open"));
       let image = images.get(url);
       if (!image) {
-        const ext = /\.([a-z0-9]+)(?:[?#]|$)/i.exec(url)?.[1]?.toLowerCase() ?? "";
         image = invoke<ArrayBuffer>("read_linked_file", { notePath: path, link: url }).then(
-          (bytes) => URL.createObjectURL(new Blob([bytes], { type: IMAGE_TYPES[ext] ?? "" })),
+          (bytes) => URL.createObjectURL(new Blob([bytes], { type: imageType(url) ?? "" })),
         );
         images.set(url, image);
       }

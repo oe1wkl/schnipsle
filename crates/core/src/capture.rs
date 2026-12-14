@@ -18,7 +18,7 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
@@ -31,6 +31,10 @@ use crate::vault::{Result, SavedNote, TempFile, Vault, created_ms, title_of};
 
 /// Files whose text becomes the note's text (ADR-0064 rule 3).
 const TEXT_EXTENSIONS: &[&str] = &["md", "markdown", "txt"];
+
+/// The longest first line that is a captured note's title as it is; a longer
+/// one gets a short title made from it (ADR-0064 rule 1, amended 2026-12-13).
+const LONGEST_TITLE: usize = 60;
 
 /// The note path the attachments' links are made for: every captured note
 /// is in `notes/` itself, so the links are the same whatever its name.
@@ -146,6 +150,8 @@ impl Vault {
             .as_deref()
             .map(clean_text)
             .filter(|t| !t.trim().is_empty());
+        // A paragraph is no title: a long first line gets a short one.
+        let title = title.or_else(|| text.as_deref().and_then(short_title));
         let url = capture
             .url
             .as_deref()
@@ -224,8 +230,10 @@ impl Vault {
             .filter(|ext| TEXT_EXTENSIONS.contains(&ext.as_str()))
             .and_then(|_| std::str::from_utf8(&file.bytes).ok());
         let capture = match text {
+            // The file's name, unless the text starts with a short line.
             Some(text) => Capture {
-                title: text.trim().is_empty().then(|| file.stem().to_owned()),
+                title: (text.trim().is_empty() || short_title(text).is_some())
+                    .then(|| file.stem().to_owned()),
                 text: Some(text.to_owned()),
                 ..Capture::default()
             },
@@ -360,9 +368,25 @@ impl Draft {
     /// I/O errors other than a copy already gone.
     pub fn unstage(dir: &Path, path: &Path) -> io::Result<()> {
         match path.parent() {
-            Some(folder) if folder.parent() == Some(dir) => remove_folder(folder),
+            Some(folder) if is_staged(dir, path) => remove_folder(folder),
             _ => Ok(()),
         }
+    }
+
+    /// Reads a copy made by [`Draft::stage`], such as a picture the panel
+    /// shows small.
+    ///
+    /// # Errors
+    /// I/O errors; [`io::ErrorKind::InvalidInput`] for a path that is not
+    /// such a copy in `dir`.
+    pub fn read_staged(dir: &Path, path: &Path) -> io::Result<Vec<u8>> {
+        if !is_staged(dir, path) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} is not a file on the panel", path.display()),
+            ));
+        }
+        fs::read(path)
     }
 
     /// Removes the copies in `dir` that the draft does not hold, such as
@@ -425,6 +449,15 @@ impl Draft {
 
 /// Removes `folder` with what is in it, or a file at its place; nothing if
 /// it is gone.
+/// Whether `path` is `dir/<id>/<name>`, as [`Draft::stage`] makes them; no
+/// `..` leads out of `dir`.
+fn is_staged(dir: &Path, path: &Path) -> bool {
+    path.strip_prefix(dir).is_ok_and(|rest| {
+        let parts: Vec<_> = rest.components().collect();
+        parts.len() == 2 && parts.iter().all(|c| matches!(c, Component::Normal(_)))
+    })
+}
+
 fn remove_folder(folder: &Path) -> io::Result<()> {
     let removed = if folder.is_dir() {
         fs::remove_dir_all(folder)
@@ -453,6 +486,51 @@ fn one_line(title: &str) -> String {
         .join(" ")
         .nfc()
         .collect()
+}
+
+/// A short title for text whose first line is too long to be one
+/// ([`LONGEST_TITLE`]): its first sentence if that is short enough, else its
+/// first words and "…". `None` if the first line is short, or a heading.
+fn short_title(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    if line.starts_with('#') || line.chars().count() <= LONGEST_TITLE {
+        return None;
+    }
+    let line = one_line(line);
+    if let Some(sentence) = first_sentence(&line) {
+        return Some(sentence.to_owned());
+    }
+    let mut title = String::new();
+    for word in line.split_whitespace() {
+        let longer = title.chars().count() + usize::from(!title.is_empty()) + word.chars().count();
+        if longer >= LONGEST_TITLE {
+            break;
+        }
+        if !title.is_empty() {
+            title.push(' ');
+        }
+        title.push_str(word);
+    }
+    if title.is_empty() {
+        // One long word, such as an address.
+        title = line.chars().take(LONGEST_TITLE - 1).collect();
+    }
+    let title = title.trim_end_matches([',', ';', ':', '-', '–', '—']);
+    Some(format!("{}…", title.trim_end()))
+}
+
+/// The first sentence of `line`, if it ends before [`LONGEST_TITLE`] with
+/// `.`, `!` or `?` and a space, and has at least two words (so `z. B.` or
+/// `Dr.` is none). Without its full stop.
+fn first_sentence(line: &str) -> Option<&str> {
+    let end = line
+        .char_indices()
+        .zip(line.chars().skip(1))
+        .find(|((_, c), next)| matches!(c, '.' | '!' | '?') && next.is_whitespace())
+        .map(|((i, c), _)| i + c.len_utf8())?;
+    let sentence = line[..end].strip_suffix('.').unwrap_or(&line[..end]);
+    (sentence.chars().count() <= LONGEST_TITLE && sentence.split_whitespace().count() >= 2)
+        .then_some(sentence)
 }
 
 /// `text` without a byte order mark, with LF line endings, in NFC.
@@ -602,6 +680,66 @@ mod tests {
         assert_eq!(captured.path, "funk-am-berg.md");
         assert_eq!(captured.title, "Funk am Berg");
         assert!(captured.known_attachments.is_empty());
+    }
+
+    #[test]
+    fn a_long_first_line_gets_a_short_title() {
+        let (_dir, vault) = vault();
+        let capture = |text: &str| {
+            vault
+                .capture(&Capture {
+                    text: Some(text.to_owned()),
+                    url: Some("https://example.org/funk".to_owned()),
+                    ..Capture::default()
+                })
+                .unwrap()
+        };
+        // Its first sentence, as a heading above the whole text and the URL.
+        let sentence = capture(
+            "Die Antenne hängt am Balkon. Sie ist zweimal zehn Meter lang und braucht einen Tuner.",
+        );
+        assert_eq!(
+            body(&sentence),
+            "# Die Antenne hängt am Balkon\n\nhttps://example.org/funk\n\n\
+             Die Antenne hängt am Balkon. Sie ist zweimal zehn Meter lang und braucht einen Tuner.\n"
+        );
+        assert_eq!(sentence.title, "Die Antenne hängt am Balkon");
+        assert_eq!(sentence.path, "die-antenne-hängt-am-balkon.md");
+        // Else its first words, up to the limit.
+        let words = capture(
+            "z. B. eine lange Zeile ohne frühes Satzende, die viel zu lang für einen Titel ist und weitergeht",
+        );
+        assert_eq!(
+            words.title,
+            "z. B. eine lange Zeile ohne frühes Satzende, die viel zu…"
+        );
+        assert!(words.title.chars().count() <= LONGEST_TITLE);
+        // One long word is cut.
+        let word = capture(&"x".repeat(80));
+        assert_eq!(word.title, format!("{}…", "x".repeat(LONGEST_TITLE - 1)));
+        // A short first line, or a heading, is the title as it is.
+        let short = capture(
+            "Kurze Zeile\nund dann ein sehr langer zweiter Absatz, der kein Titel sein soll, nie.",
+        );
+        assert_eq!(short.title, "Kurze Zeile");
+        let heading = capture(&format!("# {}", "Lange Überschrift ".repeat(5)));
+        assert!(
+            body(&heading).starts_with("# Lange Überschrift Lange"),
+            "{}",
+            body(&heading)
+        );
+        // A title from outside is kept.
+        let given = vault
+            .capture(&Capture {
+                title: Some("Balkon".to_owned()),
+                text: Some(
+                    "Die Antenne hängt am Balkon. Sie ist zweimal zehn Meter lang, mit Tuner."
+                        .to_owned(),
+                ),
+                ..Capture::default()
+            })
+            .unwrap();
+        assert_eq!(given.title, "Balkon");
     }
 
     #[test]
@@ -757,6 +895,13 @@ mod tests {
             .capture_file(&file("Leer.txt", b" \n"), &[], false)
             .unwrap();
         assert_eq!(body(&empty), "# Leer\n");
+        // Text that starts with a paragraph gets its name as the title too.
+        let paragraph =
+            "Ein langer erster Absatz ohne Zeilenumbruch, der als Titel viel zu lang wäre.\n";
+        let long = vault
+            .capture_file(&file("Notizen.txt", paragraph.as_bytes()), &[], false)
+            .unwrap();
+        assert_eq!(body(&long), format!("# Notizen\n\n{paragraph}"));
         // Text that is not UTF-8 is kept as an attachment.
         let latin = vault
             .capture_file(&file("Alt.txt", b"Gr\xfc\xdfe"), &[], false)
@@ -887,6 +1032,28 @@ mod tests {
         assert!(!c.exists() && !c.parent().unwrap().exists());
         Draft::unstage(&staged, &c).unwrap();
         Draft::unstage(&staged, &dir.path().join("elsewhere.pdf")).unwrap();
+        // Only copies are read, and no path leads out of the panel's folder.
+        assert_eq!(Draft::read_staged(&staged, &a).unwrap(), b"%PDF scan");
+        let outside = staged.join("..").join("Plan.pdf");
+        fs::write(dir.path().join("Plan.pdf"), b"%PDF-1.4").unwrap();
+        for path in [
+            outside.clone(),
+            original.clone(),
+            staged.join("x/../../Plan.pdf"),
+        ] {
+            assert_eq!(
+                Draft::read_staged(&staged, &path).unwrap_err().kind(),
+                io::ErrorKind::InvalidInput,
+                "{}",
+                path.display()
+            );
+        }
+        Draft::unstage(&staged, &outside).unwrap();
+        assert!(
+            staged.is_dir() && original.is_file(),
+            "nothing outside is removed"
+        );
+        fs::remove_file(&original).unwrap();
         // Tidying keeps what the draft holds.
         let draft = Draft {
             files: vec![b.clone()],

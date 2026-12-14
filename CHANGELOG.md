@@ -6,7 +6,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- **The quick entry panel** (Mac): a small window over every other app, also one in full screen, for writing a note down without leaving what you are doing, with a title, text, tags and files. Open it with **File › Quick Entry…**, from the Dock icon's menu, or with a shortcut of your own that works in every app, chosen in **Settings › This Mac**. Text dragged from another app goes into the field it is dropped on, and files dropped on the panel are linked in the note. **Save** (⌘Return) writes the note with the tag `#inbox`, which can be removed for one note; the app you were working in stays in front. Closing the panel or quitting keeps what it holds until you save it or click **Discard**.
+- **The quick entry panel** (Mac): a small window over every other app, also one in full screen, for writing a note down without leaving what you are doing, with a title, text, tags and files. Open it with **File › Quick Entry…**, from the Dock icon's menu, or with a shortcut of your own that works in every app, chosen in **Settings › This Mac**. Text dragged from another app goes into the field it is dropped on, and files dropped on the panel, or a picture pasted with ⌘V, are linked in the note; pictures show small in the panel's list of files. **Save** (⌘Return) writes the note with the tag `#inbox`, which can be removed for one note; the app you were working in stays in front. Closing the panel or quitting keeps what it holds until you save it or click **Discard**.
+- **New Schnipsle Note in the Services menu** (Mac): select text in any app, or click a link with the right mouse button, and choose it from the context menu or the app's **Services** menu; or select files in the Finder and choose it from their context menu. The text becomes a note, with its page's address if it comes from Safari; a link a note with the address; each file a note of its own; all with the tag `#inbox`, at once and without a panel. Schnipsle comes to the front with the new note open.
+
+### Changed
+
+- **Short titles for captured text**: text without a title whose first line is longer than about 60 characters, as a paragraph selected or copied on a web page, gets a short title above it: its first sentence, or its first words. A text file dropped on Schnipsle with such a line is titled after the file.
+- **New Note from Clipboard** keeps the address of the page text was copied from in Safari, as a link.
+- **Web addresses look like links**: an address written out in a note (`https://…`, `www.…`) or in angle brackets is shown underlined in the link colour, as `[text](address)` is, instead of as grey text; the angle brackets are hidden outside the line being edited.
 
 ## [0.9.4] - 2026-12-12
 

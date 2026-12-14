@@ -69,6 +69,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `node scripts/release-notes.mjs X.Y.Z` | Print the notes of version X.Y.Z from `CHANGELOG.md`, as the release job takes them (§10) |
 | `scripts/ci-changes.sh origin/main` | Whether CI would build and test this branch: `code=false` when it changes documentation only (`docs/` except `docs/manual/`, Markdown at the top or in `.github/`). Then CI runs only `pnpm check` and the commit check, and the other jobs show as skipped |
 | `scripts/make-icons.sh` | Regenerate all app icons from the SVG masters in `src-tauri/icons/source/` (macOS grid and full-bleed iOS) |
+| `/System/Library/CoreServices/pbs -update` | Make macOS read the Services of a new build at once, after it has run once (ADR-0064 rule 7); `pbs -dump` lists them. A script that calls a service with `NSPerformService` must keep its pasteboard until the app has read it, or the app gets an empty one |
 
 ## 6. iOS
 

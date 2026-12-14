@@ -219,6 +219,11 @@ const isApple = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const linkHint = Decoration.mark({
   attributes: { title: strings.editor.clickToOpen(isApple) },
 });
+/** A web address that is a link of its own, bare or in `<…>` (format.md §5.1). */
+const webLink = Decoration.mark({
+  class: "cm-md-link",
+  attributes: { title: strings.editor.clickToOpen(isApple) },
+});
 
 /**
  * The destination of the link at `pos` as written: of `[text](url)`,
@@ -369,6 +374,23 @@ function previewDecorations(view: EditorView): DecorationSet {
               found.push(hide.range(open.from, open.to));
               if (open.to < close.from) found.push(linkHint.range(open.to, close.from));
               found.push(hide.range(close.from, node.to));
+            }
+            break;
+          }
+          case "Autolink":
+            // `<https://…>` shows as the address: hide `<` and `>`.
+            if (!isEdited) {
+              for (const mark of node.node.getChildren("LinkMark")) {
+                found.push(hide.range(mark.from, mark.to));
+              }
+            }
+            break;
+          case "URL": {
+            // A bare address, or one in `<…>`, looks like the link it is;
+            // the address of `[text](url)` hides, and an image's shows.
+            const parent = node.node.parent?.name;
+            if (parent !== "Link" && parent !== "Image") {
+              found.push(webLink.range(node.from, node.to));
             }
             break;
           }
@@ -698,6 +720,7 @@ const theme = EditorView.theme({
   ".cm-placeholder": { color: "var(--muted)" },
   ".cm-task": { margin: "0 0.35em 0 0", verticalAlign: "-0.1em", cursor: "pointer" },
   ".cm-md-mark": { color: "var(--muted)" },
+  ".cm-md-link, .cm-md-link *": { color: "var(--accent)", textDecoration: "underline" },
   ".cm-frontmatter, .cm-frontmatter *": { color: "var(--muted)", fontSize: "0.9em" },
   ".cm-image img": { maxWidth: "100%", maxHeight: "24rem", verticalAlign: "bottom" },
   ".cm-image-missing": { color: "var(--muted)", fontStyle: "italic" },
