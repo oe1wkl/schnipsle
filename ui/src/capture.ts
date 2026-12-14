@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Quick capture (ADR-0064), the first step: New Note from Clipboard (⌃⌘V),
-// files given to the app (dropped on its Dock icon or opened with it) and
-// files dropped on the note list. Each way in only collects what to capture;
-// the core writes the notes, with the vault's tag of captured notes. More than
-// ten files at once are made into notes only after the user agrees. The status
-// line says what was made; the first note made opens.
+// Quick capture (ADR-0064): New Note from Clipboard (⌃⌘V), files given to
+// the app (dropped on its Dock icon or opened with it), files dropped on the
+// note list, and what "New Schnipsle Note" in the Services menu sent. Each way
+// in only collects what to capture; the core writes the notes, with the
+// vault's tag of captured notes. More than ten files at once are made into
+// notes only after the user agrees. The status line says what was made; the
+// first note made opens.
 import { invoke } from "@tauri-apps/api/core";
 
 import { asError, el, setStatus } from "./dom";
@@ -26,6 +27,8 @@ export interface Capture {
   fromClipboard(): Promise<void>;
   /** The files given to the app, if any wait. */
   givenFiles(): Promise<void>;
+  /** What Services sent, if anything waits. */
+  served(): Promise<void>;
   /** Files dropped on the note list. */
   dropped(data: DataTransfer): Promise<void>;
 }
@@ -88,11 +91,25 @@ export function createCapture(hooks: CaptureHooks): Capture {
   let busy = false;
   /** Files were given to the app while a capture ran: take them after it. */
   let givenAgain = false;
+  /** Services sent something while a capture ran: take it after it. */
+  let servedAgain = false;
 
   async function finish(report: CaptureReport): Promise<void> {
     const [first] = report.notes;
     if (first) await hooks.showMade(first);
     setStatus(reportText(report));
+  }
+
+  /** Takes what arrived while a capture ran. */
+  function takeWaiting(): void {
+    if (givenAgain) {
+      givenAgain = false;
+      void takeGiven();
+    }
+    if (servedAgain) {
+      servedAgain = false;
+      void takeServed();
+    }
   }
 
   /** Runs `make`, asking first if it says many files wait; `discard` drops them on No. */
@@ -119,10 +136,7 @@ export function createCapture(hooks: CaptureHooks): Capture {
       setStatus(asError(e).message);
     } finally {
       busy = false;
-      if (givenAgain) {
-        givenAgain = false;
-        void takeGiven();
-      }
+      takeWaiting();
     }
   }
 
@@ -135,6 +149,23 @@ export function createCapture(hooks: CaptureHooks): Capture {
     return run(
       (confirmed) => invoke<CaptureReport>("capture_given_files", { confirmed }),
       () => invoke("discard_given_files"),
+    );
+  }
+
+  function takeServed(): Promise<void> {
+    if (!hooks.canWrite()) return Promise.resolve();
+    if (busy) {
+      servedAgain = true;
+      return Promise.resolve();
+    }
+    return run(
+      (confirmed) =>
+        invoke<CaptureReport>("capture_served", {
+          confirmed,
+          untitled: t.capture.untitled(new Date()),
+          picture: t.capture.picture,
+        }),
+      () => invoke("discard_served"),
     );
   }
 
@@ -151,6 +182,8 @@ export function createCapture(hooks: CaptureHooks): Capture {
     },
 
     givenFiles: takeGiven,
+
+    served: takeServed,
 
     async dropped(data) {
       if (!hooks.canWrite() || busy) return;
@@ -191,10 +224,7 @@ export function createCapture(hooks: CaptureHooks): Capture {
         await finish(report);
       } finally {
         busy = false;
-        if (givenAgain) {
-          givenAgain = false;
-          void takeGiven();
-        }
+        takeWaiting();
       }
     },
   };

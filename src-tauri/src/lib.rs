@@ -55,6 +55,9 @@ struct AppState {
     last_rename: retagging::LastRename,
     /// Files given to the app that wait for the page (ADR-0064).
     given: capturing::GivenFiles,
+    /// What Services sent, waiting for the page (ADR-0064 rule 7).
+    #[cfg(target_os = "macos")]
+    served: capturing::Served,
 }
 
 /// Error sent to the UI: a machine-readable `kind` plus a message.
@@ -1236,6 +1239,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             closing::hold_back_terminate(app.handle());
             quick_entry::setup(app.handle());
+            #[cfg(target_os = "macos")]
+            capturing::serve(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1292,6 +1297,8 @@ pub fn run() {
             capturing::capture_clipboard,
             capturing::capture_given_files,
             capturing::discard_given_files,
+            capturing::capture_served,
+            capturing::discard_served,
             capturing::capture_dropped_file,
             rename_after_edit,
             trash_note,
@@ -1359,6 +1366,8 @@ pub fn run() {
             quick_entry::stage_quick_entry_file,
             #[cfg(desktop)]
             quick_entry::unstage_quick_entry_file,
+            #[cfg(desktop)]
+            quick_entry::read_quick_entry_file,
             #[cfg(desktop)]
             quick_entry::pick_quick_entry_files,
             #[cfg(desktop)]

@@ -5,12 +5,14 @@
 // button only hide the panel, and quitting keeps it too; only Save and Discard
 // empty it. The tags field starts with the vault's inbox tag, which can be
 // removed for one note. Text dragged from another app goes into the field it is
-// dropped on; files dropped anywhere on the panel are copied by the app and
-// kept with the entry until it is saved or discarded.
+// dropped on; files dropped anywhere on the panel, and pictures or files pasted
+// into it, are copied by the app and kept with the entry until it is saved or
+// discarded. Pictures show small in the list of files.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { asError } from "./errors";
+import { fileName as pastedName, imageType } from "./images";
 import { applyStrings, t } from "./strings";
 import type { QuickEntryDraft, QuickEntryState } from "./types";
 
@@ -103,10 +105,52 @@ async function hold(): Promise<void> {
 
 const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
 
+/** Object URLs of the pictures on the panel, read from their copies. */
+const thumbnails = new Map<string, Promise<string | null>>();
+
+/** A small picture for a file on the panel that is one, else nothing. */
+function thumbnail(path: string): HTMLImageElement | null {
+  const type = imageType(path);
+  if (type === undefined) return null;
+  let url = thumbnails.get(path);
+  if (!url) {
+    url = invoke<ArrayBuffer>("read_quick_entry_file", { path }).then(
+      (bytes) => URL.createObjectURL(new Blob([bytes], { type })),
+      () => null,
+    );
+    thumbnails.set(path, url);
+  }
+  const image = document.createElement("img");
+  image.className = "qe-thumb";
+  image.alt = ""; // the name follows
+  image.hidden = true;
+  image.addEventListener("load", () => {
+    image.hidden = false;
+  });
+  void url.then((src) => {
+    if (src !== null) image.src = src;
+  });
+  return image;
+}
+
+/** Lets go of the pictures of files no longer on the panel. */
+function forgetThumbnails(): void {
+  for (const [path, url] of thumbnails) {
+    if (files.includes(path)) continue;
+    thumbnails.delete(path);
+    void url.then((src) => {
+      if (src !== null) URL.revokeObjectURL(src);
+    });
+  }
+}
+
 function showFiles(): void {
+  forgetThumbnails();
   fileList.replaceChildren(
     ...files.map((path) => {
       const item = document.createElement("li");
+      const image = thumbnail(path);
+      if (image) item.append(image);
       const name = document.createElement("span");
       name.textContent = fileName(path);
       const remove = document.createElement("button");
@@ -145,8 +189,8 @@ function addFiles(paths: string[]): void {
   keep();
 }
 
-/** Copies the files dropped; a folder is not taken. Reads the drop at once, as it must. */
-async function dropped(data: DataTransfer): Promise<void> {
+/** The files dropped or pasted, and the names of folders, which are not taken. */
+function filesOf(data: DataTransfer): { taken: File[]; folders: string[] } {
   const folders: string[] = [];
   const taken: File[] = [];
   for (const item of Array.from(data.items)) {
@@ -156,6 +200,11 @@ async function dropped(data: DataTransfer): Promise<void> {
     if (item.webkitGetAsEntry()?.isDirectory) folders.push(file.name);
     else taken.push(file);
   }
+  return { taken, folders };
+}
+
+/** Copies the files dropped or pasted; read from the event at once, as they must be. */
+async function addTaken({ taken, folders }: { taken: File[]; folders: string[] }): Promise<void> {
   const problems: string[] = [];
   if (folders.length > 0) problems.push(t.quickEntry.folders(folders));
   adding++;
@@ -166,11 +215,11 @@ async function dropped(data: DataTransfer): Promise<void> {
         const path = await invoke<string>(
           "stage_quick_entry_file",
           new Uint8Array(await file.arrayBuffer()),
-          { headers: { "x-name": encodeURIComponent(file.name) } },
+          { headers: { "x-name": encodeURIComponent(pastedName(file)) } },
         );
         addFiles([path]);
       } catch (e) {
-        problems.push(t.quickEntry.notAdded(file.name, asError(e).message));
+        problems.push(t.quickEntry.notAdded(pastedName(file), asError(e).message));
       }
     }
   } finally {
@@ -367,7 +416,21 @@ document.addEventListener(
     if (!carriesFiles(event) || !event.dataTransfer) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!busy) void dropped(event.dataTransfer);
+    if (!busy) void addTaken(filesOf(event.dataTransfer));
+  },
+  true,
+);
+// A picture or a file pasted (⌘V) joins the files, as in a note; text pastes
+// into the field as usual.
+document.addEventListener(
+  "paste",
+  (event) => {
+    if (!event.clipboardData) return;
+    const pasted = filesOf(event.clipboardData);
+    if (pasted.taken.length + pasted.folders.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!busy) void addTaken(pasted);
   },
   true,
 );

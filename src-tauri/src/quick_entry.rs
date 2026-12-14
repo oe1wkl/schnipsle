@@ -451,6 +451,21 @@ pub async fn unstage_quick_entry_file(app: AppHandle, path: PathBuf) -> CmdResul
     Draft::unstage(&files_dir(&app)?, &path).map_err(CommandError::other)
 }
 
+/// The bytes of a copy of a file on the panel, for a picture it shows small.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "commands take their arguments by value"
+)]
+pub async fn read_quick_entry_file(
+    app: AppHandle,
+    path: PathBuf,
+) -> CmdResult<tauri::ipc::Response> {
+    Draft::read_staged(&files_dir(&app)?, &path)
+        .map(tauri::ipc::Response::new)
+        .map_err(CommandError::other)
+}
+
 /// Add Files…: copies of the files picked; none if the user cancelled.
 #[tauri::command]
 #[allow(

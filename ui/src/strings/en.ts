@@ -952,6 +952,7 @@ export const en = {
     failure: (name: string, message: string) => `${name} (${message})`,
     noneMade: "No notes made.",
     noVault: "Open a vault first; the files are kept until then.",
+    servedNoVault: "Open a vault first; what Services sent is kept until then.",
   },
 
   /** The quick entry panel (ADR-0064 rule 6), and what the main window says about it. */

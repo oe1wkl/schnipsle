@@ -1200,6 +1200,18 @@ button.danger {
   gap: 6px;
   font-size: 13px;
 }
+.qe-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.qe-thumb[hidden] {
+  display: none;
+}
 .qe-file-list li span {
   flex: 1;
   min-width: 0;

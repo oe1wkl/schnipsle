@@ -31,5 +31,68 @@
 			</array>
 		</dict>
 	</array>
+	<!--
+	  "New Schnipsle Note" in the Services menu, for selected text and links,
+	  and in the Finder, for selected files (ADR-0064 rule 7). Each
+	  message is a method of the provider in schnipsle-apple (services.rs).
+	  Text also asks for the web archive WebKit apps such as Safari make of
+	  it, which carries the page's address. An empty NSRequiredContext shows
+	  a service without the user turning it on first.
+	-->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>New Schnipsle Note</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>newNoteFromText</string>
+			<key>NSPortName</key>
+			<string>Schnipsle</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.utf8-plain-text</string>
+				<string>com.apple.webarchive</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>New Schnipsle Note</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>newNoteFromFiles</string>
+			<key>NSPortName</key>
+			<string>Schnipsle</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>New Schnipsle Note</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>newNoteFromLink</string>
+			<key>NSPortName</key>
+			<string>Schnipsle</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.url</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+	</array>
 </dict>
 </plist>

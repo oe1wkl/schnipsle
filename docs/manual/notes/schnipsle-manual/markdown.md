@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW039MQ7CNCPJP1R137
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-12T12:00:00+01:00
+modified: 2026-12-13T21:00:00+01:00
 ---
 
 # Markdown
@@ -177,7 +177,7 @@ https://github.com/oe1wkl/schnipsle
 <someone@example.com>
 ```
 
-The text in square brackets is what you see, the address in parentheses is where the link goes, and a text in quotes after it is shown when you point at the link. An address in angle brackets, or written out with `https://` or `www.`, is a link by itself.
+The text in square brackets is what you see, the address in parentheses is where the link goes, and a text in quotes after it is shown when you point at the link. An address in angle brackets, or written out with `https://` or `www.`, is a link by itself, and the note shows it as one, without the brackets.
 
 To follow a link, tap it on the iPhone, or ⌘-click it on the Mac (Ctrl-click elsewhere). Web pages open in your browser and mail addresses in your mail app. On the iPhone, only links to other notes open so far.
 
