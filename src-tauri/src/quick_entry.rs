@@ -21,12 +21,17 @@
 //! which would take every drop for itself: text dragged from another app
 //! then goes into the field it is dropped on, and files are read by the
 //! page and sent here.
+//!
+//! A `schnipsle://new` link (rule 8), from a bookmarklet, Shortcuts or any
+//! other app, opens the panel and fills it in with the link's title, text,
+//! address and tags, unless the panel holds an entry not yet saved; only
+//! the user's Save writes the note.
 
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use schnipsle_core::capture::Draft;
+use schnipsle_core::capture::{Draft, NewLink};
 use serde::Serialize;
 use tauri::plugin::TauriPlugin;
 use tauri::{
@@ -69,6 +74,8 @@ tauri_nspanel::tauri_panel! {
 pub struct QuickEntry {
     registered: Mutex<Option<Shortcut>>,
     problem: Mutex<Option<String>>,
+    /// What the last link brought, until the panel takes it.
+    link: Mutex<Option<NewLink>>,
 }
 
 impl QuickEntry {
@@ -205,6 +212,25 @@ pub fn set_shortcut(app: &AppHandle, keys: Option<&str>) -> CmdResult<()> {
     Ok(())
 }
 
+/// A `schnipsle://new` link (ADR-0064 rule 8): opens the panel, which fills
+/// itself in with what the link brought when it next asks for its state.
+/// Any other link of the app's scheme is ignored.
+pub fn link(app: &AppHandle, link: &str) {
+    let Some(entry) = NewLink::parse(link) else {
+        eprintln!("a schnipsle: link other than schnipsle://new is ignored");
+        return;
+    };
+    *app.state::<QuickEntry>()
+        .link
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(entry);
+    // macOS brings Schnipsle to the front for the link; the app the user
+    // was in gets it back when the panel closes.
+    #[cfg(target_os = "macos")]
+    schnipsle_apple::note_link();
+    show(app);
+}
+
 /// Opens the panel, made the first time, over every other app, and gives it
 /// the keyboard. Returns at once; the work is done on the main thread.
 pub fn show(app: &AppHandle) {
@@ -293,6 +319,9 @@ pub fn hide(app: &AppHandle) {
         if let Some(window) = handle.get_webview_window(LABEL) {
             let _ = window.hide();
         }
+        // After a link, the app the user was in.
+        #[cfg(target_os = "macos")]
+        schnipsle_apple::give_front_back();
     });
 }
 
@@ -361,6 +390,9 @@ pub struct PanelState {
     vault: Option<String>,
     /// Why the open vault is read-only, if it is.
     read_only: Option<String>,
+    /// What a link brought since the panel last asked, which fills in the
+    /// panel if it holds nothing yet; `None` until a vault is open.
+    link: Option<NewLink>,
 }
 
 /// What the panel shows: the draft kept and the vault Save writes to.
@@ -372,6 +404,7 @@ pub struct PanelState {
 pub async fn quick_entry_state(
     app: AppHandle,
     state: State<'_, AppState>,
+    quick: State<'_, QuickEntry>,
 ) -> CmdResult<PanelState> {
     let draft = load_draft(&app)?;
     let open = with_vault(&state, |vault| {
@@ -391,11 +424,22 @@ pub async fn quick_entry_state(
         Some((tag, name, read_only)) => (tag, Some(name), read_only),
         None => (String::new(), None, None),
     };
+    // Taken last, when nothing can fail any more, and only with a vault
+    // open: its inbox tag goes before the link's tags. A link that started
+    // the app waits for the vault, which tells the panel when it opens.
+    let link = vault.as_ref().and_then(|_| {
+        quick
+            .link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    });
     Ok(PanelState {
         draft,
         new_tags,
         vault,
         read_only,
+        link,
     })
 }
 
@@ -535,4 +579,23 @@ pub async fn save_quick_entry(
 )]
 pub async fn close_quick_entry(app: AppHandle) {
     hide(&app);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use schnipsle_core::capture::LINK_SCHEME;
+
+    #[test]
+    fn info_plist_declares_the_links_scheme() {
+        let plist = include_str!("../Info.macos.plist");
+        let schemes = plist
+            .split_once("<key>CFBundleURLSchemes</key>")
+            .expect("CFBundleURLSchemes is declared")
+            .1;
+        let first = schemes
+            .split_once("<string>")
+            .and_then(|(_, rest)| rest.split_once("</string>"))
+            .map(|(scheme, _)| scheme);
+        assert_eq!(first, Some(LINK_SCHEME));
+    }
 }
