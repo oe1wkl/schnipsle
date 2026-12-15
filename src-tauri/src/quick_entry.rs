@@ -214,7 +214,9 @@ pub fn set_shortcut(app: &AppHandle, keys: Option<&str>) -> CmdResult<()> {
 
 /// A `schnipsle://new` link (ADR-0064 rule 8): opens the panel, which fills
 /// itself in with what the link brought when it next asks for its state.
-/// Any other link of the app's scheme is ignored.
+/// Any other link of the app's scheme is ignored. Only the Mac takes links
+/// so far (`CFBundleURLTypes` in `Info.macos.plist`).
+#[cfg(target_os = "macos")]
 pub fn link(app: &AppHandle, link: &str) {
     let Some(entry) = NewLink::parse(link) else {
         eprintln!("a schnipsle: link other than schnipsle://new is ignored");
@@ -226,7 +228,6 @@ pub fn link(app: &AppHandle, link: &str) {
         .unwrap_or_else(PoisonError::into_inner) = Some(entry);
     // macOS brings Schnipsle to the front for the link; the app the user
     // was in gets it back when the panel closes.
-    #[cfg(target_os = "macos")]
     schnipsle_apple::note_link();
     show(app);
 }
