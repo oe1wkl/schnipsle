@@ -20,6 +20,8 @@ rusqlite.workspace = true
 yaml-rust2.workspace = true
 similar.workspace = true
 getrandom = "0.4"
+# The values of a schnipsle://new link (ADR-0064 rule 8).
+percent-encoding.workspace = true
 ruzstd = "0.9"
 
 # File events on desktop (ADR-0015); Apple platforms add NSFilePresenter on top.

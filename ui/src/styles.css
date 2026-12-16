@@ -1148,6 +1148,7 @@ button.danger {
   background: rgb(76 155 255 / 8%);
 }
 .qe input[type="text"],
+.qe input[type="url"],
 .qe textarea {
   font: inherit;
   font-size: 15px;
@@ -1159,6 +1160,14 @@ button.danger {
 }
 .qe-title {
   font-weight: 600;
+}
+.qe input.qe-url {
+  font-size: 13px;
+  padding: 4px 8px;
+  color: var(--accent);
+}
+.qe-url[hidden] {
+  display: none;
 }
 .qe-text {
   flex: 1;

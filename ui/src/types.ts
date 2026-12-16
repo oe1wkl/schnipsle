@@ -523,6 +523,16 @@ export interface QuickEntryDraft {
   tags: string;
   /** Paths of the copies of the files dropped on the panel. */
   files: string[];
+  /** The web address a link brought; empty if none. */
+  url: string;
+}
+/** What a `schnipsle://new` link brings (schnipsle-core `NewLink`, ADR-0064 rule 8). */
+export interface NewLink {
+  title: string;
+  text: string;
+  url: string;
+  /** The tags for the tags field, each with its `#`, e.g. `#radio #funk`. */
+  tags: string;
 }
 /** What the quick entry panel shows when it opens (src-tauri `PanelState`). */
 export interface QuickEntryState {
@@ -534,6 +544,8 @@ export interface QuickEntryState {
   vault: string | null;
   /** Why the open vault is read-only, if it is. */
   readOnly: string | null;
+  /** What a link brought since the panel last asked; fills in an empty panel. */
+  link: NewLink | null;
 }
 /** A note a tag rename changes (schnipsle-core `PlannedNote`). */
 export interface PlannedNote {

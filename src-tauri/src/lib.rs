@@ -1241,6 +1241,12 @@ pub fn run() {
             quick_entry::setup(app.handle());
             #[cfg(target_os = "macos")]
             capturing::serve(app.handle());
+            // A link's panel gives the front back to the app the user was
+            // in (ADR-0064 rule 8).
+            #[cfg(target_os = "macos")]
+            if let Err(e) = schnipsle_apple::watch_front_app() {
+                eprintln!("{e}");
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1395,12 +1401,19 @@ pub fn run() {
     reason = "the signature `App::run` asks for"
 )]
 fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    // Files dropped on the Dock icon or opened with the app (ADR-0064).
+    // Files dropped on the Dock icon or opened with the app, and
+    // schnipsle://new links (ADR-0064 rules 3 and 8).
     #[cfg(target_os = "macos")]
     if let tauri::RunEvent::Opened { urls } = &event {
+        let (links, files): (Vec<_>, Vec<_>) = urls
+            .iter()
+            .partition(|u| u.scheme() == schnipsle_core::capture::LINK_SCHEME);
+        for link in links {
+            quick_entry::link(app, link.as_str());
+        }
         capturing::given(
             app,
-            urls.iter().filter_map(|u| u.to_file_path().ok()).collect(),
+            files.iter().filter_map(|u| u.to_file_path().ok()).collect(),
         );
     }
     #[cfg(desktop)]

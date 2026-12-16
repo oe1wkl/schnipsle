@@ -9,7 +9,8 @@
 //! Markdown or text file with its text instead of an attachment.
 //!
 //! [`Draft`] is what the quick entry panel holds, kept on the device until it
-//! is saved as a note or discarded.
+//! is saved as a note or discarded. [`NewLink`] reads a `schnipsle://new`
+//! link, which only fills in the panel.
 //!
 //! The attachments are stored first, then the note, which is written
 //! atomically and never over another file (format.md §10). If the note
@@ -272,6 +273,8 @@ pub struct Draft {
     pub tags: String,
     /// The files dropped on the panel: the paths of their copies.
     pub files: Vec<PathBuf>,
+    /// The web address a link brought ([`NewLink`]); empty if none.
+    pub url: String,
 }
 
 impl Draft {
@@ -413,7 +416,10 @@ impl Draft {
     /// alone are not a note.
     #[must_use]
     pub fn has_content(&self) -> bool {
-        !self.title.trim().is_empty() || !self.text.trim().is_empty() || !self.files.is_empty()
+        !self.title.trim().is_empty()
+            || !self.text.trim().is_empty()
+            || !self.url.trim().is_empty()
+            || !self.files.is_empty()
     }
 
     /// What [`Vault::capture`] writes from the draft: its fields, its tags as
@@ -438,7 +444,7 @@ impl Draft {
         Ok(Capture {
             title: field(&self.title),
             text: field(&self.text),
-            url: None,
+            url: field(&self.url),
             files,
             tags,
             inbox: false,
@@ -447,8 +453,90 @@ impl Draft {
     }
 }
 
-/// Removes `folder` with what is in it, or a file at its place; nothing if
-/// it is gone.
+/// The scheme of the links the app takes (ADR-0064 rule 8).
+pub const LINK_SCHEME: &str = "schnipsle";
+
+/// What a `schnipsle://new` link brings (ADR-0064 rule 8): a title, text, a
+/// web address and tags, for the quick entry panel to show. Any web page can
+/// open such a link, so it only fills in the panel, which writes nothing
+/// before the user's Save, and it never names a file.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewLink {
+    /// The `title` parameter, on one line.
+    pub title: String,
+    /// The `text` parameter, with its line endings made LF.
+    pub text: String,
+    /// The `url` parameter.
+    pub url: String,
+    /// The `tags` parameter for the panel's tags field: its words, separated
+    /// by spaces or commas, each with its `#` (`radio, #funk` gives
+    /// `#radio #funk`). The panel checks them on Save, as typed tags.
+    pub tags: String,
+}
+
+impl NewLink {
+    /// Reads `schnipsle://new?title=…&text=…&url=…&tags=…`, each parameter
+    /// optional, its value percent-encoded with `+` for a space. Other
+    /// parameters are ignored, and of one given twice the first counts.
+    /// `None` for any other link.
+    #[must_use]
+    pub fn parse(link: &str) -> Option<Self> {
+        let (scheme, rest) = link.split_once(':')?;
+        if !scheme.eq_ignore_ascii_case(LINK_SCHEME) {
+            return None;
+        }
+        let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
+        let (target, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let target = target.strip_prefix("//").unwrap_or(target);
+        if !target.trim_end_matches('/').eq_ignore_ascii_case("new") {
+            return None;
+        }
+        let mut link = Self::default();
+        let mut seen = Vec::new();
+        for pair in query.split('&') {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            let name = decode(name);
+            let field = match name.as_str() {
+                "title" => &mut link.title,
+                "text" => &mut link.text,
+                "url" => &mut link.url,
+                "tags" => &mut link.tags,
+                _ => continue,
+            };
+            if !seen.contains(&name) {
+                *field = decode(value);
+                seen.push(name);
+            }
+        }
+        link.title = one_line(&link.title);
+        link.text = link.text.replace("\r\n", "\n").replace('\r', "\n");
+        link.url = String::from(link.url.trim());
+        link.tags = link
+            .tags
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|word| !word.is_empty() && *word != "#")
+            .map(|word| {
+                if word.starts_with('#') {
+                    word.to_owned()
+                } else {
+                    format!("#{word}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        Some(link)
+    }
+}
+
+/// A percent-encoded value of a link's query, `+` a space; bytes that are no
+/// UTF-8 become U+FFFD.
+fn decode(value: &str) -> String {
+    percent_encoding::percent_decode_str(&value.replace('+', " "))
+        .decode_utf8_lossy()
+        .into_owned()
+}
+
 /// Whether `path` is `dir/<id>/<name>`, as [`Draft::stage`] makes them; no
 /// `..` leads out of `dir`.
 fn is_staged(dir: &Path, path: &Path) -> bool {
@@ -458,6 +546,8 @@ fn is_staged(dir: &Path, path: &Path) -> bool {
     })
 }
 
+/// Removes `folder` with what is in it, or a file at its place; nothing if
+/// it is gone.
 fn remove_folder(folder: &Path) -> io::Result<()> {
     let removed = if folder.is_dir() {
         fs::remove_dir_all(folder)
@@ -936,14 +1026,16 @@ mod tests {
             text: "Zeile\n".to_owned(),
             tags: "#inbox #radio".to_owned(),
             files: vec![dir.path().join("Plan.pdf")],
+            url: "https://oe1wkl.example".to_owned(),
         };
         draft.save(&file).unwrap();
         assert_eq!(Draft::load(&file).unwrap(), Some(draft));
-        // Fields the file lacks are empty; a file that is no draft is an error.
+        // Fields the file lacks are empty, such as the address in a draft
+        // kept by 0.9.4; a file that is no draft is an error.
         fs::write(&file, r#"{"text": "nur Text"}"#).unwrap();
         let partial = Draft::load(&file).unwrap().unwrap();
         assert_eq!(partial.text, "nur Text");
-        assert!(partial.tags.is_empty() && partial.files.is_empty());
+        assert!(partial.tags.is_empty() && partial.files.is_empty() && partial.url.is_empty());
         fs::write(&file, "kein JSON").unwrap();
         assert_eq!(
             Draft::load(&file).unwrap_err().kind(),
@@ -952,6 +1044,59 @@ mod tests {
         Draft::remove(&file).unwrap();
         Draft::remove(&file).unwrap();
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_new_link_brings_title_text_address_and_tags() {
+        let link = NewLink::parse(
+            "schnipsle://new?title=QRP+mit+2%C2%A0W&text=Zeile%201%0D%0AZeile%202\
+             &url=https%3A%2F%2Foe1wkl.example%2Fqrp%3Fa%3D1%26b%3D2&tags=radio,%23funk%20%20qrp",
+        )
+        .unwrap();
+        assert_eq!(
+            link,
+            NewLink {
+                title: "QRP mit 2 W".to_owned(),
+                text: "Zeile 1\nZeile 2".to_owned(),
+                url: "https://oe1wkl.example/qrp?a=1&b=2".to_owned(),
+                tags: "#radio #funk #qrp".to_owned(),
+            }
+        );
+        // Every parameter may be left out; the scheme and `new` in any case,
+        // with or without `//` and a trailing `/`.
+        for bare in [
+            "schnipsle://new",
+            "Schnipsle://NEW/",
+            "schnipsle:new?",
+            "schnipsle://new#x",
+        ] {
+            assert_eq!(NewLink::parse(bare), Some(NewLink::default()), "{bare}");
+        }
+        // Other parameters, such as a file, are ignored; of one given twice
+        // the first counts; a value that is not UTF-8 or not encoded right
+        // stays readable.
+        let link = NewLink::parse(
+            "schnipsle://new?file=%2Fetc%2Fpasswd&path=x&title=Eins&title=Zwei&text=%FF%zz",
+        )
+        .unwrap();
+        assert_eq!(link.title, "Eins");
+        assert_eq!(link.text, "\u{fffd}%zz");
+        assert_eq!((link.url.as_str(), link.tags.as_str()), ("", ""));
+        // A `#` that is not encoded starts the fragment, which is not read.
+        assert_eq!(
+            NewLink::parse("schnipsle://new?tags=a#b").unwrap().tags,
+            "#a"
+        );
+        // Any other link is none.
+        for other in [
+            "schnipsle://open?title=x",
+            "schnipsle://newer",
+            "https://new?title=x",
+            "file:///new",
+            "new?title=x",
+        ] {
+            assert_eq!(NewLink::parse(other), None, "{other}");
+        }
     }
 
     #[test]
@@ -987,6 +1132,15 @@ mod tests {
             "{}",
             body(&captured)
         );
+        // A web address a link brought is a note's content too, and goes
+        // into the note as a link.
+        let only_url = Draft {
+            url: "https://oe1wkl.example/qrp".to_owned(),
+            ..Draft::default()
+        };
+        assert!(only_url.has_content());
+        let captured = vault.capture(&only_url.capture().unwrap()).unwrap();
+        assert_eq!(body(&captured), "https://oe1wkl.example/qrp\n");
         // A word that is no tag, and a file that has gone, are refused.
         draft.tags = "#ok #a..b".to_owned();
         let error = draft.capture().unwrap_err();

@@ -961,6 +961,7 @@ export const en = {
     titlePlaceholder: "Title",
     textLabel: "Text",
     textPlaceholder: "Text",
+    urlLabel: "Link",
     tags: "Tags",
     files: "Files",
     drop: "Drop files here, or",
@@ -980,6 +981,9 @@ export const en = {
     notAdded: (name: string, message: string) => `${q(name)} was not added: ${message}`,
     folders: (names: string[]) => `Folders are not taken: ${names.join(", ")}.`,
     saved: (title: string) => `Saved ${q(title)} from Quick Entry.`,
+    linkNotTaken:
+      "A link brought a new entry, but this one is not saved yet. " +
+      "Save or discard it, then open the link again.",
   },
 
   settings: {
