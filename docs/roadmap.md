@@ -1,6 +1,6 @@
 # Roadmap and status
 
-- Updated: 2026-12-14
+- Updated: 2026-12-17
 - Current milestone: **M7 – Beta**
 
 Each milestone ends in a usable build. Scope can move between milestones; the order should not.
@@ -18,7 +18,8 @@ Each milestone ends in a usable build. Scope can move between milestones; the or
 | M8 – Archive and documents | Schnipsle archive (move and back up notes), PDFs and other files as notes with searchable text, quick capture, Yojimbo import | |
 | Release 1.0 | After M8, with any items of M9 chosen then: version 1.0.0 and the App Store. Until then the betas go on as 0.9.x (decided 2026-12-07) | |
 | M9 – Diagrams | Mermaid and Vega-Lite blocks, then D2 and MusicXML | |
-| Later | Note links, extras | |
+| Small additions | Find and replace, tag suggestions, folding headings, an outline of the note, a word count; any time, between larger steps | |
+| Later | Note links, extras; ideas waiting for the owner's decisions (`docs/design/ideas-from-bobanote.md`) | |
 
 ## M0 results
 
@@ -140,6 +141,16 @@ Agreed with the owner on 2026-12-04, from `docs/design/next-features.md` §4. Ea
 - [ ] MusicXML (F-24): a `.musicxml` or `.mxl` attachment shown with the image syntax, engraved with OpenSheetMusicDisplay (BSD-3-Clause), in exports as scores are (ADR-0033); playback through the app's abcjs synthesizer and piano after a spike, as OSMD's own player is not open source
 
 Not planned: R in notes (decided 2026-12-04). R is under the GPL, so it cannot be in the app (ADR-0005), it would run on the Mac only, and it would run code from notes. Vega-Lite covers charts from data.
+
+## Small additions
+
+Taken by the owner on 2026-12-17 from a look at another notes app, Bobanote (`docs/design/ideas-from-bobanote.md`). Each takes days, changes neither the file format nor an ADR, and can join any beta between the larger steps; the editor parts work on the Mac, the iPhone and the iPad alike. The bigger ideas from that look wait for decisions there.
+
+- [ ] Find and replace in a note: ⌘F in the editor on the Mac, a find bar on the iPhone and iPad, with Replace and Replace All; Replace All is one step to undo. `@codemirror/search` (MIT) is a new dependency, so the licence page is made again (ADR-0054)
+- [ ] Tag suggestions while typing: after `#`, the vault's tags from the index, in their most frequent spelling (ADR-0008 rule 5), as a list to pick from; nothing is written until the user picks one, so a typo no longer makes a new tag folder unnoticed. `@codemirror/autocomplete` (MIT) is a new dependency. Not in code blocks, nor where a `#` starts a heading
+- [ ] Folding headings: a heading folds its section, up to the next heading of the same level or higher, with `@codemirror/language`'s folding; a view only, the file does not change (ADR-0007). Folds are not remembered; if they ever are, then on the device only (ADR-0039)
+- [ ] An outline of the open note: its headings as a list to jump to, made from the text, nothing stored; most useful for long notes on the iPhone (M5 left "a table of contents of the headings of one long note" for later)
+- [ ] Word count of the open note, or of the selection, with a reading time, in the status line; counted from the text without front matter and the final tag line, nothing stored
 
 ## M6 results
 
