@@ -103,6 +103,8 @@ Troubleshooting:
 | `Signing for "schnipsle_iOS" requires a development team` | `APPLE_DEVELOPMENT_TEAM` not set in this shell (`source ~/.zshrc`) |
 | App shows a blank screen | Started without `--host`, or the build is older than Tauri 2.12 (iOS 27 needs the UIScene life cycle) |
 | Xcode build failed, no details | Xcode → Report navigator (⌘9) → latest build; the red line names the cause |
+| `Xcode Simulator SDK 27.2 is not installed` | The simulator runtime of Xcode's SDK is missing: Xcode → Settings → Components → iOS 27.2 Simulator. Then `pnpm tauri ios build --debug --target aarch64-sim` makes `src-tauri/gen/apple/build/arm64-sim/Schnipsle.app` for the simulator, without a dev server. Plain `xcodebuild` cannot build the project, as its Rust phase needs the Tauri CLI running |
+| New Note from Clipboard finds nothing in the simulator | The simulator's paste service cannot show the "Allow Paste" question (an entitlement error in its log), so iOS refuses text copied elsewhere. Copy inside Schnipsle to try it, or allow pasting for Schnipsle in the simulator's Settings → Apps |
 
 Minimum iOS version: 16 (ADR-0002).
 

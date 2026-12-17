@@ -22,6 +22,7 @@ import { createSettings } from "./settings";
 import { createRetag } from "./retag";
 import { createSidebar, type ListFilter } from "./sidebar";
 import { roving } from "./keys";
+import { toggleMenu } from "./menu";
 import { musicMenu } from "./snippets";
 import { t } from "./strings";
 import type { SongHost } from "./song";
@@ -1728,7 +1729,8 @@ ui.setupCancel.addEventListener("click", () => {
   setStatus(t.setup.cancelled);
 });
 
-ui.newNote.addEventListener("click", () => {
+/** New Note: an empty note, opened in the editor. */
+function newNote(): void {
   const text = `# ${t.editor.newNoteTitle}\n\n`;
   void leaveNote()
     .then(async (left) => {
@@ -1749,6 +1751,20 @@ ui.newNote.addEventListener("click", () => {
     .catch((e: unknown) => {
       setStatus(asError(e).message);
     });
+}
+
+/** Whether New opens a menu: on the iPhone and iPad, which have no menu bar
+ * for New Note from Clipboard (ADR-0064 rule 5). */
+let newMenu = false;
+ui.newNote.addEventListener("click", () => {
+  if (!newMenu) {
+    newNote();
+    return;
+  }
+  toggleMenu(ui.newNote, t.app.newMenu, [
+    { label: t.app.newNoteItem, run: newNote },
+    { label: t.app.fromClipboard, run: () => void capture.fromClipboard() },
+  ]);
 });
 
 // Live preview or plain Markdown source (ADR-0007); remembered on this device.
@@ -1920,16 +1936,18 @@ listPane.addEventListener("drop", (event) => {
   void capture.dropped(event.dataTransfer);
 });
 
-// The iPhone has no menu: Settings sits in the bar there.
+// The iPhone has no menu: Settings sits in the bar there, and New has a menu.
 void invoke<boolean>("exports_are_shared").then((mobile) => {
   ui.showSettings.hidden = !mobile;
+  newMenu = mobile;
+  if (mobile) ui.newNote.setAttribute("aria-haspopup", "menu");
 });
 ui.showSettings.addEventListener("click", () => void settingsView.open());
 
 // File menu (desktop): same actions as the buttons, plus Import…, Imports… and Export….
 void listen<string>("menu", (event) => {
   if (event.payload === "open-vault") ui.pick.click();
-  else if (event.payload === "new-note" && !ui.newNote.disabled) ui.newNote.click();
+  else if (event.payload === "new-note" && !ui.newNote.disabled) newNote();
   else if (event.payload === "new-note-from-clipboard") void capture.fromClipboard();
   else if (event.payload === "import") importer.open();
   else if (event.payload === "imports") imports.open();

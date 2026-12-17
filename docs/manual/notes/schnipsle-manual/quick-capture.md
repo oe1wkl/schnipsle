@@ -1,23 +1,25 @@
 ---
 id: 01M8EAJZW0AYVW01SZ37N5QK5V
 created: 2026-12-12T12:00:00+01:00
-modified: 2026-12-15T16:00:00+01:00
+modified: 2026-12-17T12:00:00+01:00
 ---
 
 # Quick capture
 
-On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu and from a bookmarklet in your browser, without going through a new note of your own. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
+On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu and from a bookmarklet in your browser, without going through a new note of your own. On the iPhone and iPad, it makes them from the clipboard. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
 
 ## From the clipboard
 
-Copy something in any app, then choose **File › New Note from Clipboard** (⌃⌘V) in Schnipsle:
+Copy something in any app, then choose **File › New Note from Clipboard** (⌃⌘V) in Schnipsle. On the iPhone and iPad, tap **New**, then **New Note from Clipboard**:
 
 - Files copied in the Finder become a note each, as below.
 - Pictures become one note that shows them, with the text or web address copied with them.
-- A web address copied in Safari becomes a note titled after the page, with the address as a link.
+- A web address copied in Safari becomes a note titled after the page, with the address as a link. If the app gives no title, as may happen on the iPhone, the note is titled after the address.
 - Text becomes a note whose first line is its title. Text copied from a web page in Safari keeps the page's address as a link.
 
 The new note opens, and the line under it says what was made.
+
+On the iPhone and iPad, the system asks whether Schnipsle may paste from the app you copied in. Tap **Allow Paste**. To be asked no more, open the iPhone's **Settings › Apps › Schnipsle** and set **Paste from Other Apps** to **Allow**.
 
 A first line longer than about 60 characters is no good as a title, so such a note gets a short one above the text: the first sentence, or else the first words, ending in "…". This holds for text from every way in on this page; a text file whose first line is that long is titled after the file.
 

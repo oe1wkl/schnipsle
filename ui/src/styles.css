@@ -1076,6 +1076,31 @@ button.danger {
   box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
   font-size: 13px;
 }
+/* A menu under a button on the iPhone and iPad, such as New's (menu.ts). */
+.menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  padding: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+}
+.menu button {
+  justify-content: flex-start;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--panel);
+}
 .music-heading {
   color: var(--muted);
   margin-bottom: 4px;
