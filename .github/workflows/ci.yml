@@ -19,8 +19,7 @@ jobs:
   # Documentation alone needs no build or test: the jobs below that build or test
   # run only if this job finds code among the changed files (scripts/ci-changes.sh).
   # The UI job's `pnpm check` and the commit check still run, so Markdown is checked
-  # by Prettier. A skipped job counts as passed; if checks ever become required in
-  # branch protection, note that a skipped matrix job reports one unexpanded name.
+  # by Prettier. A skipped job counts as passed.
   changes:
     name: Code or documentation only
     runs-on: ubuntu-latest
@@ -38,32 +37,47 @@ jobs:
         run: scripts/ci-changes.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
 
   rust:
-    name: Rust (${{ matrix.os }})
+    name: Rust (Linux)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, xcode-27]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Linux WebView libraries (for the Tauri shell)
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  # One job for everything on macOS: GitHub sometimes has no free `xcode-27` machine and
+  # cancels a job that waited 15 minutes for one, so a run asks for one machine only
+  # (docs/dev-setup.md §11.3).
+  macos:
+    name: Rust and app build (macOS)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: xcode-27
+    env:
+      # As Tauri sets it for the app build (`bundle.macOS.minimumSystemVersion`, ADR-0057).
+      # Without it, the checks and the app build each rebuild some 50 crates of the other.
+      MACOSX_DEPLOYMENT_TARGET: "26.0"
+    steps:
+      - uses: actions/checkout@v7
       # The same Xcode as the release (release.yml); docs/dev-setup.md §11.3.
       - name: Xcode 27.2
-        if: runner.os == 'macOS'
         run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install && rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
         with:
           # Another Xcode builds the dependencies afresh, not from an older SDK's cache.
-          key: ${{ runner.os == 'macOS' && 'xcode-27.2' || '' }}
+          key: xcode-27.2
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The iPhone's code (the vault-access plugin, the entry point) builds only for iOS.
@@ -71,11 +85,18 @@ jobs:
       # (swift-rs raises it to 15 with Xcode 27), older than the app's minimum (ADR-0002);
       # `pnpm tauri ios build` sets it itself.
       - name: Clippy for iOS
-        if: runner.os == 'macOS'
         env:
           IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-ios -- -D warnings
       - run: cargo test --workspace --locked
+      # The app build last: the Rust checks need no Node.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --debug --no-bundle
 
   perf:
     name: Performance (20,000 notes, N-03)
@@ -191,28 +212,6 @@ jobs:
       # cargo-about runs offline (--frozen) and reads the crates downloaded here.
       - run: cargo fetch --locked
       - run: node scripts/third-party-licences.mjs --check
-
-  app-macos:
-    name: App build (macOS)
-    needs: [changes, rust, ui]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: xcode-27
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Xcode 27.2
-        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
-      - name: Toolchain from rust-toolchain.toml
-        run: rustup toolchain install && rustup show active-toolchain
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: xcode-27.2
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --debug --no-bundle
 
   commits:
     name: Commit messages (Conventional Commits + DCO)

@@ -225,7 +225,9 @@ From April 2027, App Store Connect takes iPhone and iPad apps only if they are b
 
 The runner has several Xcode 27 versions. Its default may change with any image update, so each job selects one with `sudo xcode-select -s /Applications/Xcode_27.2.app` and logs it with `xcodebuild -version`. Use the version on your own Mac. To move to another one, check the tool list, change every `Xcode_27.2` and the `xcode-27.2` cache keys in `.github/workflows/`, and let a pull request's CI run. For Xcode 28, change the runner label too.
 
-The deployment targets do not change: iOS 16 (ADR-0002) and macOS 26 (`tauri.conf.json`). Xcode 27 refuses iOS targets below 15; swift-rs raises lower ones to 15, which matters only for the iOS Clippy step without `IPHONEOS_DEPLOYMENT_TARGET`.
+**"The job was not acquired by Runner of type hosted even after multiple attempts":** GitHub had no free `xcode-27` machine and cancelled the job after 15 minutes. Nothing was built, so it says nothing about the code; the pull request shows the job as failed. Run it again with "Re-run failed jobs". From 2026-12-14 to 2026-12-17 this hit 9 of the 15 jobs created between 14:00 and 22:30 UTC, and none created earlier in the day, so the European morning is the best time. `ci.yml` therefore has one macOS job, with the Rust checks first and the app build last: a run waits for a machine once, not twice.
+
+The deployment targets do not change: iOS 16 (ADR-0002) and macOS 26 (`tauri.conf.json`). Xcode 27 refuses iOS targets below 15; swift-rs raises lower ones to 15, which matters only for the iOS Clippy step without `IPHONEOS_DEPLOYMENT_TARGET`. The macOS job in `ci.yml` sets `MACOSX_DEPLOYMENT_TARGET` to the minimum of `tauri.conf.json`, as Tauri does for the app build; otherwise the checks and the app build rebuild each other's crates. Change it there too if that minimum changes (ADR-0057).
 
 ## 12. Reproducible builds (N-07)
 
