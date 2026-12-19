@@ -544,8 +544,10 @@ export interface QuickEntryState {
   vault: string | null;
   /** Why the open vault is read-only, if it is. */
   readOnly: string | null;
-  /** What a link brought since the panel last asked; fills in an empty panel. */
+  /** What a link brought; fills in an empty panel. It comes again until `quick_entry_link_done`. */
   link: NewLink | null;
+  /** The link's number, for `quick_entry_link_done`. */
+  linkNumber: number | null;
 }
 /** A note a tag rename changes (schnipsle-core `PlannedNote`). */
 export interface PlannedNote {
