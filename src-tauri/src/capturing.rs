@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Quick capture (ADR-0064) as commands: New Note from Clipboard, files
-//! given to the app (dropped on its Dock icon, opened with it), files dropped
-//! on the note list, and on the Mac the service "New Schnipsle Note" (rule 7).
+//! Quick capture (ADR-0064) as commands: New Note from Clipboard (the Mac
+//! and the iPhone), files given to the app (dropped on its Dock icon, opened
+//! with it), files dropped on the note list, and on the Mac the service "New
+//! Schnipsle Note" (rule 7).
 //! Each way in only collects what to capture; `schnipsle_core::capture`
 //! writes the notes.
 //!
@@ -158,8 +159,10 @@ pub async fn capture_clipboard(
     untitled: String,
     picture: String,
 ) -> CmdResult<CaptureReport> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
+        // On the iPhone, iOS may ask the user first; this waits for that,
+        // off the main thread.
         let clipboard = schnipsle_apple::read_clipboard();
         with_vault(&state, |vault| {
             if clipboard.files.len() > ASK_ABOVE && !confirmed {
@@ -173,18 +176,18 @@ pub async fn capture_clipboard(
             Ok(report)
         })
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     {
         let _ = (app, state, confirmed, untitled, picture);
         Err(CommandError::other(
-            "New Note from Clipboard is on the Mac only",
+            "New Note from Clipboard is on the Mac and the iPhone only",
         ))
     }
 }
 
 /// The notes what the clipboard or a service's pasteboard holds makes:
 /// files a note each; else pictures, text and a web address one note.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn capture_board(
     state: &AppState,
     vault: &Vault,
@@ -210,7 +213,7 @@ fn capture_board(
 
 /// The note the clipboard's pictures, text and web address make; `None` if
 /// it holds none of them.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn from_clipboard(
     clipboard: schnipsle_apple::Clipboard,
     untitled: &str,

@@ -32,6 +32,22 @@
 		</dict>
 	</array>
 	<!--
+	  schnipsle://new links, from a bookmarklet, Shortcuts or another app,
+	  fill in the quick entry panel (ADR-0064 rule 8); only its Save writes
+	  a note. The app takes them in RunEvent::Opened, as files given to it.
+	-->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>cc.kraml.schnipsle.new</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>schnipsle</string>
+			</array>
+		</dict>
+	</array>
+	<!--
 	  "New Schnipsle Note" in the Services menu, for selected text and links,
 	  and in the Finder, for selected files (ADR-0064 rule 7). Each
 	  message is a method of the provider in schnipsle-apple (services.rs).

@@ -69,6 +69,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `node scripts/release-notes.mjs X.Y.Z` | Print the notes of version X.Y.Z from `CHANGELOG.md`, as the release job takes them (§10) |
 | `scripts/ci-changes.sh origin/main` | Whether CI would build and test this branch: `code=false` when it changes documentation only (`docs/` except `docs/manual/`, Markdown at the top or in `.github/`). Then CI runs only `pnpm check` and the commit check, and the other jobs show as skipped |
 | `scripts/make-icons.sh` | Regenerate all app icons from the SVG masters in `src-tauri/icons/source/` (macOS grid and full-bleed iOS) |
+| `open 'schnipsle://new?title=Test&tags=radio'` | Try the `schnipsle://new` link (ADR-0064 rule 8). It reaches only a built app that macOS knows (run it once, or `lsregister -f` it), not `pnpm tauri dev` |
 | `/System/Library/CoreServices/pbs -update` | Make macOS read the Services of a new build at once, after it has run once (ADR-0064 rule 7); `pbs -dump` lists them. A script that calls a service with `NSPerformService` must keep its pasteboard until the app has read it, or the app gets an empty one |
 
 ## 6. iOS
@@ -102,6 +103,8 @@ Troubleshooting:
 | `Signing for "schnipsle_iOS" requires a development team` | `APPLE_DEVELOPMENT_TEAM` not set in this shell (`source ~/.zshrc`) |
 | App shows a blank screen | Started without `--host`, or the build is older than Tauri 2.12 (iOS 27 needs the UIScene life cycle) |
 | Xcode build failed, no details | Xcode → Report navigator (⌘9) → latest build; the red line names the cause |
+| `Xcode Simulator SDK 27.2 is not installed` | The simulator runtime of Xcode's SDK is missing: Xcode → Settings → Components → iOS 27.2 Simulator. Then `pnpm tauri ios build --debug --target aarch64-sim` makes `src-tauri/gen/apple/build/arm64-sim/Schnipsle.app` for the simulator, without a dev server. Plain `xcodebuild` cannot build the project, as its Rust phase needs the Tauri CLI running |
+| New Note from Clipboard finds nothing in the simulator | The simulator's paste service cannot show the "Allow Paste" question (an entitlement error in its log), so iOS refuses text copied elsewhere. Copy inside Schnipsle to try it, or allow pasting for Schnipsle in the simulator's Settings → Apps |
 
 Minimum iOS version: 16 (ADR-0002).
 
@@ -224,7 +227,9 @@ From April 2027, App Store Connect takes iPhone and iPad apps only if they are b
 
 The runner has several Xcode 27 versions. Its default may change with any image update, so each job selects one with `sudo xcode-select -s /Applications/Xcode_27.2.app` and logs it with `xcodebuild -version`. Use the version on your own Mac. To move to another one, check the tool list, change every `Xcode_27.2` and the `xcode-27.2` cache keys in `.github/workflows/`, and let a pull request's CI run. For Xcode 28, change the runner label too.
 
-The deployment targets do not change: iOS 16 (ADR-0002) and macOS 26 (`tauri.conf.json`). Xcode 27 refuses iOS targets below 15; swift-rs raises lower ones to 15, which matters only for the iOS Clippy step without `IPHONEOS_DEPLOYMENT_TARGET`.
+**"The job was not acquired by Runner of type hosted even after multiple attempts":** GitHub had no free `xcode-27` machine and cancelled the job after 15 minutes. Nothing was built, so it says nothing about the code; the pull request shows the job as failed. Run it again with "Re-run failed jobs". From 2026-12-14 to 2026-12-17 this hit 9 of the 15 jobs created between 14:00 and 22:30 UTC, and none created earlier in the day, so the European morning is the best time. `ci.yml` therefore has one macOS job, with the Rust checks first and the app build last: a run waits for a machine once, not twice.
+
+The deployment targets do not change: iOS 16 (ADR-0002) and macOS 26 (`tauri.conf.json`). Xcode 27 refuses iOS targets below 15; swift-rs raises lower ones to 15, which matters only for the iOS Clippy step without `IPHONEOS_DEPLOYMENT_TARGET`. The macOS job in `ci.yml` sets `MACOSX_DEPLOYMENT_TARGET` to the minimum of `tauri.conf.json`, as Tauri does for the app build; otherwise the checks and the app build rebuild each other's crates. Change it there too if that minimum changes (ADR-0057).
 
 ## 12. Reproducible builds (N-07)
 

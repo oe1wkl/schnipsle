@@ -30,7 +30,7 @@
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod anchors;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod clipboard;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod coordinator;
@@ -38,6 +38,8 @@ mod coordinator;
 mod dock_menu;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod download;
+#[cfg(target_os = "macos")]
+mod front_app;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod listing;
 
@@ -68,7 +70,7 @@ mod versions;
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use anchors::{AnchorText, FoundLine, find_anchors};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use clipboard::{Clipboard, ClipboardPicture, read_clipboard};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use coordinator::FileCoordinator;
@@ -76,6 +78,8 @@ pub use coordinator::FileCoordinator;
 pub use dock_menu::set_dock_menu;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use download::download;
+#[cfg(target_os = "macos")]
+pub use front_app::{give_front_back, note_link, watch_front_app};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use listing::BulkLister;
 #[cfg(target_os = "macos")]

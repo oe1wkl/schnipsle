@@ -78,6 +78,10 @@ export const en = {
   app: {
     back: "Back to notes",
     newNote: "New",
+    /** New's menu on the iPhone and iPad, which have no menu bar (ADR-0064 rule 5). */
+    newMenu: "New",
+    newNoteItem: "New Note",
+    fromClipboard: "New Note from Clipboard",
     openVault: "Open Vault…",
     openVaultTitle: "Open another vault, or make a folder a new one",
     settings: "Settings",
@@ -961,6 +965,7 @@ export const en = {
     titlePlaceholder: "Title",
     textLabel: "Text",
     textPlaceholder: "Text",
+    urlLabel: "Link",
     tags: "Tags",
     files: "Files",
     drop: "Drop files here, or",
@@ -980,6 +985,9 @@ export const en = {
     notAdded: (name: string, message: string) => `${q(name)} was not added: ${message}`,
     folders: (names: string[]) => `Folders are not taken: ${names.join(", ")}.`,
     saved: (title: string) => `Saved ${q(title)} from Quick Entry.`,
+    linkNotTaken:
+      "A link brought a new entry, but this one is not saved yet. " +
+      "Save or discard it, then open the link again.",
   },
 
   settings: {
