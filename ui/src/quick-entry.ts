@@ -8,13 +8,18 @@
 // dropped on; files dropped anywhere on the panel, and pictures or files pasted
 // into it, are copied by the app and kept with the entry until it is saved or
 // discarded. Pictures show small in the list of files.
+//
+// A schnipsle://new link (ADR-0064 rule 8) opens the panel and fills in the
+// title, text, tags and a line with the page's address, if the panel holds
+// nothing yet; else the entry stays and the panel says the link was not taken.
+// Only Save writes the note.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { asError } from "./errors";
 import { fileName as pastedName, imageType } from "./images";
 import { applyStrings, t } from "./strings";
-import type { QuickEntryDraft, QuickEntryState } from "./types";
+import type { NewLink, QuickEntryDraft, QuickEntryState } from "./types";
 
 applyStrings();
 
@@ -26,6 +31,7 @@ function el(id: string): HTMLElement {
 
 const form = el("qe-form") as HTMLFormElement;
 const title = el("qe-title") as HTMLInputElement;
+const url = el("qe-url") as HTMLInputElement;
 const text = el("qe-text") as HTMLTextAreaElement;
 const tags = el("qe-tags") as HTMLInputElement;
 const fileList = el("qe-file-list") as HTMLUListElement;
@@ -52,11 +58,27 @@ let adding = 0;
 let loaded = false;
 
 function draft(): QuickEntryDraft {
-  return { title: title.value, text: text.value, tags: tags.value, files: [...files] };
+  return {
+    title: title.value,
+    text: text.value,
+    tags: tags.value,
+    files: [...files],
+    url: url.value,
+  };
 }
 
 function hasContent(): boolean {
-  return title.value.trim() !== "" || text.value.trim() !== "" || files.length > 0;
+  return (
+    title.value.trim() !== "" ||
+    text.value.trim() !== "" ||
+    url.value.trim() !== "" ||
+    files.length > 0
+  );
+}
+
+/** The address line shows only when it holds one, from a link or kept from before. */
+function showUrl(): void {
+  url.hidden = url.value === "";
 }
 
 function showError(message: string | null): void {
@@ -69,7 +91,7 @@ function update(): void {
   discard.disabled = busy;
   add.disabled = busy;
   // Nothing typed while Save or Discard runs can be lost.
-  for (const field of [title, text, tags]) field.readOnly = busy;
+  for (const field of [title, url, text, tags]) field.readOnly = busy;
 }
 
 // What is typed is kept at once, one write at a time; a change during a write
@@ -233,6 +255,8 @@ async function addTaken({ taken, folders }: { taken: File[]; folders: string[] }
 function clear(): void {
   title.value = "";
   text.value = "";
+  url.value = "";
+  showUrl();
   tags.value = newTags;
   files = [];
   showFiles();
@@ -297,12 +321,14 @@ async function refresh(): Promise<void> {
     if (kept) {
       if (title.value === "") title.value = kept.title;
       if (text.value === "") text.value = kept.text;
+      if (url.value === "") url.value = kept.url;
       if (tags.value === "") tags.value = kept.tags;
       files = [...kept.files, ...files];
     } else if (tags.value === "") {
       tags.value = state.newTags;
     }
     showFiles();
+    showUrl();
     held = false;
     if (hasContent()) keep();
   } else if (!hasContent() && tags.value === newTags) {
@@ -310,11 +336,36 @@ async function refresh(): Promise<void> {
     tags.value = state.newTags;
   }
   newTags = state.newTags;
+  if (state.link) takeLink(state.link);
   writable = state.vault !== null && state.readOnly === null;
   if (state.vault === null) where.textContent = t.quickEntry.noVault;
   else if (state.readOnly !== null) where.textContent = t.quickEntry.readOnly(state.readOnly);
   else where.textContent = t.quickEntry.into(state.vault);
   update();
+}
+
+/** Fills in an empty panel with what a link brought; an entry not saved yet stays. */
+function takeLink(link: NewLink): void {
+  if (hasContent()) {
+    showError(t.quickEntry.linkNotTaken);
+    return;
+  }
+  title.value = link.title;
+  text.value = link.text;
+  url.value = link.url;
+  showUrl();
+  // The link's tags join the field's, such as the inbox tag; none twice.
+  const key = (tag: string): string => tag.replace(/^#/, "").toLowerCase();
+  const have = new Set(
+    tags.value
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map(key),
+  );
+  const more = link.tags.split(" ").filter((tag) => tag !== "" && !have.has(key(tag)));
+  tags.value = [tags.value.trim(), ...more].filter(Boolean).join(" ");
+  showError(null);
+  keep();
 }
 
 /** Gives the keyboard to the field where typing goes on. */
@@ -324,18 +375,21 @@ function focusField(): void {
   (title.value.trim() === "" && text.value.trim() === "" ? title : text).focus();
 }
 
-for (const field of [title, text, tags]) {
+for (const field of [title, url, text, tags]) {
   field.addEventListener("input", () => {
     keep();
   });
 }
-// Return in the title goes on to the text; ⌘Return saves from anywhere.
-title.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.isComposing) {
-    event.preventDefault();
-    text.focus();
-  }
-});
+// Return in the title or the address goes on to the text; ⌘Return saves
+// from anywhere.
+for (const field of [title, url]) {
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.isComposing) {
+      event.preventDefault();
+      text.focus();
+    }
+  });
+}
 tags.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) event.preventDefault();
 });

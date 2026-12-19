@@ -1,23 +1,25 @@
 ---
 id: 01M8EAJZW0AYVW01SZ37N5QK5V
 created: 2026-12-12T12:00:00+01:00
-modified: 2026-12-13T23:00:00+01:00
+modified: 2026-12-17T12:00:00+01:00
 ---
 
 # Quick capture
 
-On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, and from the Services menu, without going through a new note of your own. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
+On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu and from a bookmarklet in your browser, without going through a new note of your own. On the iPhone and iPad, it makes them from the clipboard. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
 
 ## From the clipboard
 
-Copy something in any app, then choose **File › New Note from Clipboard** (⌃⌘V) in Schnipsle:
+Copy something in any app, then choose **File › New Note from Clipboard** (⌃⌘V) in Schnipsle. On the iPhone and iPad, tap **New**, then **New Note from Clipboard**:
 
 - Files copied in the Finder become a note each, as below.
 - Pictures become one note that shows them, with the text or web address copied with them.
-- A web address copied in Safari becomes a note titled after the page, with the address as a link.
+- A web address copied in Safari becomes a note titled after the page, with the address as a link. If the app gives no title, as may happen on the iPhone, the note is titled after the address.
 - Text becomes a note whose first line is its title. Text copied from a web page in Safari keeps the page's address as a link.
 
 The new note opens, and the line under it says what was made.
+
+On the iPhone and iPad, the system asks whether Schnipsle may paste from the app you copied in. Tap **Allow Paste**. To be asked no more, open the iPhone's **Settings › Apps › Schnipsle** and set **Paste from Other Apps** to **Allow**.
 
 A first line longer than about 60 characters is no good as a title, so such a note gets a short one above the text: the first sentence, or else the first words, ending in "…". This holds for text from every way in on this page; a text file whose first line is that long is titled after the file.
 
@@ -39,6 +41,7 @@ To add a file to the note you are writing instead, drop it into the note.
 The quick entry panel is a small window over every other app, for writing something down without leaving what you are doing. Open it with **File › Quick Entry…**, from Schnipsle's icon in the Dock (click it with the right mouse button, then **Quick Entry…**), or with a shortcut of your own that works in every app while Schnipsle runs: choose it in [Settings](settings.md), under **This Mac**.
 
 - Type a title and the text. Without a title, the first line of the text is the note's title, or a short title made from it. **Return** in the title goes on to the text.
+- When a bookmarklet or a link (see below) opened the panel, the page's address is on a line under the title; it goes into the note as a link.
 - The tags field starts with `#inbox`. Remove it for this note, or add tags, separated by spaces.
 - Drag text from another app into the title or the text. Drop files anywhere on the panel, paste a copied picture with ⌘V, or click **Add Files…**: the note shows a PDF or a picture and links to other files. Pictures show small in the list of files. Folders are not taken; **×** takes a file off again.
 - **Save** (⌘Return) writes the note into the open vault and closes the panel. The main window stays as it is: the line under it says what was saved, and the note is in the list.
@@ -62,6 +65,28 @@ Schnipsle comes to the front with the new note open, and the line under it says 
 To give the item a shortcut of its own, open the Mac's **System Settings › Keyboard › Keyboard Shortcuts › Services**: it is listed under **Text**, **Files and Folders** and **Internet**.
 
 For a picture, copy it and paste it into the quick entry panel, or choose **File › New Note from Clipboard** in Schnipsle.
+
+## From a bookmarklet or a link
+
+A bookmarklet is a bookmark that runs a small script. The one below opens the quick entry panel with the page you are reading: its title, its address, and the text you selected. Check them, add tags if you like, and click **Save** (⌘Return). It works in Safari, Chrome and Firefox, and always brings the page's title and address.
+
+To add it, make a bookmark of any page, for example in the Favorites bar, name it "Schnipsle", and replace its address with this line:
+
+```text
+javascript:void(location.href='schnipsle://new?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href)+'&text='+encodeURIComponent(getSelection()))
+```
+
+In Safari, choose **Bookmarks › Edit Bookmarks**, click the bookmark with the right mouse button and choose **Edit Address**. In Chrome and Firefox, click it with the right mouse button and choose **Edit**. The first time you use it, the browser asks whether the page may open Schnipsle; allow it. A few sites do not let bookmarklets run.
+
+The bookmarklet opens a link of this form, which Shortcuts, Alfred, Raycast or a script can open too:
+
+```text
+schnipsle://new?title=…&text=…&url=…&tags=…
+```
+
+Each part may be left out, and each value is written as in a web address: `%20` or `+` for a space, `%23` for `#`. `tags` takes tags separated by spaces or commas, with or without `#`; they join the tag of captured notes in the panel's tags field. For example, `schnipsle://new?title=Antenne&tags=radio,qrp` opens the panel with the title "Antenne" and the tags `#inbox #radio #qrp`.
+
+Any web page could open such a link, so a link only fills in the panel: nothing is written until you click **Save**. When the panel closes, you are back in the browser or app you came from. If the panel already holds something not saved yet, a link does not replace it: the panel says so, and keeps what it holds. Save or discard it, then open the link again.
 
 ## The tag of captured notes
 
