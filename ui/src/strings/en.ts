@@ -78,6 +78,10 @@ export const en = {
   app: {
     back: "Back to notes",
     newNote: "New",
+    /** New's menu on the iPhone and iPad, which have no menu bar (ADR-0064 rule 5). */
+    newMenu: "New",
+    newNoteItem: "New Note",
+    fromClipboard: "New Note from Clipboard",
     openVault: "Open Vault…",
     openVaultTitle: "Open another vault, or make a folder a new one",
     settings: "Settings",
