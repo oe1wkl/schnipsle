@@ -401,8 +401,8 @@ async function folderOpened(opened: Opened): Promise<void> {
   // Files dropped on the Dock icon, or what Services sent, before the vault was open (ADR-0064).
   void capture.givenFiles();
   void capture.served();
-  // A link that started the iPhone's app.
-  void quickSheet?.linkWaiting();
+  // A link that started the iPhone's app, or a sheet open when the page was loaded anew.
+  void quickSheet?.vaultOpened();
 }
 
 /** Asks before a folder without vault.yaml becomes a vault (format.md §1). */
@@ -1960,7 +1960,7 @@ void invoke<boolean>("exports_are_shared").then((mobile) => {
     },
   });
   // The vault may have opened first.
-  if (vaultIsOpen) void quickSheet.linkWaiting();
+  if (vaultIsOpen) void quickSheet.vaultOpened();
 });
 ui.showSettings.addEventListener("click", () => void settingsView.open());
 

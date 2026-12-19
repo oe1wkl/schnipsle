@@ -19,7 +19,7 @@ pub mod panel;
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use schnipsle_core::capture::{Draft, NewLink};
 use serde::Serialize;
@@ -34,9 +34,45 @@ const DRAFT_FILE: &str = "quick-entry.json";
 /// The copies of the draft's files, in the app's data folder.
 const FILES_DIR: &str = "quick-entry-files";
 
-/// What the last link brought, until the form takes it.
+/// What the last link brought, until the form has kept it or refused it. The
+/// page can be loaded anew at any moment, so being shown is not enough.
 #[derive(Default)]
-pub struct WaitingLink(Mutex<Option<NewLink>>);
+pub struct WaitingLink(Mutex<Links>);
+
+#[derive(Default)]
+struct Links {
+    /// Counts the links, so that an answer to one does not remove the next.
+    last: u32,
+    waiting: Option<NewLink>,
+}
+
+impl WaitingLink {
+    fn links(&self) -> MutexGuard<'_, Links> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A new link takes the place of one still waiting.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    fn put(&self, link: NewLink) {
+        let mut links = self.links();
+        links.last = links.last.wrapping_add(1);
+        links.waiting = Some(link);
+    }
+
+    /// The link that waits, which goes on waiting, and its number.
+    fn get(&self) -> Option<(u32, NewLink)> {
+        let links = self.links();
+        links.waiting.clone().map(|link| (links.last, link))
+    }
+
+    /// The form is done with link `number`.
+    fn done(&self, number: u32) {
+        let mut links = self.links();
+        if links.last == number {
+            links.waiting = None;
+        }
+    }
+}
 
 /// Removes copies of files that no draft holds any more. Call in `setup`.
 pub fn tidy(app: &AppHandle) {
@@ -58,10 +94,7 @@ pub fn link(app: &AppHandle, link: &str) {
         eprintln!("a schnipsle: link other than schnipsle://new is ignored");
         return;
     };
-    *app.state::<WaitingLink>()
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(entry);
+    app.state::<WaitingLink>().put(entry);
     #[cfg(target_os = "macos")]
     {
         // macOS brings Schnipsle to the front for the link; the app the user
@@ -78,11 +111,15 @@ pub fn link(app: &AppHandle, link: &str) {
 /// Whether a link waits for the form, for the iPhone's page.
 #[tauri::command]
 pub async fn quick_entry_link_waits(waiting: State<'_, WaitingLink>) -> CmdResult<bool> {
-    Ok(waiting
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_some())
+    Ok(waiting.get().is_some())
+}
+
+/// The form has kept what link `number` brought, or refused it: the link no
+/// longer waits.
+#[tauri::command]
+pub async fn quick_entry_link_done(waiting: State<'_, WaitingLink>, number: u32) -> CmdResult<()> {
+    waiting.done(number);
+    Ok(())
 }
 
 fn draft_file(app: &AppHandle) -> CmdResult<PathBuf> {
@@ -142,9 +179,12 @@ pub struct EntryState {
     vault: Option<String>,
     /// Why the open vault is read-only, if it is.
     read_only: Option<String>,
-    /// What a link brought since the form last asked, which fills in the
-    /// form if it holds nothing yet; `None` until a vault is open.
+    /// What a link brought, which fills in the form if it holds nothing yet;
+    /// `None` until a vault is open. It comes again with every state until
+    /// the form answers with [`quick_entry_link_done`].
     link: Option<NewLink>,
+    /// The link's number for that answer.
+    link_number: Option<u32>,
 }
 
 /// What the form shows: the draft kept and the vault Save writes to.
@@ -176,22 +216,17 @@ pub async fn quick_entry_state(
         Some((tag, name, read_only)) => (tag, Some(name), read_only),
         None => (String::new(), None, None),
     };
-    // Taken last, when nothing can fail any more, and only with a vault
-    // open: its inbox tag goes before the link's tags. A link that started
-    // the app waits for the vault, which tells the form when it opens.
-    let link = vault.as_ref().and_then(|_| {
-        waiting
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-    });
+    // Only with a vault open: its inbox tag goes before the link's tags. A
+    // link that started the app waits for the vault, which tells the form
+    // when it opens.
+    let (link_number, link) = vault.as_ref().and_then(|_| waiting.get()).unzip();
     Ok(EntryState {
         draft,
         new_tags,
         vault,
         read_only,
         link,
+        link_number,
     })
 }
 
@@ -306,7 +341,32 @@ pub async fn save_quick_entry(
 
 #[cfg(all(test, any(target_os = "macos", target_os = "ios")))]
 mod tests {
-    use schnipsle_core::capture::LINK_SCHEME;
+    use schnipsle_core::capture::{LINK_SCHEME, NewLink};
+
+    use super::WaitingLink;
+
+    #[test]
+    fn a_link_waits_until_the_form_is_done_with_it() {
+        let link = |title: &str| NewLink {
+            title: title.into(),
+            ..NewLink::default()
+        };
+        let waiting = WaitingLink::default();
+        assert_eq!(waiting.get(), None);
+
+        waiting.put(link("one"));
+        let (one, _) = waiting.get().expect("the link waits");
+        // Asked again, as by a page loaded anew, it is still there.
+        assert_eq!(waiting.get(), Some((one, link("one"))));
+
+        // The answer to an earlier link leaves a later one waiting.
+        waiting.put(link("two"));
+        waiting.done(one);
+        let (two, waits) = waiting.get().expect("the second link waits");
+        assert_eq!(waits, link("two"));
+        waiting.done(two);
+        assert_eq!(waiting.get(), None);
+    }
 
     #[test]
     fn info_plists_declare_the_links_scheme() {

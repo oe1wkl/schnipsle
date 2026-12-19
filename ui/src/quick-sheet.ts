@@ -2,7 +2,8 @@
 // The quick entry sheet on the iPhone and iPad (ADR-0064 rules 6 and 8), where
 // no window can show over other apps: the form of entry-form.ts over the main
 // page. New's menu opens it, and a schnipsle://new link opens it filled in.
-// Closing it keeps what it holds; Save closes it too.
+// Closing it keeps what it holds; Save closes it too. A page loaded anew while
+// the sheet is open, as the dev server does when the app comes back, opens it again.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -12,8 +13,9 @@ import { createEntryForm, type EntryForm } from "./entry-form";
 export interface QuickSheet {
   /** New › Quick Entry…; call it from the tap, so that the keyboard comes up. */
   open(): void;
-  /** Opens the sheet if a link waits for it. Call it when a vault has opened. */
-  linkWaiting(): Promise<void>;
+  /** Opens the sheet if a link waits for it, or if it was open when the page
+   * was loaded anew. Call it when a vault has opened. */
+  vaultOpened(): Promise<void>;
 }
 
 export interface QuickSheetHooks {
@@ -24,6 +26,9 @@ export interface QuickSheetHooks {
 }
 
 const sheet = el("quick-sheet") as HTMLDialogElement;
+
+/** Set in the session's storage while the sheet is open: it outlives the page, not the app. */
+const OPEN = "quick-sheet-open";
 
 export function createQuickSheet(hooks: QuickSheetHooks): QuickSheet {
   // Made when first needed: the Mac's main page has no sheet.
@@ -50,19 +55,23 @@ export function createQuickSheet(hooks: QuickSheetHooks): QuickSheet {
     });
     fit();
     if (!sheet.open) sheet.showModal();
+    sessionStorage.setItem(OPEN, "1");
     return form;
   }
 
+  sheet.addEventListener("close", () => {
+    sessionStorage.removeItem(OPEN);
+  });
   el("quick-sheet-close").addEventListener("click", () => {
     sheet.close();
   });
 
-  const openForLink = (): void => {
+  const openAsKept = (): void => {
     // Without the keyboard, so that the whole entry can be checked.
     void show().refresh();
   };
   void listen("quick-entry-link", () => {
-    if (hooks.vaultIsOpen()) openForLink();
+    if (hooks.vaultIsOpen()) openAsKept();
     else hooks.linkWaits();
   });
 
@@ -72,8 +81,9 @@ export function createQuickSheet(hooks: QuickSheetHooks): QuickSheet {
       shown.focusField();
       void shown.refresh();
     },
-    async linkWaiting() {
-      if (await invoke<boolean>("quick_entry_link_waits")) openForLink();
+    async vaultOpened() {
+      const wasOpen = sessionStorage.getItem(OPEN) !== null;
+      if (wasOpen || (await invoke<boolean>("quick_entry_link_waits"))) openAsKept();
     },
   };
 }
