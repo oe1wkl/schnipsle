@@ -82,6 +82,7 @@ export const en = {
     newMenu: "New",
     newNoteItem: "New Note",
     fromClipboard: "New Note from Clipboard",
+    quickEntry: "Quick Entry…",
     openVault: "Open Vault…",
     openVaultTitle: "Open another vault, or make a folder a new one",
     settings: "Settings",
@@ -961,6 +962,10 @@ export const en = {
 
   /** The quick entry panel (ADR-0064 rule 6), and what the main window says about it. */
   quickEntry: {
+    /** The sheet on the iPhone and iPad; the Mac's panel has a window title. */
+    sheetTitle: "Quick Entry",
+    close: "Close",
+    linkWaits: "A link brought a new entry. It opens once a vault is open.",
     titleLabel: "Title",
     titlePlaceholder: "Title",
     textLabel: "Text",

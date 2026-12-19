@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **A bookmarklet and the `schnipsle://new` link** (Mac): a bookmarklet in Safari, Chrome or Firefox opens the quick entry panel filled in with the page's title, its address and the selected text; **Save** writes the note, and you are back in your browser. The manual's chapter Quick capture has the bookmarklet. Shortcuts, Alfred, Raycast or a script can open such a link too, with a title, text, an address and tags. A link never writes a note by itself, and never replaces an entry in the panel not yet saved.
 
 - **New Note from Clipboard on the iPhone and iPad**: **New** opens a small menu there, with **New Note** and **New Note from Clipboard**. The clipboard's pictures, a web address and text become a note with the tag `#inbox`, as on the Mac; text copied in Safari keeps its page's address. iOS asks once whether Schnipsle may paste from the other app.
+- **Quick Entry on the iPhone and iPad**: **New › Quick Entry…** opens a sheet with a title, text, tags and files, as the Mac's panel has. **Save** writes the note with the tag `#inbox`, which can be removed for one note; closing the sheet or leaving the app keeps what it holds until you save it or tap **Discard**. The `schnipsle://new` link and the bookmarklet work there too: they open the sheet filled in, and only **Save** writes the note.
 
 ### Changed
 

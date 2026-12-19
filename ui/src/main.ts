@@ -19,6 +19,7 @@ import { createImports } from "./imports";
 import { openLicences } from "./licences";
 import { checkForUpdates, updatesAfterStart } from "./updates";
 import { createSettings } from "./settings";
+import { createQuickSheet, type QuickSheet } from "./quick-sheet";
 import { createRetag } from "./retag";
 import { createSidebar, type ListFilter } from "./sidebar";
 import { roving } from "./keys";
@@ -400,6 +401,8 @@ async function folderOpened(opened: Opened): Promise<void> {
   // Files dropped on the Dock icon, or what Services sent, before the vault was open (ADR-0064).
   void capture.givenFiles();
   void capture.served();
+  // A link that started the iPhone's app.
+  void quickSheet?.linkWaiting();
 }
 
 /** Asks before a folder without vault.yaml becomes a vault (format.md §1). */
@@ -1754,8 +1757,10 @@ function newNote(): void {
 }
 
 /** Whether New opens a menu: on the iPhone and iPad, which have no menu bar
- * for New Note from Clipboard (ADR-0064 rule 5). */
+ * for New Note from Clipboard and Quick Entry (ADR-0064 rules 5 and 6). */
 let newMenu = false;
+/** Quick entry on the iPhone and iPad; the Mac has a panel of its own. */
+let quickSheet: QuickSheet | null = null;
 ui.newNote.addEventListener("click", () => {
   if (!newMenu) {
     newNote();
@@ -1764,6 +1769,12 @@ ui.newNote.addEventListener("click", () => {
   toggleMenu(ui.newNote, t.app.newMenu, [
     { label: t.app.newNoteItem, run: newNote },
     { label: t.app.fromClipboard, run: () => void capture.fromClipboard() },
+    {
+      label: t.app.quickEntry,
+      run: () => {
+        quickSheet?.open();
+      },
+    },
   ]);
 });
 
@@ -1904,7 +1915,7 @@ void listen("served", () => {
   if (vaultIsOpen && readOnly === null) void capture.served();
   else setStatus(vaultIsOpen ? t.common.readOnly : t.capture.servedNoVault);
 });
-// A note saved from the quick entry panel (ADR-0064 rule 6): the main window
+// A note saved from quick entry (ADR-0064 rule 6): the main window
 // stays as it is, and says what was made.
 void listen<CapturedNote>("quick-entry-saved", (event) => {
   const note = event.payload;
@@ -1940,7 +1951,16 @@ listPane.addEventListener("drop", (event) => {
 void invoke<boolean>("exports_are_shared").then((mobile) => {
   ui.showSettings.hidden = !mobile;
   newMenu = mobile;
-  if (mobile) ui.newNote.setAttribute("aria-haspopup", "menu");
+  if (!mobile) return;
+  ui.newNote.setAttribute("aria-haspopup", "menu");
+  quickSheet = createQuickSheet({
+    vaultIsOpen: () => vaultIsOpen,
+    linkWaits: () => {
+      setStatus(t.quickEntry.linkWaits);
+    },
+  });
+  // The vault may have opened first.
+  if (vaultIsOpen) void quickSheet.linkWaiting();
 });
 ui.showSettings.addEventListener("click", () => void settingsView.open());
 

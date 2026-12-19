@@ -1,8 +1,9 @@
 <!doctype html>
-<!-- The quick entry panel (ADR-0064 rule 6), a window of its own. Like the
-     main page it holds no text of its own (ADR-0041): data-text, data-label,
+<!-- The quick entry panel (ADR-0064 rule 6), a window of its own. Its form is
+     ui/src/entry-form.html, shared with the iPhone's sheet. Like the main page
+     they hold no text of their own (ADR-0041): data-text, data-label,
      data-title and data-placeholder name keys in ui/src/strings/en.ts.
-     scripts/check-strings.mjs checks both pages. -->
+     scripts/check-strings.mjs checks them. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -11,78 +12,5 @@
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/quick-entry.ts"></script>
   </head>
-  <body class="quick-entry">
-    <form id="qe-form" class="qe" novalidate>
-      <input
-        id="qe-title"
-        class="qe-title"
-        type="text"
-        autocomplete="off"
-        data-label="quickEntry.titleLabel"
-        data-placeholder="quickEntry.titlePlaceholder"
-      />
-      <input
-        id="qe-url"
-        class="qe-url"
-        type="url"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        data-label="quickEntry.urlLabel"
-        hidden
-      />
-      <textarea
-        id="qe-text"
-        class="qe-text"
-        data-label="quickEntry.textLabel"
-        data-placeholder="quickEntry.textPlaceholder"
-      ></textarea>
-      <label class="qe-tags">
-        <span data-text="quickEntry.tags"></span>
-        <input
-          id="qe-tags"
-          type="text"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-        />
-      </label>
-      <section class="qe-files" data-label="quickEntry.files">
-        <ul id="qe-file-list" class="qe-file-list"></ul>
-        <div class="qe-drop">
-          <span class="muted" data-text="quickEntry.drop"></span>
-          <button id="qe-add" type="button" data-text="quickEntry.addFiles"></button>
-        </div>
-      </section>
-      <p id="qe-where" class="muted qe-where"></p>
-      <p id="qe-error" class="folder-error" role="alert" hidden></p>
-      <div
-        id="qe-confirm"
-        class="folder-confirm"
-        role="alertdialog"
-        aria-labelledby="qe-confirm-text"
-        hidden
-      >
-        <span id="qe-confirm-text" data-text="quickEntry.discardAsk"></span>
-        <button
-          id="qe-confirm-yes"
-          type="button"
-          class="danger"
-          data-text="quickEntry.discardYes"
-        ></button>
-        <button id="qe-confirm-no" type="button" data-text="quickEntry.discardNo"></button>
-      </div>
-      <div class="folder-buttons">
-        <button id="qe-discard" type="button" data-text="quickEntry.discard"></button>
-        <span class="spacer"></span>
-        <button
-          id="qe-save"
-          type="submit"
-          class="qe-save"
-          data-text="quickEntry.save"
-          data-title="quickEntry.saveTitle"
-        ></button>
-      </div>
-    </form>
-  </body>
+  <body class="quick-entry"></body>
 </html>
