@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - **New Note from Clipboard** keeps the address of the page text was copied from in Safari, as a link.
 - **Web addresses look like links**: an address written out in a note (`https://…`, `www.…`) or in angle brackets is shown underlined in the link colour, as `[text](address)` is, instead of as grey text; the angle brackets are hidden outside the line being edited.
 
+### Fixed
+
+- **Taking a photo or video for a note** (iPhone and iPad): choosing **Take Photo or Video** after **Insert** ended the app. iOS now asks once whether Schnipsle may use the camera, and for a video the microphone.
+
 ## [0.9.4] - 2026-12-12
 
 Search finds the text in PDFs, and quick capture makes notes from the clipboard and from files.

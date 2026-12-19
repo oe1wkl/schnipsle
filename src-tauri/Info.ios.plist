@@ -20,6 +20,10 @@
   open the quick entry sheet filled in (ADR-0064 rule 8); only its Save writes
   a note. The app takes them in RunEvent::Opened.
 
+  NSCameraUsageDescription and NSMicrophoneUsageDescription: Insert in a note
+  and Add Files… in quick entry offer "Take Photo or Video". iOS ends an app
+  that opens the camera without these texts, and shows them when it asks.
+
   ITSAppUsesNonExemptEncryption false: the app makes no network connections and
   uses no encryption of its own, so App Store Connect does not ask about export
   compliance for every build (ADR-0058).
@@ -58,6 +62,10 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Schnipsle uses the camera when you take a photo or video to add to a note.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Schnipsle uses the microphone to record the sound of a video you take for a note.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

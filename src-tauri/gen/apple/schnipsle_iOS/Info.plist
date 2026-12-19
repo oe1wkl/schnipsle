@@ -74,5 +74,9 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Schnipsle uses the camera when you take a photo or video to add to a note.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Schnipsle uses the microphone to record the sound of a video you take for a note.</string>
 </dict>
 </plist>

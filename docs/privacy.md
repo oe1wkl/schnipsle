@@ -1,6 +1,6 @@
 # Privacy policy
 
-Schnipsle for iPhone, iPad and Mac · as of 2 December 2026
+Schnipsle for iPhone, iPad and Mac · as of 19 December 2026
 
 Schnipsle collects no personal data. It has no account, no analytics, no advertising and no tracking. The developer receives nothing about you or your notes.
 
@@ -20,6 +20,7 @@ Exports and shared notes go only where you send them.
 ## Permissions
 
 - **Notes on the Mac:** importing from Apple Notes asks Notes for the dates and folders of your notes. It reads nothing else and changes nothing in Notes.
+- **Camera and microphone on the iPhone and iPad:** used only while you take a photo or video to add to a note. It goes into your vault and nowhere else.
 - **Folders:** the app reads and writes only the folder you chose and its own folders.
 
 ## Questions
