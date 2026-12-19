@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Checks the pages against the string catalog (ADR-0041 rule 3): every key
-// that ui/index.html or ui/quick-entry.html names in data-text, data-label,
-// data-title or data-placeholder is a string in ui/src/strings/en.ts, and the
-// pages have no text of their own outside them. Node loads the catalog by stripping its
+// that ui/index.html, ui/quick-entry.html or the quick entry form names in
+// data-text, data-label, data-title or data-placeholder is a string in
+// ui/src/strings/en.ts, and the pages have no text of their own outside them. Node loads the catalog by stripping its
 // types (Node 22.18 and later). Run by `pnpm check`.
 import { readFileSync } from "node:fs";
 
@@ -11,8 +11,9 @@ import { en } from "../ui/src/strings/en.ts";
 /** Words the page may hold itself: the app's name. */
 const ALLOWED = new Set(["Schnipsle"]);
 
-/** The app's pages: the main window and the quick entry panel (ADR-0064). */
-const PAGES = ["index.html", "quick-entry.html"];
+/** The app's pages: the main window and the quick entry panel, and the form the
+ * panel shares with the iPhone's sheet (ADR-0064). */
+const PAGES = ["index.html", "quick-entry.html", "src/entry-form.html"];
 const problems = [];
 
 const lookup = (key) =>

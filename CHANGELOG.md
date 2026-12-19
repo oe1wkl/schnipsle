@@ -11,12 +11,18 @@ All notable changes to this project are documented here. The format follows [Kee
 - **A bookmarklet and the `schnipsle://new` link** (Mac): a bookmarklet in Safari, Chrome or Firefox opens the quick entry panel filled in with the page's title, its address and the selected text; **Save** writes the note, and you are back in your browser. The manual's chapter Quick capture has the bookmarklet. Shortcuts, Alfred, Raycast or a script can open such a link too, with a title, text, an address and tags. A link never writes a note by itself, and never replaces an entry in the panel not yet saved.
 
 - **New Note from Clipboard on the iPhone and iPad**: **New** opens a small menu there, with **New Note** and **New Note from Clipboard**. The clipboard's pictures, a web address and text become a note with the tag `#inbox`, as on the Mac; text copied in Safari keeps its page's address. iOS asks once whether Schnipsle may paste from the other app.
+- **Quick Entry on the iPhone and iPad**: **New › Quick Entry…** opens a sheet with a title, text, tags and files, as the Mac's panel has. **Save** writes the note with the tag `#inbox`, which can be removed for one note; closing the sheet or leaving the app keeps what it holds until you save it or tap **Discard**. The `schnipsle://new` link and the bookmarklet work there too: they open the sheet filled in, and only **Save** writes the note.
 
 ### Changed
 
 - **Short titles for captured text**: text without a title whose first line is longer than about 60 characters, as a paragraph selected or copied on a web page, gets a short title above it: its first sentence, or its first words. A text file dropped on Schnipsle with such a line is titled after the file.
 - **New Note from Clipboard** keeps the address of the page text was copied from in Safari, as a link.
 - **Web addresses look like links**: an address written out in a note (`https://…`, `www.…`) or in angle brackets is shown underlined in the link colour, as `[text](address)` is, instead of as grey text; the angle brackets are hidden outside the line being edited.
+
+### Fixed
+
+- **Taking a photo or video for a note** (iPhone and iPad): choosing **Take Photo or Video** after **Insert** ended the app. iOS now asks once whether Schnipsle may use the camera, and for a video the microphone.
+- **Insert in a note just opened**: without the cursor placed in the text, a picture or file went in above the `---` lines that begin the note, and those lines then showed as text and a heading. It now goes below the note's title. The same holds for files dropped on those lines.
 
 ## [0.9.4] - 2026-12-12
 

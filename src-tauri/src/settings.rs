@@ -114,7 +114,7 @@ pub async fn set_quick_entry_shortcut(
 ) -> CmdResult<DeviceView> {
     #[cfg(desktop)]
     {
-        crate::quick_entry::set_shortcut(&app, keys.as_deref())?;
+        crate::quick_entry::panel::set_shortcut(&app, keys.as_deref())?;
         change(&app, |settings| {
             settings.set_quick_entry_shortcut(
                 keys.as_deref()
@@ -215,7 +215,8 @@ fn view(app: &AppHandle, settings: &DeviceSettings) -> DeviceView {
 
 #[cfg(desktop)]
 fn quick_entry_problem(app: &AppHandle) -> Option<String> {
-    app.state::<crate::quick_entry::QuickEntry>().problem()
+    app.state::<crate::quick_entry::panel::PanelShortcut>()
+        .problem()
 }
 
 #[cfg(mobile)]

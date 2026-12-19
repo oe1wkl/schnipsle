@@ -69,7 +69,7 @@ Then add the two lines it prints to `~/.zshrc` and open a new terminal.
 | `node scripts/release-notes.mjs X.Y.Z` | Print the notes of version X.Y.Z from `CHANGELOG.md`, as the release job takes them (§10) |
 | `scripts/ci-changes.sh origin/main` | Whether CI would build and test this branch: `code=false` when it changes documentation only (`docs/` except `docs/manual/`, Markdown at the top or in `.github/`). Then CI runs only `pnpm check` and the commit check, and the other jobs show as skipped |
 | `scripts/make-icons.sh` | Regenerate all app icons from the SVG masters in `src-tauri/icons/source/` (macOS grid and full-bleed iOS) |
-| `open 'schnipsle://new?title=Test&tags=radio'` | Try the `schnipsle://new` link (ADR-0064 rule 8). It reaches only a built app that macOS knows (run it once, or `lsregister -f` it), not `pnpm tauri dev` |
+| `open 'schnipsle://new?title=Test&tags=radio'` | Try the `schnipsle://new` link (ADR-0064 rule 8). It reaches only a built app that macOS knows (run it once, or `lsregister -f` it), not `pnpm tauri dev`. In the iOS simulator: `xcrun simctl openurl booted 'schnipsle://new?title=Test&tags=radio'` |
 | `/System/Library/CoreServices/pbs -update` | Make macOS read the Services of a new build at once, after it has run once (ADR-0064 rule 7); `pbs -dump` lists them. A script that calls a service with `NSPerformService` must keep its pasteboard until the app has read it, or the app gets an empty one |
 
 ## 6. iOS
@@ -104,6 +104,7 @@ Troubleshooting:
 | App shows a blank screen | Started without `--host`, or the build is older than Tauri 2.12 (iOS 27 needs the UIScene life cycle) |
 | Xcode build failed, no details | Xcode → Report navigator (⌘9) → latest build; the red line names the cause |
 | `Xcode Simulator SDK 27.2 is not installed` | The simulator runtime of Xcode's SDK is missing: Xcode → Settings → Components → iOS 27.2 Simulator. Then `pnpm tauri ios build --debug --target aarch64-sim` makes `src-tauri/gen/apple/build/arm64-sim/Schnipsle.app` for the simulator, without a dev server. Plain `xcodebuild` cannot build the project, as its Rust phase needs the Tauri CLI running |
+| The app freezes or ends when it opens the camera or another protected part of the iPhone | The text saying why is missing from `src-tauri/Info.ios.plist` (`NSCameraUsageDescription` and the like). iOS ends such an app; with Xcode attached it only stands still, and Xcode's console names the key. The simulator does not check this for the camera |
 | New Note from Clipboard finds nothing in the simulator | The simulator's paste service cannot show the "Allow Paste" question (an entitlement error in its log), so iOS refuses text copied elsewhere. Copy inside Schnipsle to try it, or allow pasting for Schnipsle in the simulator's Settings → Apps |
 
 Minimum iOS version: 16 (ADR-0002).

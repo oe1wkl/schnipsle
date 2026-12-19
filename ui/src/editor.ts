@@ -56,7 +56,11 @@ export interface NoteEditor {
   state(): EditorState;
   /** Applies `spec` as one user edit; the editor takes the focus if `focus`. */
   edit(spec: TransactionSpec, focus: boolean): void;
-  /** Inserts `text` as a user edit at `pos`, or in place of the selection if `null`. */
+  /**
+   * Inserts `text` as a user edit at `pos`, or in place of the selection if
+   * `null`. Never into the front matter or above the title: a note only just
+   * opened has its cursor there, and gets `text` below its title.
+   */
   insert(text: string, pos: number | null): void;
   /**
    * Inserts `text` as [`insert`] does, as lines of their own: an empty line
@@ -87,6 +91,44 @@ export function isPinned(text: string): boolean {
   const block = text.slice(0, frontMatterLength(text));
   const match = /^pinned:[ \t]*(["']?)(.*?)\1[ \t]*\r?$/m.exec(block);
   return match?.[2]?.toLowerCase() === "true";
+}
+
+/** An ATX heading, such as the one that gives a note its title (format.md §5.2). */
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+/**
+ * Where an insert at `from`–`to` goes if it would fall into the front matter
+ * or before the title: below the title, or below the first paragraph or code
+ * block if the note has no heading, as that line is its title (format.md
+ * §5.2). `null` if it can go where it is. Text selected past the front matter
+ * is replaced, the front matter never.
+ */
+function insteadOfTop(
+  state: EditorState,
+  from: number,
+  to: number,
+): { from: number; to: number; before: string; after: string } | null {
+  const { doc } = state;
+  const body = frontMatterLength(doc.toString());
+  if (from < to && to > body) {
+    return from < body ? { from: body, to, before: "", after: "" } : null;
+  }
+  const atTop = from === body && (body === 0 || HEADING.test(doc.lineAt(from).text));
+  if (from >= body && !atTop) return null;
+
+  const filled = (n: number): boolean => n <= doc.lines && doc.line(n).text.trim() !== "";
+  let line = doc.lineAt(body);
+  while (line.text.trim() === "" && line.number < doc.lines) line = doc.line(line.number + 1);
+  // An empty note.
+  if (line.text.trim() === "") return { from: body, to: body, before: "", after: "" };
+  if (!HEADING.test(line.text)) {
+    let block: SyntaxNode | null = syntaxTree(state).resolveInner(line.from, 1);
+    while (block && block.name !== "FencedCode") block = block.parent;
+    if (block) line = doc.lineAt(block.to);
+    else while (filled(line.number + 1)) line = doc.line(line.number + 1);
+  }
+  const after = filled(line.number + 1) ? "\n" : "";
+  return { from: line.to, to: line.to, before: "\n\n", after };
 }
 
 /** Marks transactions made by the app rather than the user. */
@@ -887,19 +929,31 @@ export function createEditor(
       if (focus) view.focus();
     },
     insert(text, pos) {
-      const spec =
-        pos === null
-          ? view.state.replaceSelection(text)
-          : { changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } };
+      const { main } = view.state.selection;
+      const place = insteadOfTop(view.state, pos ?? main.from, pos ?? main.to);
+      let spec: TransactionSpec;
+      if (place) {
+        const { from, to, before, after } = place;
+        spec = {
+          changes: { from, to, insert: before + text + after },
+          selection: { anchor: from + before.length + text.length },
+        };
+      } else if (pos === null) {
+        spec = view.state.replaceSelection(text);
+      } else {
+        spec = { changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } };
+      }
       view.dispatch(spec, { userEvent: "input.paste", scrollIntoView: true });
       view.focus();
     },
     insertBlock(text, pos) {
       const { state } = view;
-      const from = pos ?? state.selection.main.from;
-      const to = pos ?? state.selection.main.to;
-      const before = from > state.doc.lineAt(from).from ? "\n\n" : "";
-      const after = to < state.doc.lineAt(to).to ? "\n\n" : "";
+      const { main } = state.selection;
+      const place = insteadOfTop(state, pos ?? main.from, pos ?? main.to);
+      const from = place?.from ?? pos ?? main.from;
+      const to = place?.to ?? pos ?? main.to;
+      const before = place?.before ?? (from > state.doc.lineAt(from).from ? "\n\n" : "");
+      const after = place?.after ?? (to < state.doc.lineAt(to).to ? "\n\n" : "");
       const insert = `${before}${text}${after}`;
       view.dispatch(
         {

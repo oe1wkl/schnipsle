@@ -1158,7 +1158,8 @@ button.danger {
   }
 }
 
-/* The quick entry panel (ADR-0064 rule 6), a window of its own. */
+/* The quick entry form (ADR-0064 rule 6), in the Mac's panel and the iPhone's
+   sheet. */
 .qe {
   flex: 1;
   min-height: 0;
@@ -1275,6 +1276,66 @@ button.danger {
 }
 .qe-where {
   margin: 0;
+}
+/* The quick entry sheet on the iPhone and iPad: at the top, as high as the room
+   above the on-screen keyboard allows (quick-sheet.ts). */
+.quick-sheet {
+  position: fixed;
+  /* iOS moves the page up for a field near the keyboard: --sheet-top is how far. */
+  top: calc(env(safe-area-inset-top) + var(--sheet-top, 0px));
+  bottom: auto;
+  width: min(600px, 100vw);
+  max-width: none;
+  max-height: calc(var(--sheet-room, 100vh) - env(safe-area-inset-top));
+  height: 520px;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+}
+.quick-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.quick-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 4px; /* room for the focus ring */
+}
+.quick-sheet-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+/* Has the focus when a link opens the sheet, so that no field or button does. */
+.quick-sheet-head h2:focus-visible {
+  outline: none;
+}
+.quick-sheet-form {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.quick-sheet .qe {
+  flex: 1 0 auto;
+  padding-top: 8px;
+}
+.quick-sheet .qe input[type="text"],
+.quick-sheet .qe input[type="url"],
+.quick-sheet .qe textarea {
+  font-size: 16px; /* smaller text makes iOS zoom in */
+}
+/* Big enough to hit with a finger. */
+.quick-sheet .qe-drop button,
+.quick-sheet .qe-remove {
+  min-width: 40px;
+  min-height: 40px;
+}
+.quick-sheet .qe-drop-hint {
+  display: none;
 }
 .qe-save:not(:disabled) {
   background: var(--accent);

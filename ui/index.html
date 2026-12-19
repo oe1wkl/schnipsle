@@ -350,6 +350,15 @@
       </form>
     </dialog>
 
+    <!-- Quick entry on the iPhone and iPad; its form is ui/src/entry-form.html. -->
+    <dialog id="quick-sheet" class="quick-sheet" aria-labelledby="quick-sheet-title">
+      <header class="quick-sheet-head">
+        <h2 id="quick-sheet-title" tabindex="-1" autofocus data-text="quickEntry.sheetTitle"></h2>
+        <button id="quick-sheet-close" type="button" data-text="quickEntry.close"></button>
+      </header>
+      <div id="quick-sheet-form" class="quick-sheet-form"></div>
+    </dialog>
+
     <dialog id="folder-dialog" aria-labelledby="folder-dialog-title">
       <form id="folder-form" class="folder-form" novalidate>
         <h2 id="folder-dialog-title" data-text="folder.title"></h2>

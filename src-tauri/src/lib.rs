@@ -13,7 +13,6 @@ mod importing;
 mod indexing;
 mod manual;
 mod measuring;
-#[cfg(desktop)]
 mod quick_entry;
 mod retagging;
 mod settings;
@@ -266,7 +265,7 @@ fn remember(app: &tauri::AppHandle, state: &AppState, vault: Vault) -> CmdResult
     *state.vault.lock().map_err(CommandError::other)? = Some(vault);
     // An open quick entry panel shows where Save writes, and its inbox tag.
     #[cfg(desktop)]
-    let _ = tauri::Emitter::emit_to(app, quick_entry::LABEL, "quick-entry-vault", ());
+    let _ = tauri::Emitter::emit_to(app, quick_entry::panel::LABEL, "quick-entry-vault", ());
     Ok(info)
 }
 
@@ -1028,7 +1027,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             )?,
             &MenuItem::with_id(
                 app,
-                quick_entry::MENU_ID,
+                quick_entry::panel::MENU_ID,
                 text.quick_entry,
                 true,
                 None::<&str>,
@@ -1145,8 +1144,8 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "check-updates"
     ) {
         let _ = app.emit("menu", id);
-    } else if id == quick_entry::MENU_ID {
-        quick_entry::show(app);
+    } else if id == quick_entry::panel::MENU_ID {
+        quick_entry::panel::show(app);
     } else if id == "quit" && closing::may_close(app) {
         app.exit(0);
     }
@@ -1226,19 +1225,21 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(AppState::default())
         .manage(closing::Closing::default())
+        .manage(quick_entry::WaitingLink::default())
         .plugin(tauri_plugin_vault_access::init());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(quick_entry::shortcut_plugin())
+        .plugin(quick_entry::panel::shortcut_plugin())
         .manage(updating::Updates::default())
-        .manage(quick_entry::QuickEntry::default())
+        .manage(quick_entry::panel::PanelShortcut::default())
         .setup(|app| {
             install_menu(app)?;
             #[cfg(target_os = "macos")]
             closing::hold_back_terminate(app.handle());
-            quick_entry::setup(app.handle());
+            quick_entry::tidy(app.handle());
+            quick_entry::panel::setup(app.handle());
             #[cfg(target_os = "macos")]
             capturing::serve(app.handle());
             // A link's panel gives the front back to the app the user was
@@ -1252,8 +1253,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Closing the quick entry panel only hides it; closing the main
             // window quits, once the open note is saved.
-            if window.label() == quick_entry::LABEL {
-                quick_entry::window_event(window, event);
+            if window.label() == quick_entry::panel::LABEL {
+                quick_entry::panel::window_event(window, event);
             } else if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && !closing::may_close(tauri::Manager::app_handle(window))
             {
@@ -1263,6 +1264,11 @@ pub fn run() {
     // The quick entry panel is an NSPanel on the Mac (ADR-0064 rule 6).
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
+    #[cfg(mobile)]
+    let builder = builder.setup(|app| {
+        quick_entry::tidy(app.handle());
+        Ok(())
+    });
     builder
         .invoke_handler(tauri::generate_handler![
             closing::quit_heard,
@@ -1362,24 +1368,18 @@ pub fn run() {
             measuring::ui_started,
             measuring::ui_measured,
             measuring::diagnostics,
-            #[cfg(desktop)]
             quick_entry::quick_entry_state,
-            #[cfg(desktop)]
+            quick_entry::quick_entry_link_waits,
             quick_entry::keep_quick_entry,
-            #[cfg(desktop)]
             quick_entry::discard_quick_entry,
-            #[cfg(desktop)]
             quick_entry::stage_quick_entry_file,
-            #[cfg(desktop)]
             quick_entry::unstage_quick_entry_file,
-            #[cfg(desktop)]
             quick_entry::read_quick_entry_file,
             #[cfg(desktop)]
-            quick_entry::pick_quick_entry_files,
-            #[cfg(desktop)]
+            quick_entry::panel::pick_quick_entry_files,
             quick_entry::save_quick_entry,
             #[cfg(desktop)]
-            quick_entry::close_quick_entry,
+            quick_entry::panel::close_quick_entry,
             #[cfg(desktop)]
             updating::updates_if_due,
             #[cfg(desktop)]
@@ -1401,9 +1401,9 @@ pub fn run() {
     reason = "the signature `App::run` asks for"
 )]
 fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    // Files dropped on the Dock icon or opened with the app, and
-    // schnipsle://new links (ADR-0064 rules 3 and 8).
-    #[cfg(target_os = "macos")]
+    // schnipsle://new links, and on the Mac files dropped on the Dock icon or
+    // opened with the app (ADR-0064 rules 3 and 8).
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     if let tauri::RunEvent::Opened { urls } = &event {
         let (links, files): (Vec<_>, Vec<_>) = urls
             .iter()
@@ -1411,10 +1411,14 @@ fn on_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
         for link in links {
             quick_entry::link(app, link.as_str());
         }
+        // The iPhone's app declares no kinds of files, so it gets none.
+        #[cfg(target_os = "macos")]
         capturing::given(
             app,
             files.iter().filter_map(|u| u.to_file_path().ok()).collect(),
         );
+        #[cfg(target_os = "ios")]
+        let _ = files;
     }
     #[cfg(desktop)]
     if let tauri::RunEvent::ExitRequested { api, .. } = event

@@ -1,0 +1,70 @@
+<!-- The quick entry form (ADR-0064 rule 6), put into the Mac's panel window and
+     the iPhone's sheet by entry-form.ts. It holds no text of its own
+     (ADR-0041), see ui/quick-entry.html. -->
+<form id="qe-form" class="qe" novalidate>
+  <input
+    id="qe-title"
+    class="qe-title"
+    type="text"
+    autocomplete="off"
+    data-label="quickEntry.titleLabel"
+    data-placeholder="quickEntry.titlePlaceholder"
+  />
+  <input
+    id="qe-url"
+    class="qe-url"
+    type="url"
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+    data-label="quickEntry.urlLabel"
+    hidden
+  />
+  <textarea
+    id="qe-text"
+    class="qe-text"
+    data-label="quickEntry.textLabel"
+    data-placeholder="quickEntry.textPlaceholder"
+  ></textarea>
+  <label class="qe-tags">
+    <span data-text="quickEntry.tags"></span>
+    <input id="qe-tags" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
+  </label>
+  <section class="qe-files" data-label="quickEntry.files">
+    <ul id="qe-file-list" class="qe-file-list"></ul>
+    <div class="qe-drop">
+      <span class="muted qe-drop-hint" data-text="quickEntry.drop"></span>
+      <button id="qe-add" type="button" data-text="quickEntry.addFiles"></button>
+      <input id="qe-pick" type="file" multiple hidden />
+    </div>
+  </section>
+  <p id="qe-where" class="muted qe-where"></p>
+  <p id="qe-error" class="folder-error" role="alert" hidden></p>
+  <div
+    id="qe-confirm"
+    class="folder-confirm"
+    role="alertdialog"
+    aria-labelledby="qe-confirm-text"
+    hidden
+  >
+    <span id="qe-confirm-text" data-text="quickEntry.discardAsk"></span>
+    <button
+      id="qe-confirm-yes"
+      type="button"
+      class="danger"
+      data-text="quickEntry.discardYes"
+    ></button>
+    <button id="qe-confirm-no" type="button" data-text="quickEntry.discardNo"></button>
+  </div>
+  <div class="folder-buttons">
+    <button id="qe-discard" type="button" data-text="quickEntry.discard"></button>
+    <span class="spacer"></span>
+    <button
+      id="qe-save"
+      type="submit"
+      class="qe-save"
+      data-text="quickEntry.save"
+      data-title="quickEntry.saveTitle"
+    ></button>
+  </div>
+</form>
