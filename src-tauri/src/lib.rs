@@ -1370,6 +1370,7 @@ pub fn run() {
             measuring::diagnostics,
             quick_entry::quick_entry_state,
             quick_entry::quick_entry_link_waits,
+            quick_entry::quick_entry_link_done,
             quick_entry::keep_quick_entry,
             quick_entry::discard_quick_entry,
             quick_entry::stage_quick_entry_file,

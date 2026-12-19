@@ -130,6 +130,8 @@ export function createEntryForm(
   // is written after it. Save and Discard hold it back while they run.
   let keeping: Promise<void> | null = null;
   let dirty = false;
+  /** The last write worked. */
+  let kept = false;
   /** Nothing is kept: the entry is not read yet, or Save or Discard runs. */
   let held = true;
 
@@ -142,7 +144,9 @@ export function createEntryForm(
         dirty = false;
         try {
           await invoke("keep_quick_entry", { draft: draft() });
+          kept = true;
         } catch (e) {
+          kept = false;
           showError(t.quickEntry.notKept(asError(e).message));
         }
       }
@@ -368,7 +372,7 @@ export function createEntryForm(
       tags.value = state.newTags;
     }
     newTags = state.newTags;
-    if (state.link) takeLink(state.link);
+    if (state.link && state.linkNumber !== null) void takeLink(state.link, state.linkNumber);
     writable = state.vault !== null && state.readOnly === null;
     if (state.vault === null) where.textContent = t.quickEntry.noVault;
     else if (state.readOnly !== null) where.textContent = t.quickEntry.readOnly(state.readOnly);
@@ -377,11 +381,20 @@ export function createEntryForm(
   }
 
   /** Fills in an empty panel with what a link brought; an entry not saved yet stays. */
-  function takeLink(link: NewLink): void {
-    if (hasContent()) {
+  async function takeLink(link: NewLink, number: number): Promise<void> {
+    const same = title.value === link.title && text.value === link.text && url.value === link.url;
+    if (hasContent() && !same) {
       showError(t.quickEntry.linkNotTaken);
-      return;
+    } else {
+      if (!hasContent()) fillIn(link);
+      // The link waits until the entry is kept: a page loaded anew before that asks for it again.
+      await keeping;
+      if (!kept) return;
     }
+    await invoke("quick_entry_link_done", { number });
+  }
+
+  function fillIn(link: NewLink): void {
     title.value = link.title;
     text.value = link.text;
     url.value = link.url;

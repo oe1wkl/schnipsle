@@ -103,5 +103,5 @@ Some of the ways in take content from other programs, and one of them, a link, c
   - The manual gives a bookmarklet that opens the link with the page's title, its address and the selected text.
 - 2026-12-19, when the iPhone's form was built:
   - The sheet (rule 8) lies over the app's main page, as no app can open a window over others on the iPhone and iPad. Its form is the Mac panel's, with the same code for the draft, the files and Save. It also opens from New's menu, as **Quick Entry…**, because closing it keeps what it holds, as on the Mac (rule 6), and that needs a way back to it without a link.
-  - The scheme is declared with `CFBundleURLTypes` in `Info.ios.plist` and taken in `RunEvent::Opened`, as on the Mac, without the deep-link plugin. A link that starts the app waits until the vault is open.
+  - The scheme is declared with `CFBundleURLTypes` in `Info.ios.plist` and taken in `RunEvent::Opened`, as on the Mac, without the deep-link plugin. A link that starts the app waits until the vault is open. On both, a link waits until the form has kept what it brought, or refused it, so a page loaded anew in between does not lose it; a sheet that was open then opens again.
   - After Save the sheet closes and the app stays in front: iOS lets no app hand the front back. Its own button at the top left of the screen leads back to the app the link came from.
