@@ -2,7 +2,7 @@
 //! Quick capture (ADR-0064) as commands: New Note from Clipboard (the Mac
 //! and the iPhone), files given to the app (dropped on its Dock icon, opened
 //! with it), files dropped on the note list, and on the Mac the service "New
-//! Schnipsle Note" (rule 7).
+//! Schnipsle Note" (rule 7); and what the share extension left (rule 9).
 //! Each way in only collects what to capture; `schnipsle_core::capture`
 //! writes the notes.
 //!
@@ -429,6 +429,74 @@ pub async fn discard_given_files(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(())
 }
 
+/// The app group the app has in common with its share extension. The Mac's is
+/// named after the team, as such a group needs no provisioning profile there.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const APP_GROUP: &str = if cfg!(target_os = "ios") {
+    IPHONE_GROUP
+} else {
+    MAC_GROUP
+};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const IPHONE_GROUP: &str = "group.cc.kraml.schnipsle";
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const MAC_GROUP: &str = "F44LJ6Y4F9.cc.kraml.schnipsle";
+
+/// The folder in it where the extension leaves what was shared.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const SHARED_INBOX: &str = "shared";
+
+/// Makes what the share extension left into notes, in the order shared
+/// (ADR-0064 rule 9). What cannot be made into a note stays for the next
+/// time, and the report says why. Does nothing in an app signed without the
+/// app group, as `pnpm tauri dev` makes it on the Mac.
+#[tauri::command]
+pub async fn capture_shared(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<CaptureReport> {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    {
+        use schnipsle_core::shared;
+
+        // A page loaded anew may ask while its predecessor's call still runs;
+        // the same entry must not be made into a note twice.
+        static FILING: Mutex<()> = Mutex::new(());
+        let Some(group) = schnipsle_apple::group_folder(APP_GROUP) else {
+            return Ok(CaptureReport::default());
+        };
+        let inbox = group.join(SHARED_INBOX);
+        with_vault(&state, |vault| {
+            let _filing = FILING
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut report = CaptureReport::default();
+            for entry in shared::waiting(&inbox).map_err(CommandError::other)? {
+                let filed = vault.file_shared(&entry);
+                for captured in filed.notes {
+                    report.notes.push(record(&state, vault, captured));
+                }
+                if let Some((name, e)) = filed.failed {
+                    report.failed.push(Failure {
+                        name,
+                        message: CommandError::from(e).message,
+                    });
+                }
+            }
+            if let Err(e) = shared::tidy(&inbox) {
+                eprintln!("leftovers of the share extension not removed: {e}");
+            }
+            read_texts(&app, &state, vault, &report);
+            Ok(report)
+        })
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    {
+        let _ = (app, state);
+        Ok(CaptureReport::default())
+    }
+}
+
 /// Makes one file dropped on the note list into a document note. The body is
 /// the file's bytes; the headers `x-name` (its name, percent-encoded) and
 /// `x-modified` (its date in ms since the epoch, if known).
@@ -464,6 +532,53 @@ pub async fn capture_dropped_file(
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_share_extension_and_the_app_use_the_same_inbox() {
+        let swift = include_str!("../gen/apple/SchnipsleShare/SharedEntry.swift");
+        for (group, entitlements) in [
+            (
+                IPHONE_GROUP,
+                [
+                    include_str!("../gen/apple/schnipsle_iOS/schnipsle_iOS.entitlements"),
+                    include_str!("../gen/apple/SchnipsleShare/SchnipsleShare.entitlements"),
+                ],
+            ),
+            (
+                MAC_GROUP,
+                [
+                    include_str!("../Entitlements.plist"),
+                    include_str!("../macos/SchnipsleShare/SchnipsleShare.entitlements"),
+                ],
+            ),
+        ] {
+            assert!(swift.contains(&format!("\"{group}\"")), "{group}");
+            for file in entitlements {
+                assert!(
+                    file.contains(&format!("<string>{group}</string>")),
+                    "{group}"
+                );
+            }
+        }
+        assert!(swift.contains(&format!("\"{SHARED_INBOX}\"")));
+    }
+
+    /// What follows `<key>NSExtensionActivationRule</key>`, its spaces removed.
+    fn activation_rule(plist: &str) -> String {
+        let (_, rule) = plist
+            .split_once("<key>NSExtensionActivationRule</key>")
+            .unwrap();
+        let (rule, _) = rule.split_once("</dict>").unwrap();
+        rule.split_whitespace().collect()
+    }
+
+    #[test]
+    fn both_share_extensions_take_the_same_things() {
+        assert_eq!(
+            activation_rule(include_str!("../macos/SchnipsleShare/Info.plist")),
+            activation_rule(include_str!("../gen/apple/SchnipsleShare/Info.plist")),
+        );
+    }
 
     #[test]
     fn info_plist_declares_the_services_the_provider_answers() {

@@ -20,7 +20,38 @@
 		C0E167A17C79BE49D2C9D0FA /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 68F74EB56ECFC04943016678 /* WebKit.framework */; };
 		CE5546897C39F5D34832C253 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 229B71B97FBF1AA84AC0ED68 /* CoreGraphics.framework */; };
 		FC27EACEECBDABAFC91EB2C0 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 9C14F89C69B047BB8FC52407 /* LaunchScreen.storyboard */; };
+		2B3F0CA816D097171AE3D1A8 /* SharedEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85EB072CD4E7615B1C252270 /* SharedEntry.swift */; };
+		5F6D1EC59B9F98FEEAACA933 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51939D0528FE8D3FD167317 /* ShareViewController.swift */; };
+		759711AFE18420DC565B71D1 /* SharedItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2237C7EC5B410077D6854B8E /* SharedItems.swift */; };
+		7C158F732D5CAE9C090768AE /* SharePage.js in Resources */ = {isa = PBXBuildFile; fileRef = 7158DA5EF70DA8F34A8F1189 /* SharePage.js */; };
+		7E6ECB6C9A09F95103D54D8E /* TagNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D775FAAEAF7DBF3DFBF4FA9 /* TagNames.swift */; };
+		93DCC7872507CA8EEE001C8F /* ShareForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8051A7118630708DC06F94B6 /* ShareForm.swift */; };
+		CF5ECA9543A5B2ADE0510495 /* SchnipsleShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 10A9CB3AB67F565F68DA1CE3 /* SchnipsleShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0F8EB97144A6BAAA24801E82 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EA6C86FB2DA3DB30F40955A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 624031023C22EBD0459E5DD6;
+			remoteInfo = SchnipsleShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		85F703828906DDE1DE2FE4B0 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				CF5ECA9543A5B2ADE0510495 /* SchnipsleShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		1301B093A743FC03C0AF66DC /* lib.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = lib.rs; sourceTree = "<group>"; };
@@ -43,6 +74,15 @@
 		E369380ABB34358640D2C7EB /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		EAD12D6B7FF9DA780A6C783B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		ECEF2910A4552DD9680BD7AF /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		062D492C427E6F3B6D188C88 /* SchnipsleShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SchnipsleShare.entitlements; sourceTree = "<group>"; };
+		10A9CB3AB67F565F68DA1CE3 /* SchnipsleShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SchnipsleShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2237C7EC5B410077D6854B8E /* SharedItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItems.swift; sourceTree = "<group>"; };
+		5D775FAAEAF7DBF3DFBF4FA9 /* TagNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagNames.swift; sourceTree = "<group>"; };
+		7158DA5EF70DA8F34A8F1189 /* SharePage.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = SharePage.js; sourceTree = "<group>"; };
+		8051A7118630708DC06F94B6 /* ShareForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareForm.swift; sourceTree = "<group>"; };
+		85EB072CD4E7615B1C252270 /* SharedEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedEntry.swift; sourceTree = "<group>"; };
+		87AA3A55BDCDFA580DA19BA6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F51939D0528FE8D3FD167317 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -118,6 +158,7 @@
 		8702E2EA1D4EF3325FB9F21E /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				10A9CB3AB67F565F68DA1CE3 /* SchnipsleShare.appex */,
 				CCD956E4F33EF7BCA1F472AA /* Schnipsle.app */,
 			);
 			name = Products;
@@ -143,6 +184,7 @@
 		BCF1DD3EEBBF49CE413EF770 = {
 			isa = PBXGroup;
 			children = (
+				15456E11937CD0407187EF34 /* SchnipsleShare */,
 				ECEF2910A4552DD9680BD7AF /* assets */,
 				EAD12D6B7FF9DA780A6C783B /* Assets.xcassets */,
 				9C14F89C69B047BB8FC52407 /* LaunchScreen.storyboard */,
@@ -153,6 +195,21 @@
 				377BC3EE61D348228283A0CE /* Frameworks */,
 				8702E2EA1D4EF3325FB9F21E /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		15456E11937CD0407187EF34 /* SchnipsleShare */ = {
+			isa = PBXGroup;
+			children = (
+				87AA3A55BDCDFA580DA19BA6 /* Info.plist */,
+				062D492C427E6F3B6D188C88 /* SchnipsleShare.entitlements */,
+				85EB072CD4E7615B1C252270 /* SharedEntry.swift */,
+				2237C7EC5B410077D6854B8E /* SharedItems.swift */,
+				8051A7118630708DC06F94B6 /* ShareForm.swift */,
+				7158DA5EF70DA8F34A8F1189 /* SharePage.js */,
+				F51939D0528FE8D3FD167317 /* ShareViewController.swift */,
+				5D775FAAEAF7DBF3DFBF4FA9 /* TagNames.swift */,
+			);
+			path = SchnipsleShare;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -166,10 +223,12 @@
 				AB0AA0C08F69A46D2E750A02 /* Sources */,
 				4230787AF0EC8A1B2ED4F115 /* Resources */,
 				0FD3305C1F782EC22E193310 /* Frameworks */,
+				85F703828906DDE1DE2FE4B0 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AE3EF6199BBC9065FF4EA122 /* PBXTargetDependency */,
 			);
 			name = schnipsle_iOS;
 			packageProductDependencies = (
@@ -177,6 +236,24 @@
 			productName = schnipsle_iOS;
 			productReference = CCD956E4F33EF7BCA1F472AA /* Schnipsle.app */;
 			productType = "com.apple.product-type.application";
+		};
+		624031023C22EBD0459E5DD6 /* SchnipsleShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DF347E44D23C399FA5EACC95 /* Build configuration list for PBXNativeTarget "SchnipsleShare" */;
+			buildPhases = (
+				FAB008BF8DB5EC2C8FA7B6D5 /* Sources */,
+				469C165531D3A98F2FE3F135 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SchnipsleShare;
+			packageProductDependencies = (
+			);
+			productName = SchnipsleShare;
+			productReference = 10A9CB3AB67F565F68DA1CE3 /* SchnipsleShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -201,6 +278,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				624031023C22EBD0459E5DD6 /* SchnipsleShare */,
 				53291F22A18D69B041E225C7 /* schnipsle_iOS */,
 			);
 		};
@@ -215,6 +293,14 @@
 				FC27EACEECBDABAFC91EB2C0 /* LaunchScreen.storyboard in Resources */,
 				6679C94A5AD61766CE4A9846 /* assets in Resources */,
 				B7E1A0C25D3F48E69A1C0D47 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		469C165531D3A98F2FE3F135 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7C158F732D5CAE9C090768AE /* SharePage.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -253,7 +339,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FAB008BF8DB5EC2C8FA7B6D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				93DCC7872507CA8EEE001C8F /* ShareForm.swift in Sources */,
+				5F6D1EC59B9F98FEEAACA933 /* ShareViewController.swift in Sources */,
+				2B3F0CA816D097171AE3D1A8 /* SharedEntry.swift in Sources */,
+				759711AFE18420DC565B71D1 /* SharedItems.swift in Sources */,
+				7E6ECB6C9A09F95103D54D8E /* TagNames.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AE3EF6199BBC9065FF4EA122 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 624031023C22EBD0459E5DD6 /* SchnipsleShare */;
+			targetProxy = 0F8EB97144A6BAAA24801E82 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5165108B21DD806F207C29C7 /* release */ = {
@@ -459,6 +565,52 @@
 			};
 			name = release;
 		};
+		6643DB2A925D8266229A61E1 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = SchnipsleShare/SchnipsleShare.entitlements;
+				DEVELOPMENT_TEAM = "F44LJ6Y4F9";
+				INFOPLIST_FILE = SchnipsleShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.kraml.schnipsle.share;
+				PRODUCT_NAME = SchnipsleShare;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
+		9DB38D17BA1B0C1EAF6B6184 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = SchnipsleShare/SchnipsleShare.entitlements;
+				DEVELOPMENT_TEAM = "F44LJ6Y4F9";
+				INFOPLIST_FILE = SchnipsleShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cc.kraml.schnipsle.share;
+				PRODUCT_NAME = SchnipsleShare;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -476,6 +628,15 @@
 			buildConfigurations = (
 				7A0F5BC3CE284C84E5965C4C /* debug */,
 				E2A7586FE60F59268DE0D010 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		DF347E44D23C399FA5EACC95 /* Build configuration list for PBXNativeTarget "SchnipsleShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9DB38D17BA1B0C1EAF6B6184 /* debug */,
+				6643DB2A925D8266229A61E1 /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;

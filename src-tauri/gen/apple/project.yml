@@ -70,6 +70,7 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - target: SchnipsleShare
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -86,3 +87,44 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  # "Schnipsle" in the share sheet (ADR-0064 rule 9). Its name must not contain
+  # "_iOS": the Tauri CLI signs the first target that does as the app.
+  SchnipsleShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SchnipsleShare
+        excludes: ["*.js"]
+      - path: SchnipsleShare/SharePage.js
+        buildPhase: resources
+    info:
+      path: SchnipsleShare/Info.plist
+      properties:
+        CFBundleDisplayName: Schnipsle
+        CFBundleShortVersionString: 0.9.5
+        CFBundleVersion: "0.9.5"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionJavaScriptPreprocessingFile: SharePage
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 50
+              NSExtensionActivationSupportsMovieWithMaxCount: 10
+              NSExtensionActivationSupportsFileWithMaxCount: 50
+    entitlements:
+      path: SchnipsleShare/SchnipsleShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.cc.kraml.schnipsle]
+    settings:
+      base:
+        PRODUCT_NAME: SchnipsleShare
+        PRODUCT_BUNDLE_IDENTIFIER: cc.kraml.schnipsle.share
+        APPLICATION_EXTENSION_API_ONLY: true
+        ARCHS: [arm64]
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"

@@ -11,5 +11,10 @@
 	<!-- Import from Apple Notes asks Notes for note dates and folders (ADR-0019); see NSAppleEventsUsageDescription in Info.macos.plist. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- The folder shared with the share extension (ADR-0064 rule 9). Its name starts with the team, so no provisioning profile is needed. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>F44LJ6Y4F9.cc.kraml.schnipsle</string>
+	</array>
 </dict>
 </plist>

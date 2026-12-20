@@ -72,13 +72,33 @@ jobs:
           printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/keys/AuthKey.p8" >> "$GITHUB_ENV"
 
-      # Tauri imports the certificate into a keychain of its own, signs the app
-      # with the hardened runtime, has it notarized and staples it, then makes
-      # the DMG (signed) and the update archive (signed with the update key).
-      - name: Build, sign and notarize the app
+      # In a keychain of the job, as both Tauri and scripts/mac-share.sh sign with it.
+      - name: Developer ID certificate in a keychain
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 -d > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -f pkcs12 \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # Lets codesign use the key without asking.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain" | grep -qF "$APPLE_SIGNING_IDENTITY"
+
+      # Tauri first runs scripts/mac-share.sh, which builds and signs the share
+      # extension. It then signs the app around it with the hardened runtime, has
+      # it notarized and staples it, and makes the DMG (signed) and the update
+      # archive (signed with the update key).
+      - name: Build, sign and notarize the app
+        env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -113,6 +133,16 @@ jobs:
           codesign --display --verbose=2 "$app" 2>&1 | grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime'
           codesign --display --entitlements - --xml "$app" | grep -q "com.apple.security.automation.apple-events"
           plutil -extract NSAppleEventsUsageDescription raw "$app/Contents/Info.plist"
+          # The share extension: the app's version, the team's signature, the sandbox,
+          # and the app group both must have.
+          share="$app/Contents/PlugIns/SchnipsleShare.appex"
+          test "$(plutil -extract CFBundleShortVersionString raw "$share/Contents/Info.plist")" = "$VERSION"
+          codesign --verify --strict --verbose=2 "$share"
+          codesign --display --verbose=2 "$share" 2>&1 | grep -q "TeamIdentifier=$APPLE_TEAM_ID"
+          codesign --display --entitlements - --xml "$share" | grep -q "com.apple.security.app-sandbox"
+          for code in "$app" "$share"; do
+            codesign --display --entitlements - --xml "$code" | grep -q "<string>$APPLE_TEAM_ID.cc.kraml.schnipsle</string>"
+          done
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$dmg"
@@ -147,9 +177,11 @@ jobs:
             "$RUNNER_TEMP/latest.json" \
             ui/public/third-party-licences.html
 
-      - name: Remove the API key
+      - name: Remove the API key and the keychain
         if: always()
-        run: rm -rf "$RUNNER_TEMP/keys"
+        run: |
+          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
   iphone:
     name: iPhone app to TestFlight
@@ -203,6 +235,25 @@ jobs:
           printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$APPLE_API_KEY.p8"
           echo "API_PRIVATE_KEYS_DIR=$RUNNER_TEMP/keys" >> "$GITHUB_ENV"
 
+      # The share extension has a bundle ID of its own, so it needs a profile of
+      # its own, which Tauri does not know of (ADR-0064 rule 9).
+      - name: Profile and build number of the share extension
+        env:
+          IOS_SHARE_MOBILE_PROVISION: ${{ secrets.IOS_SHARE_MOBILE_PROVISION }}
+        run: |
+          if [ -z "$IOS_SHARE_MOBILE_PROVISION" ]; then
+            echo "::error::The secret IOS_SHARE_MOBILE_PROVISION is missing (docs/dev-setup.md §11.1)"
+            exit 1
+          fi
+          profile="$RUNNER_TEMP/share.mobileprovision"
+          printf '%s' "$IOS_SHARE_MOBILE_PROVISION" | base64 -d > "$profile"
+          security cms -D -i "$profile" > "$RUNNER_TEMP/share.plist"
+          uuid="$(plutil -extract UUID raw "$RUNNER_TEMP/share.plist")"
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          cp "$profile" "$profiles/$uuid.mobileprovision"
+          node scripts/ios-share-signing.mjs --profile "$uuid" --build "$BUILD"
+
       # Tauri imports the Apple Distribution certificate into a keychain of its
       # own, installs the App Store profile and signs with both.
       - name: Build and sign the app for the App Store
@@ -232,6 +283,16 @@ jobs:
           grep -q "iCloud.cc.kraml.schnipsle" "$RUNNER_TEMP/entitlements.plist"
           # A development build would use the iCloud container of the development environment.
           test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.icloud-container-environment" "$RUNNER_TEMP/entitlements.plist")" = "Production"
+          # The share extension, and the app group both must have.
+          share="$app/PlugIns/SchnipsleShare.appex"
+          test "$(plutil -extract CFBundleShortVersionString raw "$share/Info.plist")" = "$VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$share/Info.plist")" = "$BUILD"
+          codesign --verify --strict --verbose=2 "$share"
+          codesign --display --verbose=2 "$share" 2>&1 | grep -q "Authority=Apple Distribution"
+          codesign --display --entitlements - --xml "$share" > "$RUNNER_TEMP/share-entitlements.plist"
+          for file in entitlements share-entitlements; do
+            test "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.application-groups:0" "$RUNNER_TEMP/$file.plist")" = "group.cc.kraml.schnipsle"
+          done
 
       - name: Validate and upload to App Store Connect
         env:

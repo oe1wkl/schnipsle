@@ -76,3 +76,9 @@ Some facts bear on how it reaches testers and the store:
   - `docs/dev-setup.md` §11: the owner's setup (App ID, certificate, profile, App Store Connect record, secrets) and the steps of each TestFlight and App Store release.
   - The owner makes the store record, the privacy answers and the screenshots. The API key's Developer role was enough for the first upload.
   - CI runs clippy for iOS too, so the iPhone-only code is checked on every pull request.
+
+## Amendments
+
+- 2026-12-20, with the share extension (ADR-0064 rule 9):
+  - Rule 3: the extension has a bundle ID of its own, `cc.kraml.schnipsle.share`, so the owner makes a second App Store profile for it, kept as `IOS_SHARE_MOBILE_PROVISION`. The app's profile must have the app group `group.cc.kraml.schnipsle`, too. The Tauri CLI signs only the app's target, so `scripts/ios-share-signing.mjs` sets the extension's signing before the build. The job fails at once if the secret is missing.
+  - Rule 2: the same script gives the extension the app's build number, as the App Store wants both the same. The version is in the extension's `Info.plist` too, and `scripts/check-version.mjs` compares it.

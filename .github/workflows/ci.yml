@@ -89,6 +89,13 @@ jobs:
           IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-ios -- -D warnings
       - run: cargo test --workspace --locked
+      # The Swift of the share extensions (ADR-0064 rule 9): no other step builds it.
+      - name: Share extensions (Swift)
+        run: |
+          scripts/mac-share.sh
+          xcrun --sdk iphoneos swiftc -typecheck -parse-as-library -swift-version 5 \
+            -application-extension -warnings-as-errors -target arm64-apple-ios16.0 \
+            src-tauri/gen/apple/SchnipsleShare/*.swift
       # The app build last: the Rust checks need no Node.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7

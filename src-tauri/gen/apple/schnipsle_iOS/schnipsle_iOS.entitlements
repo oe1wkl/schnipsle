@@ -14,5 +14,9 @@
 	<array>
 		<string>iCloud.cc.kraml.schnipsle</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.cc.kraml.schnipsle</string>
+	</array>
 </dict>
 </plist>

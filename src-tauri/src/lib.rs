@@ -1311,6 +1311,7 @@ pub fn run() {
             capturing::discard_given_files,
             capturing::capture_served,
             capturing::discard_served,
+            capturing::capture_shared,
             capturing::capture_dropped_file,
             rename_after_edit,
             trash_note,

@@ -959,6 +959,10 @@ export const en = {
     failed: (list: string) => `Not made into notes: ${list}.`,
     failure: (name: string, message: string) => `${name} (${message})`,
     noneMade: "No notes made.",
+    /** Above the list, as the iPhone shows no status line there. */
+    sharedWaiting: (list: string) =>
+      `Shared to Schnipsle, but not yet made into notes: ${list}. ` +
+      "Nothing is lost: Schnipsle tries again each time you open it.",
     noVault: "Open a vault first; the files are kept until then.",
     servedNoVault: "Open a vault first; what Services sent is kept until then.",
   },

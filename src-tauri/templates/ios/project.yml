@@ -1,9 +1,10 @@
 # Xcode project template for `pnpm tauri ios init` (bundle.iOS.template in
 # tauri.conf.json). It is the template of Tauri CLI 2.12.2
-# (crates/tauri-cli/templates/mobile/ios/project.yml) with one change: the
+# (crates/tauri-cli/templates/mobile/ios/project.yml) with two changes: the
 # "Build Rust Code" script first sources scripts/hook-env.sh, because Xcode runs
-# build scripts without the shell's PATH (docs/spikes/ios-vault.md). After a
-# Tauri CLI update, take its new template and re-apply that change.
+# build scripts without the shell's PATH (docs/spikes/ios-vault.md); and the
+# share extension is a target of its own, SchnipsleShare, at the end. After a
+# Tauri CLI update, take its new template and re-apply both changes.
 name: {{app.name}}
 options:
   bundleIdPrefix: {{app.identifier}}
@@ -95,6 +96,7 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - target: SchnipsleShare
       - framework: {{ lib-output-file-name }}
         embed: false
       {{~#each ios-libraries}}
@@ -179,3 +181,44 @@ targets:
         discoveredDependencyFile: {{this.discovered-dependency-file}}{{/if}}
       {{~/each~}}
     {{~/if}}
+  # "Schnipsle" in the share sheet (ADR-0064 rule 9). Its name must not contain
+  # "_iOS": the Tauri CLI signs the first target that does as the app.
+  SchnipsleShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SchnipsleShare
+        excludes: ["*.js"]
+      - path: SchnipsleShare/SharePage.js
+        buildPhase: resources
+    info:
+      path: SchnipsleShare/Info.plist
+      properties:
+        CFBundleDisplayName: Schnipsle
+        CFBundleShortVersionString: {{apple.bundle-version-short}}
+        CFBundleVersion: "{{apple.bundle-version}}"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionJavaScriptPreprocessingFile: SharePage
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 50
+              NSExtensionActivationSupportsMovieWithMaxCount: 10
+              NSExtensionActivationSupportsFileWithMaxCount: 50
+    entitlements:
+      path: SchnipsleShare/SchnipsleShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.cc.kraml.schnipsle]
+    settings:
+      base:
+        PRODUCT_NAME: SchnipsleShare
+        PRODUCT_BUNDLE_IDENTIFIER: {{app.identifier}}.share
+        APPLICATION_EXTENSION_API_ONLY: true
+        ARCHS: [{{join ios-valid-archs}}]
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"

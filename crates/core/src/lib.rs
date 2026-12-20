@@ -36,6 +36,7 @@ pub mod retag;
 pub mod search;
 pub mod settings;
 pub mod settle;
+pub mod shared;
 pub mod smart_folders;
 pub mod stamp;
 pub mod strays;

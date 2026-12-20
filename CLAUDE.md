@@ -24,7 +24,9 @@ crates/apple/                    schnipsle-apple: NSFileCoordinator, NSFilePrese
 crates/import/, crates/export/   importer and exporter crates
 crates/tauri-plugin-vault-access iOS folder picker + security-scoped bookmark (Swift in ios/)
 src-tauri/                       Tauri 2 app shell: commands (lib.rs), platform glue (vault_location.rs)
-src-tauri/gen/apple/             generated Xcode project, committed and hand-patched (see below)
+src-tauri/gen/apple/             generated Xcode project, committed and hand-patched (see below);
+                                 SchnipsleShare/ is the share extension (Swift, ADR-0064 rule 9)
+src-tauri/macos/                 the Mac's share extension; scripts/mac-share.sh builds it
 ui/                              TypeScript front end (Vite), currently a spike UI
 docs/                            ADRs, format spec, design, setup, spikes
 tests/fixtures/                  golden files
