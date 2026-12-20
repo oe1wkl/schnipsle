@@ -555,6 +555,7 @@ export const en = {
     summary: (notes: number, tags: number) =>
       `${count(notes, "note changes", "notes change")} (${count(tags, "tag", "tags")}).`,
     folders: (n: number) => `${count(n, "smart folder changes", "smart folders change")}.`,
+    captureTag: (old: string, name: string) => `Captured notes get #${name} instead of #${old}.`,
     merge: (old: string, name: string) => `#${old} is merged into #${name}, which exists already.`,
     nothing: "Nothing to change: no note has this tag spelled otherwise.",
     more: (n: number) => `and ${String(n)} more`,
@@ -566,10 +567,12 @@ export const en = {
     noneRenamed: "No note was renamed.",
     noneUndone: "No note was changed back.",
     foldersChanged: (n: number) => `${count(n, "smart folder", "smart folders")} changed.`,
+    captureTagChanged: (name: string) => `Captured notes now get #${name}.`,
     leftAsIs: (n: number) =>
       `${count(n, "note was", "notes were")} left as ${forms(n, "it is", "they are")}:`,
     skipped: (title: string, reason: string) => `${title}: ${reason}`,
     foldersError: (message: string) => `Smart folders not changed: ${message}`,
+    captureTagError: (message: string) => `Tag of captured notes not changed: ${message}`,
     undoLast: (old: string, name: string) => `Undo the rename of #${old} to #${name}`,
     renamed: (old: string, name: string) => `#${old} renamed to #${name}.`,
     undone: (old: string) => `Rename of #${old} undone.`,

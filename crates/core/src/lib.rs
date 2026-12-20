@@ -62,8 +62,8 @@ pub use leftovers::Leftovers;
 pub use listing::{EntryKind, FileStat, FolderEntry, FolderLister, PlainLister};
 pub use names::{NewNote, slug};
 pub use retag::{
-    InvalidRename, PlannedFolder, PlannedNote, RetagOutcome, RetagPlan, RetagUndo, SkippedNote,
-    TagRename,
+    InvalidRename, PlannedFolder, PlannedNote, RenamedCaptureTag, RetagOutcome, RetagPlan,
+    RetagUndo, SkippedNote, TagRename,
 };
 pub use search::{SearchHit, SnippetPart};
 pub use settings::{

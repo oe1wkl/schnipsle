@@ -70,3 +70,11 @@ The edit touches many notes at once, possibly while sync or another device chang
   - Tauri commands.
   - In the sidebar: a Rename… button on tag folders, a dialog with the report, and Undo.
   - The manual's section on tags.
+
+## Amendments
+
+- 2026-12-20, a rename also changes the tag of captured notes (`capture_tag` in `settings.yaml`, §7, ADR-0064), which came after this decision. Without that, the next captured note brought the old tag back.
+  - **Rule:** if the tag in effect is the renamed one or one of its subtags, the setting is renamed as the tags are (rule 1). That includes the default `inbox`, which the file need not name. If the new tag is the default, the key is removed, as Settings does. A vault without such a tag keeps none.
+  - **Report (rule 5):** it says which tag captured notes get instead.
+  - **Undo (rule 7):** the setting gets the old tag back if it is still the renamed one; a tag chosen since is kept.
+  - A setting that cannot be written does not stop the rename; the result says so, as for smart folders.

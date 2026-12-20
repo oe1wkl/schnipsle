@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Renaming and merging tags (F-11, ADR-0040). The dialog asks for the new
 // name and shows, while it is typed, what would change: notes, smart folders,
-// and whether the tag is merged into one that exists. Nothing is written until
+// the tag of captured notes, and whether the tag is merged into one that exists. Nothing is written until
 // Rename is pressed; the result can be undone until the app quits, from this
 // dialog when it is opened again.
 import { invoke } from "@tauri-apps/api/core";
@@ -66,6 +66,7 @@ export function createRetag(options: {
     const parts: string[] = [];
     if (p.notes.length > 0) parts.push(t.retag.summary(p.notes.length, tags));
     if (p.folders.length > 0) parts.push(t.retag.folders(p.folders.length));
+    if (p.captureTag) parts.push(t.retag.captureTag(p.captureTag.old, p.captureTag.renamed));
     if (p.merge && parts.length > 0) parts.push(t.retag.merge(p.old, p.new));
     if (parts.length === 0) parts.push(t.retag.nothing);
     summary.textContent = parts.join(" ");
@@ -79,7 +80,7 @@ export function createRetag(options: {
     for (const s of p.skipped) items.push(item(t.retag.notRead(s.title, s.reason), true));
     list.replaceChildren(...items);
     report.hidden = false;
-    startButton.disabled = p.notes.length === 0 && p.folders.length === 0;
+    startButton.disabled = p.notes.length === 0 && p.folders.length === 0 && p.captureTag === null;
   };
 
   const showOutcome = (done: RetagOutcome, undo: boolean): void => {
@@ -91,11 +92,15 @@ export function createRetag(options: {
           : t.retag.noneRenamed,
     ];
     if (done.folders > 0) parts.push(t.retag.foldersChanged(done.folders));
+    if (done.captureTag !== null) parts.push(t.retag.captureTagChanged(done.captureTag));
     if (done.skipped.length > 0) parts.push(t.retag.leftAsIs(done.skipped.length));
     summary.textContent = parts.join(" ");
     const items = done.skipped.map((s) => item(t.retag.skipped(s.title, s.reason)));
     if (done.foldersError !== null) {
       items.push(item(t.retag.foldersError(done.foldersError)));
+    }
+    if (done.captureTagError !== null) {
+      items.push(item(t.retag.captureTagError(done.captureTagError)));
     }
     list.replaceChildren(...items);
     report.hidden = false;
@@ -169,7 +174,10 @@ export function createRetag(options: {
       try {
         await options.beforeChange();
         const done = await invoke<RetagOutcome>("rename_tag", { plan: p });
-        last = done.changed.length > 0 || done.folders > 0 ? { old: p.old, new: p.new } : null;
+        last =
+          done.changed.length > 0 || done.folders > 0 || done.captureTag !== null
+            ? { old: p.old, new: p.new }
+            : null;
         showOutcome(done, false);
         showDone();
         options.changed(p.old, p.new);

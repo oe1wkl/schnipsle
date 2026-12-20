@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-28T16:00:00+01:00
+modified: 2026-12-20T12:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -46,16 +46,16 @@ This manual has one example: every part of it has the tag `#schnipsle_manual`, a
 
 ## Renaming and merging tags
 
-✎ next to a tag renames it in every note that has it. Its subtags move along: renaming `#projects` to `#work` turns `#projects/house` into `#work/house`. Smart folders that search for it are changed too.
+✎ next to a tag renames it in every note that has it. Its subtags move along: renaming `#projects` to `#work` turns `#projects/house` into `#work/house`. Smart folders that search for it are changed too, and so is the [tag of captured notes](quick-capture.md), if it is the tag you rename or one of its subtags.
 
 Rename a tag to one that exists already, and the two are merged: the notes of both have the one tag afterwards.
 
-Before anything is written, the dialog shows how many notes and smart folders change, and which. Then:
+Before anything is written, the dialog shows how many notes and smart folders change, and which, and whether captured notes get another tag. Then:
 
 - Only tags change. A `#projects` in code, in a link's address or after `\` stays as it is.
 - Each note keeps its version from before in its history.
 - A note you changed after the dialog showed it, or on another device meanwhile, is left as it is, and the report names it.
-- **Undo** puts the notes back, as long as Schnipsle runs.
+- **Undo** puts the notes, the smart folders and the tag of captured notes back, as long as Schnipsle runs.
 
 To move a tag into another, rename it with the new parent in front: `#italy` renamed to `#travel/italy`. A tag cannot be moved into one of its own subtags.
 
