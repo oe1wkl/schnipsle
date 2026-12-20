@@ -4,12 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-20
+
+Quick entry comes to the Mac, iPhone and iPad, and other apps can send text, links and files to Schnipsle.
+
 ### Added
 
 - **The quick entry panel** (Mac): a small window over every other app, also one in full screen, for writing a note down without leaving what you are doing, with a title, text, tags and files. Open it with **File › Quick Entry…**, from the Dock icon's menu, or with a shortcut of your own that works in every app, chosen in **Settings › This Mac**. Text dragged from another app goes into the field it is dropped on, and files dropped on the panel, or a picture pasted with ⌘V, are linked in the note; pictures show small in the panel's list of files. **Save** (⌘Return) writes the note with the tag `#inbox`, which can be removed for one note; the app you were working in stays in front. Closing the panel or quitting keeps what it holds until you save it or click **Discard**.
 - **New Schnipsle Note in the Services menu** (Mac): select text in any app, or click a link with the right mouse button, and choose it from the context menu or the app's **Services** menu; or select files in the Finder and choose it from their context menu. The text becomes a note, with its page's address if it comes from Safari; a link a note with the address; each file a note of its own; all with the tag `#inbox`, at once and without a panel. Schnipsle comes to the front with the new note open.
 - **A bookmarklet and the `schnipsle://new` link** (Mac): a bookmarklet in Safari, Chrome or Firefox opens the quick entry panel filled in with the page's title, its address and the selected text; **Save** writes the note, and you are back in your browser. The manual's chapter Quick capture has the bookmarklet. Shortcuts, Alfred, Raycast or a script can open such a link too, with a title, text, an address and tags. A link never writes a note by itself, and never replaces an entry in the panel not yet saved.
-
 - **New Note from Clipboard on the iPhone and iPad**: **New** opens a small menu there, with **New Note** and **New Note from Clipboard**. The clipboard's pictures, a web address and text become a note with the tag `#inbox`, as on the Mac; text copied in Safari keeps its page's address. iOS asks once whether Schnipsle may paste from the other app.
 - **Quick Entry on the iPhone and iPad**: **New › Quick Entry…** opens a sheet with a title, text, tags and files, as the Mac's panel has. **Save** writes the note with the tag `#inbox`, which can be removed for one note; closing the sheet or leaving the app keeps what it holds until you save it or tap **Discard**. The `schnipsle://new` link and the bookmarklet work there too: they open the sheet filled in, and only **Save** writes the note.
 
