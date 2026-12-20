@@ -78,3 +78,4 @@ This folder records every significant architectural decision of the project, one
 | [0062](0062-pdf-pages-drawn-by-pdfkit.md) | PDF pages in notes, drawn by PDFKit and shown as pictures | Accepted | 2026-12-10 |
 | [0063](0063-the-text-of-documents-beside-the-attachment.md) | The text of documents, stored once beside the attachment | Accepted | 2026-12-11 |
 | [0064](0064-quick-capture.md) | Quick capture: one core function, several ways in, an inbox tag | Accepted | 2026-12-12 |
+| [0065](0065-removing-tags.md) | Removing a tag from notes | Accepted | 2026-12-19 |
