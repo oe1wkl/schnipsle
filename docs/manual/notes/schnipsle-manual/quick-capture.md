@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0AYVW01SZ37N5QK5V
 created: 2026-12-12T12:00:00+01:00
-modified: 2026-12-19T12:00:00+01:00
+modified: 2026-12-20T12:00:00+01:00
 ---
 
 # Quick capture
@@ -103,6 +103,6 @@ Any web page could open such a link, so a link only fills in the panel, or the f
 
 ## The tag of captured notes
 
-`#inbox` is the tag unless you choose another in [Settings](settings.md), under **This vault**, for example `Eingang`. Leave the field empty, and captured notes get no tag. The vault keeps the setting, so it is the same on all your devices.
+`#inbox` is the tag unless you choose another in [Settings](settings.md), under **This vault**, for example `Eingang`. Leave the field empty, and captured notes get no tag. The vault keeps the setting, so it is the same on all your devices. If you [rename the tag](tags-and-smart-folders.md), the setting changes with it.
 
 #schnipsle_manual

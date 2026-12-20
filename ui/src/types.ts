@@ -576,6 +576,8 @@ export interface RetagPlan {
   merge: boolean;
   notes: PlannedNote[];
   folders: PlannedFolder[];
+  /** The tag captured notes get, if it changes (ADR-0064). */
+  captureTag: { old: string; renamed: string } | null;
   skipped: SkippedNote[];
 }
 /** What a tag rename or its undo did (`rename_tag`, `undo_tag_rename`). */
@@ -584,6 +586,9 @@ export interface RetagOutcome {
   skipped: SkippedNote[];
   folders: number;
   foldersError: string | null;
+  /** The tag captured notes get now, if it changed. */
+  captureTag: string | null;
+  captureTagError: string | null;
 }
 /** What a measurement was about (src-tauri `measuring::Detail`); absent fields do not apply. */
 export interface MeasureDetail {

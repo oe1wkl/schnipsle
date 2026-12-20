@@ -4,7 +4,9 @@
 // IPC answers the rename commands for the tag `#Radio`. Every new name except
 // `funk` is a merge; a name with a space is refused, as the core refuses it.
 // Parameters: `?skipped` for notes changed meanwhile, `?folders` for smart
-// folders that cannot be changed, `?failed` for a rename that fails.
+// folders that cannot be changed, `?failed` for a rename that fails, `?capture`
+// if `#Radio` is the tag of captured notes, `?captureError` if that setting
+// cannot be changed.
 import type { RetagOutcome, RetagPlan } from "../types";
 
 const params = new URLSearchParams(location.search);
@@ -30,6 +32,10 @@ function plan(old: string, name: string): RetagPlan {
     folders: [
       { id: "1", name: "Open radio tasks", query: "#radio has:task", renamed: `#${name} has:task` },
     ],
+    captureTag:
+      (params.has("capture") || params.has("captureError")) && name !== old
+        ? { old, renamed: name }
+        : null,
     skipped: [],
   };
 }
@@ -63,6 +69,8 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
         })),
         folders: params.has("folders") ? 0 : p.folders.length,
         foldersError: params.has("folders") ? "smart-folders.yaml cannot be read: not YAML" : null,
+        captureTag: params.has("captureError") ? null : (p.captureTag?.renamed ?? null),
+        captureTagError: params.has("captureError") ? "settings.yaml cannot be written" : null,
       };
       return outcome;
     }
@@ -72,6 +80,8 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
         skipped: [],
         folders: 1,
         foldersError: null,
+        captureTag: params.has("capture") ? "Radio" : null,
+        captureTagError: null,
       };
     default:
       return null;

@@ -245,10 +245,24 @@ impl Vault {
             )
             .into());
         }
+        self.edit_settings_with(|_| changes.to_vec())
+    }
+
+    /// Like [`Vault::edit_settings`], with the changes `decide` makes from
+    /// the settings in the file. It is asked again if the file changed before
+    /// it was written. The changes must pass [`Change::check`].
+    pub(crate) fn edit_settings_with(
+        &self,
+        mut decide: impl FnMut(&VaultSettings) -> Vec<Change>,
+    ) -> Result<VaultSettings> {
+        if let Some(why) = self.read_only() {
+            return Err(VaultError::ReadOnly(why.to_owned()));
+        }
         let file = self.root().join(SETTINGS_FILE);
         for _ in 0..ATTEMPTS {
             let (text, read_hash) = self.read_settings_file(&file)?;
-            let new_text = apply(text.as_deref().unwrap_or_default(), changes);
+            let old_text = text.as_deref().unwrap_or_default();
+            let new_text = apply(old_text, &decide(&VaultSettings::from_text(old_text)));
             if text.as_deref().unwrap_or_default() == new_text {
                 return Ok(VaultSettings::from_text(&new_text));
             }

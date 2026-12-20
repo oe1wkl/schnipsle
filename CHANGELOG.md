@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - **Taking a photo or video for a note** (iPhone and iPad): choosing **Take Photo or Video** after **Insert** ended the app. iOS now asks once whether Schnipsle may use the camera, and for a video the microphone.
 - **Insert in a note just opened**: without the cursor placed in the text, a picture or file went in above the `---` lines that begin the note, and those lines then showed as text and a heading. It now goes below the note's title. The same holds for files dropped on those lines.
+- **Renaming the tag of captured notes**: renaming `#inbox`, or the tag chosen instead in Settings › This vault, now changes that setting too. Until now, the next captured note brought the old tag back. The rename's report says so, and **Undo** changes it back.
 
 ## [0.9.4] - 2026-12-12
 

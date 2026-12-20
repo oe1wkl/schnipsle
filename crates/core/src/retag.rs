@@ -2,8 +2,9 @@
 //! Renaming and merging tags (F-11, ADR-0040).
 //!
 //! A rename changes every tag whose key is the old tag's or one of its
-//! subtags', in note bodies and in smart-folder queries. A merge is a rename
-//! into a tag that already exists. Only what format.md §5.3 takes as a tag is
+//! subtags', in note bodies, in smart-folder queries and in the vault's
+//! setting for the tag of captured notes. A merge is a rename into a tag that
+//! already exists. Only what format.md §5.3 takes as a tag is
 //! changed: occurrences of `#old` are found in the note's source, and the
 //! ones the tag extraction of [`crate::tags`] does not count (code, links,
 //! `\#`, front matter, …) stay as they are. So does every other byte.
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
+use crate::settings::{Change, VaultSettings};
 use crate::smart_folders::SmartFolderError;
 use crate::tags::{extract_tags, normalize};
 use crate::vault::{Result, Vault, VaultError};
@@ -159,6 +161,17 @@ impl TagRename {
         }
         text.push_str(&markdown[last..]);
         Some(Renamed { text, occurrences })
+    }
+
+    /// What becomes of the tag captured notes get (ADR-0064), if it is the
+    /// old tag or one of its subtags; `None` if it stays.
+    fn rename_capture_tag(&self, settings: &VaultSettings) -> Option<RenamedCaptureTag> {
+        let old = settings.inbox_tag()?;
+        let renamed = self.renamed_name(old).filter(|new| new != old)?;
+        Some(RenamedCaptureTag {
+            old: old.to_owned(),
+            renamed,
+        })
     }
 
     /// The smart-folder `query` with its tags renamed, `#tag` and `tag:tag`
@@ -332,6 +345,8 @@ pub struct RetagPlan {
     pub notes: Vec<PlannedNote>,
     /// The smart folders whose query changes.
     pub folders: Vec<PlannedFolder>,
+    /// The tag captured notes get, if it changes.
+    pub capture_tag: Option<RenamedCaptureTag>,
     /// Notes that could not be read, which keep their tags.
     pub skipped: Vec<SkippedNote>,
 }
@@ -364,6 +379,16 @@ pub struct PlannedFolder {
     pub renamed: String,
 }
 
+/// The setting for the tag of captured notes (ADR-0064), changed by a rename.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenamedCaptureTag {
+    /// The tag now, without `#`.
+    pub old: String,
+    /// The tag after the rename, without `#`.
+    pub renamed: String,
+}
+
 /// A note left as it is, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -388,6 +413,10 @@ pub struct RetagOutcome {
     pub folders: usize,
     /// Why the smart folders could not be changed, if they could not.
     pub folders_error: Option<String>,
+    /// The tag captured notes get now, without `#`, if it changed.
+    pub capture_tag: Option<String>,
+    /// Why the tag of captured notes could not be changed, if it could not.
+    pub capture_tag_error: Option<String>,
 }
 
 /// What [`Vault::undo_retag`] needs to undo a rename: the text each note had
@@ -396,24 +425,25 @@ pub struct RetagOutcome {
 pub struct RetagUndo {
     notes: Vec<(String, String, String)>,
     folders: Vec<PlannedFolder>,
+    capture_tag: Option<RenamedCaptureTag>,
 }
 
 impl RetagUndo {
     /// `true` if the rename wrote nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.notes.is_empty() && self.folders.is_empty()
+        self.notes.is_empty() && self.folders.is_empty() && self.capture_tag.is_none()
     }
 }
 
 impl Vault {
     /// What renaming per `rename` changes in the notes at `paths` (relative
-    /// to `notes/`, e.g. those the index has under the old tag) and in the
-    /// smart folders. `merge` says whether the new tag exists already. Nothing
-    /// is written.
+    /// to `notes/`, e.g. those the index has under the old tag), in the smart
+    /// folders and in the setting for the tag of captured notes. `merge` says
+    /// whether the new tag exists already. Nothing is written.
     ///
     /// # Errors
-    /// [`SmartFolderError`] if the smart folders cannot be read.
+    /// [`SmartFolderError`] if the smart folders or the settings cannot be read.
     pub fn plan_retag(
         &self,
         rename: &TagRename,
@@ -462,6 +492,7 @@ impl Vault {
             merge,
             notes,
             folders,
+            capture_tag: rename.rename_capture_tag(&self.settings()?),
             skipped,
         })
     }
@@ -469,9 +500,9 @@ impl Vault {
     /// Carries out `plan`. Each note is renamed only if it still has the
     /// content the plan was made from, after a snapshot of it (format.md §7);
     /// a note changed since, or that cannot be written, is skipped and the
-    /// others are still renamed. The smart folders are renamed on their
-    /// current content (format.md §9 rule 7). Returns what was done and what
-    /// [`Vault::undo_retag`] needs.
+    /// others are still renamed. The smart folders (format.md §9 rule 7) and
+    /// the tag of captured notes are renamed on their current content.
+    /// Returns what was done and what [`Vault::undo_retag`] needs.
     ///
     /// # Errors
     /// [`InvalidRename`] (as an I/O error of kind `InvalidInput`) if the plan
@@ -525,7 +556,34 @@ impl Vault {
             }
             Err(e) => outcome.folders_error = Some(e.to_string()),
         }
+        match self.change_capture_tag(|settings| rename.rename_capture_tag(settings)) {
+            Ok(changed) => {
+                outcome.capture_tag = changed.as_ref().map(|c| c.renamed.clone());
+                undo.capture_tag = changed;
+            }
+            Err(e) => outcome.capture_tag_error = Some(e.to_string()),
+        }
         Ok((outcome, undo))
+    }
+
+    /// Changes the tag of captured notes as `change` says from the settings
+    /// in the file; the change made, if any. The default tag is not written,
+    /// as in Settings.
+    fn change_capture_tag(
+        &self,
+        change: impl Fn(&VaultSettings) -> Option<RenamedCaptureTag>,
+    ) -> Result<Option<RenamedCaptureTag>> {
+        let mut made = None;
+        self.edit_settings_with(|settings| {
+            made = change(settings);
+            made.iter()
+                .map(|c| {
+                    let tag = Some(c.renamed.clone());
+                    Change::CaptureTag(tag.filter(|tag| *tag != settings.capture_tag.default))
+                })
+                .collect()
+        })?;
+        Ok(made)
     }
 
     /// Renames the tags of one planned note; the text it had and the hash it
@@ -553,7 +611,8 @@ impl Vault {
     /// Undoes a rename: each note that still has the content the rename wrote
     /// gets its earlier text back, after a snapshot of the current one; a note
     /// changed since is kept and listed. Smart folders whose query is still
-    /// the renamed one get the old query back.
+    /// the renamed one get the old query back, and so does the tag of captured
+    /// notes.
     ///
     /// # Errors
     /// [`VaultError::ReadOnly`]; nothing is written then.
@@ -605,6 +664,20 @@ impl Vault {
             match restored {
                 Ok(count) => outcome.folders = count,
                 Err(e) => outcome.folders_error = Some(e.to_string()),
+            }
+        }
+        if let Some(renamed) = &undo.capture_tag {
+            let restored = self.change_capture_tag(|settings| {
+                (settings.inbox_tag() == Some(renamed.renamed.as_str())).then(|| {
+                    RenamedCaptureTag {
+                        old: renamed.renamed.clone(),
+                        renamed: renamed.old.clone(),
+                    }
+                })
+            });
+            match restored {
+                Ok(changed) => outcome.capture_tag = changed.map(|c| c.renamed),
+                Err(e) => outcome.capture_tag_error = Some(e.to_string()),
             }
         }
         Ok(outcome)
@@ -872,6 +945,93 @@ mod tests {
         assert!(undone.changed.is_empty());
         assert_eq!(undone.skipped.len(), 1);
         assert_eq!(fs::read_to_string(&a).unwrap(), edited);
+    }
+
+    fn settings_file(vault: &Vault) -> String {
+        fs::read_to_string(vault.root().join(crate::layout::SETTINGS_FILE)).unwrap_or_default()
+    }
+
+    /// Renames `old` to `new` in the whole vault.
+    fn retag(vault: &Vault, old: &str, new: &str) -> (RetagPlan, RetagOutcome, RetagUndo) {
+        let plan = vault
+            .plan_retag(&rename(old, new), &all(vault), false)
+            .unwrap();
+        let (outcome, undo) = vault.apply_retag(&plan).unwrap();
+        (plan, outcome, undo)
+    }
+
+    #[test]
+    fn the_tag_of_captured_notes_is_renamed_with_it() {
+        let (_dir, vault) = vault();
+        vault.create_note("a.md", "# A\n\n#inbox\n").unwrap();
+        let root = vault.root().to_owned();
+        fs::write(
+            root.join(crate::layout::SETTINGS_FILE),
+            "# mine\nchord_notation: german\n",
+        )
+        .unwrap();
+        let before = settings_file(&vault);
+
+        // The default tag, which the file does not name.
+        let plan = vault
+            .plan_retag(&rename("Inbox", "Eingang"), &all(&vault), false)
+            .unwrap();
+        let expected = RenamedCaptureTag {
+            old: "inbox".to_owned(),
+            renamed: "Eingang".to_owned(),
+        };
+        assert_eq!(plan.capture_tag, Some(expected));
+        assert_eq!(settings_file(&vault), before, "a plan writes nothing");
+        let (outcome, undo) = vault.apply_retag(&plan).unwrap();
+        assert_eq!(outcome.capture_tag.as_deref(), Some("Eingang"));
+        assert_eq!(outcome.capture_tag_error, None);
+        assert_eq!(vault.settings().unwrap().inbox_tag(), Some("Eingang"));
+        assert!(settings_file(&vault).starts_with(&before), "the rest stays");
+
+        let undone = vault.undo_retag(&undo).unwrap();
+        assert_eq!(undone.capture_tag.as_deref(), Some("inbox"));
+        assert_eq!(settings_file(&vault), before, "the default is not written");
+    }
+
+    #[test]
+    fn the_tag_of_captured_notes_moves_with_its_parent() {
+        let (_dir, vault) = vault();
+        let set = |tag: &str| {
+            vault
+                .edit_settings(&[Change::CaptureTag(Some(tag.to_owned()))])
+                .unwrap();
+        };
+        set("todo/Neu");
+        let (_, outcome, undo) = retag(&vault, "todo", "work/open");
+        assert_eq!(outcome.capture_tag.as_deref(), Some("work/open/Neu"));
+        assert!(!undo.is_empty(), "the setting alone can be undone");
+        vault.undo_retag(&undo).unwrap();
+        assert_eq!(vault.settings().unwrap().inbox_tag(), Some("todo/Neu"));
+
+        // Another tag, also one that only begins alike, leaves it alone.
+        for old in ["todo/ne", "tod", "neu"] {
+            let (plan, outcome, undo) = retag(&vault, old, "x");
+            assert_eq!(plan.capture_tag, None, "{old}");
+            assert_eq!(outcome.capture_tag, None, "{old}");
+            assert!(undo.is_empty(), "{old}");
+        }
+        // Turned off, it stays off.
+        set("");
+        let (plan, outcome, _) = retag(&vault, "inbox", "x");
+        assert_eq!((plan.capture_tag, outcome.capture_tag), (None, None));
+        assert_eq!(vault.settings().unwrap().inbox_tag(), None);
+    }
+
+    #[test]
+    fn an_undo_keeps_a_tag_of_captured_notes_chosen_since() {
+        let (_dir, vault) = vault();
+        let (_, _, undo) = retag(&vault, "inbox", "Eingang");
+        vault
+            .edit_settings(&[Change::CaptureTag(Some("later".to_owned()))])
+            .unwrap();
+        let undone = vault.undo_retag(&undo).unwrap();
+        assert_eq!(undone.capture_tag, None);
+        assert_eq!(vault.settings().unwrap().inbox_tag(), Some("later"));
     }
 
     #[test]
