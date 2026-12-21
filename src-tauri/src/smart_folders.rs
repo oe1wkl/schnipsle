@@ -116,6 +116,22 @@ pub async fn move_smart_folder(
     })
 }
 
+/// How many notes each of `queries` finds (the smart folders' counts), in
+/// their order. `utc_offset_minutes` as for `search_notes`.
+#[tauri::command]
+pub async fn smart_folder_counts(
+    state: State<'_, AppState>,
+    queries: Vec<String>,
+    utc_offset_minutes: i32,
+) -> CmdResult<Vec<usize>> {
+    with_index(&state, |i| {
+        queries
+            .iter()
+            .map(|q| i.count(q, utc_offset_minutes))
+            .collect()
+    })
+}
+
 /// The notes of a smart folder: its query, pinned notes first, then in its
 /// order. `utc_offset_minutes` as for `search_notes`.
 #[tauri::command]

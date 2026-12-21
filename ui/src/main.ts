@@ -991,12 +991,17 @@ async function removeTagHere(name: string, then: number | "editor" | null): Prom
 /** The open note's tags when the tag tree was last loaded. */
 let tagsInTree = "";
 
-/** After a save: reloads the tag tree if the note's tags changed. */
+/**
+ * After a save: reloads the tag tree if the note's tags changed, else only the
+ * smart folders' counts (a folder's search may look at the text).
+ */
 function refreshTagTreeIfNeeded(): void {
   const tags = shownTags;
   if (tags !== tagsInTree) {
     tagsInTree = tags;
     void sidebar.refresh();
+  } else {
+    void sidebar.refreshCounts();
   }
 }
 

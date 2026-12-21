@@ -7,7 +7,8 @@
 // read again. A form adds and edits folders (name, query, parent, order) and
 // deletes them after a confirmation. Folders are reordered and nested by
 // dragging their handle (pointer events, so it works with a mouse and by
-// touch) or with the arrow keys on the handle.
+// touch) or with the arrow keys on the handle. Each folder shows how many
+// notes its search finds, counted again with every refresh and after saves.
 import { invoke } from "@tauri-apps/api/core";
 
 import { asError, el } from "./dom";
@@ -86,6 +87,8 @@ export function createSmartFolders(options: {
 }): {
   /** Reads the folders again, keeping open ones open. */
   refresh: () => Promise<void>;
+  /** Counts the folders' notes again, e.g. after a note was saved. */
+  refreshCounts: () => Promise<void>;
   /** Forgets everything, e.g. for another vault. */
   reset: () => void;
   /** Opens the form for a new folder with `query`. */
@@ -97,6 +100,8 @@ export function createSmartFolders(options: {
 } {
   let folders: SmartFolder[] = [];
   let readOnly: string | null = t.smart.noVault;
+  /** Notes found by each folder's search, by folder id. */
+  let counts = new Map<string, number>();
   const open = new Set<string>();
   /** The folder being edited; `null` while adding one. */
   let editing: SmartFolder | null = null;
@@ -173,7 +178,11 @@ export function createSmartFolders(options: {
     name.addEventListener("click", () => {
       options.onSelect(folder);
     });
-    row.append(toggle, name);
+    const count = document.createElement("span");
+    count.className = "tag-count";
+    count.dataset["id"] = folder.id;
+    count.textContent = countText(folder.id);
+    row.append(toggle, name, count);
 
     if (readOnly === null) {
       const edit = document.createElement("button");
@@ -221,6 +230,30 @@ export function createSmartFolders(options: {
     markSelected();
   };
 
+  const countText = (id: string): string => {
+    const n = counts.get(id);
+    return n === undefined ? "" : String(n);
+  };
+
+  const refreshCounts = async (): Promise<void> => {
+    const asked = folders;
+    if (asked.length === 0) return;
+    try {
+      const found = await invoke<number[]>("smart_folder_counts", {
+        queries: asked.map((f) => f.query),
+        // Local days for created:/modified:, as for the folder's notes.
+        utcOffsetMinutes: -new Date().getTimezoneOffset(),
+      });
+      counts = new Map(asked.map((f, i) => [f.id, found[i] ?? 0]));
+    } catch {
+      // No index yet (it is being built): no counts until the next refresh.
+      counts = new Map();
+    }
+    for (const span of tree.querySelectorAll<HTMLElement>(".tag-count")) {
+      span.textContent = countText(span.dataset["id"] ?? "");
+    }
+  };
+
   const refresh = async (): Promise<void> => {
     try {
       const list = await invoke<SmartFolderList>("list_smart_folders");
@@ -228,6 +261,7 @@ export function createSmartFolders(options: {
       readOnly = list.readOnly;
       render();
       options.onRefresh(folders);
+      await refreshCounts();
     } catch (e) {
       folders = [];
       const hint = document.createElement("li");
@@ -455,8 +489,10 @@ export function createSmartFolders(options: {
 
   return {
     refresh,
+    refreshCounts,
     reset() {
       folders = [];
+      counts = new Map();
       readOnly = t.smart.noVault;
       open.clear();
       tree.replaceChildren();
