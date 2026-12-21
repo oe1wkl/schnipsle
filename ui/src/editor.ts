@@ -37,6 +37,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { tags as t } from "@lezer/highlight";
 import { scorePreview } from "./score";
 import { type PdfHost, pdfHostOf, pdfPreview, shownPdf } from "./pdf";
+import { byControl } from "./by-control";
 import { straightInCode } from "./code-typing";
 import { t as strings } from "./strings";
 import { forgetSongSheets, type SongHost, songHost, songPreview } from "./song";
@@ -54,7 +55,10 @@ export interface NoteEditor {
   cursorToEnd(): void;
   /** The editor's state, for menus that depend on where the cursor is. */
   state(): EditorState;
-  /** Applies `spec` as one user edit; the editor takes the focus if `focus`. */
+  /**
+   * Applies `spec` as one edit made by a control (ADR-0066 rule 5); the
+   * editor takes the focus if `focus`.
+   */
   edit(spec: TransactionSpec, focus: boolean): void;
   /** Takes back the last edit, or makes it again, as ⌘Z and ⇧⌘Z do in the editor. */
   undo(): void;
@@ -470,6 +474,7 @@ function toggleTask(view: EditorView, target: HTMLElement): boolean {
   view.dispatch({
     changes: { from: pos + 1, to: pos + 2, insert: marker[1] === " " ? "x" : " " },
     userEvent: "input.toggle",
+    annotations: byControl.of(true),
   });
   return true;
 }
@@ -808,7 +813,8 @@ const modes: Record<EditorMode, Extension> = {
 export function createEditor(
   parent: HTMLElement,
   events: {
-    onChange: () => void;
+    /** The note was edited; `control` if only by a control, not by typing (ADR-0066). */
+    onChange: (control: boolean) => void;
     onBlur: () => void;
     /** Files pasted or dropped into the note; `pos` is where they were dropped. */
     onFiles: (files: File[], pos: number | null) => void;
@@ -863,10 +869,12 @@ export function createEditor(
           "aria-label": strings.editor.noteText,
         }),
         EditorView.updateListener.of((update) => {
-          const byUser = update.transactions.some(
+          const byUser = update.transactions.filter(
             (tr) => tr.docChanged && tr.annotation(programmatic) !== true,
           );
-          if (byUser) events.onChange();
+          if (byUser.length > 0) {
+            events.onChange(byUser.every((tr) => tr.annotation(byControl) === true));
+          }
         }),
         EditorView.domEventHandlers({
           blur: () => {
@@ -934,7 +942,11 @@ export function createEditor(
     },
     state: () => view.state,
     edit(spec, focus) {
-      view.dispatch(spec, { userEvent: "input", scrollIntoView: true });
+      view.dispatch(spec, {
+        userEvent: "input",
+        annotations: byControl.of(true),
+        scrollIntoView: true,
+      });
       if (focus) view.focus();
     },
     insert(text, pos) {
@@ -952,7 +964,11 @@ export function createEditor(
       } else {
         spec = { changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } };
       }
-      view.dispatch(spec, { userEvent: "input.paste", scrollIntoView: true });
+      view.dispatch(spec, {
+        userEvent: "input.paste",
+        annotations: byControl.of(true),
+        scrollIntoView: true,
+      });
       view.focus();
     },
     insertBlock(text, pos) {
@@ -969,7 +985,7 @@ export function createEditor(
           changes: { from, to, insert },
           selection: { anchor: from + before.length + text.length },
         },
-        { userEvent: "input.paste", scrollIntoView: true },
+        { userEvent: "input.paste", annotations: byControl.of(true), scrollIntoView: true },
       );
       view.focus();
     },

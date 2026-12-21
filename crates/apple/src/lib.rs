@@ -11,7 +11,8 @@
 //! On macOS, [`share_files`] shows the share menu for an export,
 //! [`print_document`] the print panel for a PDF (ADR-0059), and
 //! [`ask_before_terminating`] holds back quitting until the open note is saved
-//! (ADR-0042). [`set_dock_menu`] adds items to the Dock icon's menu, and
+//! (ADR-0042). [`send_edit_action`] hands Undo and Redo to the key window
+//! (ADR-0066). [`set_dock_menu`] adds items to the Dock icon's menu, and
 //! [`serve_new_notes`] answers the app's services (ADR-0064). [`group_folder`]
 //! finds the folder the app shares with its share extension.
 //! [`pdf_info`] and [`pdf_page`] draw a PDF's pages for its note, and on macOS
@@ -39,6 +40,8 @@ mod coordinator;
 mod dock_menu;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod download;
+#[cfg(target_os = "macos")]
+mod edit_action;
 #[cfg(target_os = "macos")]
 mod front_app;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -81,6 +84,8 @@ pub use coordinator::FileCoordinator;
 pub use dock_menu::set_dock_menu;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use download::download;
+#[cfg(target_os = "macos")]
+pub use edit_action::{EditAction, send_edit_action};
 #[cfg(target_os = "macos")]
 pub use front_app::{give_front_back, note_link, watch_front_app};
 #[cfg(any(target_os = "macos", target_os = "ios"))]

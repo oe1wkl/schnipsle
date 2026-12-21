@@ -132,8 +132,15 @@ const songs: SongHost = {
   report: setStatus,
 };
 
+/**
+ * Touch screens, where the system's undo (shake, the keyboard's key) misses
+ * edits made by controls, so the bar offers Undo after one (ADR-0066 rule 4).
+ */
+const touchUndo = matchMedia("(pointer: coarse)");
+
 const editor = createEditor(ui.editorHost, {
-  onChange: () => {
+  onChange: (control) => {
+    ui.undoEdit.hidden = !(control && touchUndo.matches);
     setStatus(t.editor.editing);
     scheduleSave();
     scheduleSnapshot();
@@ -900,6 +907,7 @@ function closeEditor(): void {
   showSyncConflicts([]);
   ui.tags.replaceChildren();
   shownTags = "";
+  ui.undoEdit.hidden = true;
 }
 
 /** The open note's tags as shown under it, and whether they could be removed then. */
@@ -949,8 +957,7 @@ function tagChip(tag: Tag, editable: boolean): HTMLElement {
       // By keyboard (no pointer, so `detail` is 0) the focus stays among
       // the tags, where ⌘Z works too; by mouse on the Mac it goes back to
       // the note, so that ⌘Z reaches it; by touch it stays where it was, so
-      // the iPhone's keyboard does not come up. (Edit › Undo in the menu bar
-      // goes to WebKit's own undo list, which has no edits made in code.)
+      // the iPhone's keyboard does not come up, and Undo shows in the bar.
       const place = [...ui.tags.querySelectorAll("button")].indexOf(remove);
       const then =
         event.detail === 0 ? place : matchMedia("(hover: hover)").matches ? "editor" : null;
@@ -1064,6 +1071,7 @@ function load(content: NoteContent): void {
   saveProblem = null;
   editor.load(content.text);
   editor.setEnabled(readOnly === null);
+  ui.undoEdit.hidden = true;
   ui.deleteNote.disabled = readOnly !== null;
   ui.pin.disabled = readOnly !== null;
   ui.addImage.disabled = readOnly !== null;
@@ -1478,6 +1486,11 @@ ui.imageFile.addEventListener("change", () => {
   const files = Array.from(ui.imageFile.files ?? []);
   ui.imageFile.value = "";
   if (files.length > 0) void attachFiles(files, null);
+});
+
+ui.undoEdit.addEventListener("click", () => {
+  ui.undoEdit.hidden = true;
+  editor.undo();
 });
 
 ui.undoDelete.addEventListener("click", () => {
@@ -2057,7 +2070,32 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "update-manual") void updateManual();
   else if (event.payload === "licences") openLicences();
   else if (event.payload === "check-updates") checkForUpdates();
+  else if (event.payload === "undo") editStep(false);
+  else if (event.payload === "redo") editStep(true);
 });
+
+/**
+ * Edit › Undo or Redo on the Mac (ADR-0066 rule 2): the note's history takes
+ * the step unless a text field outside the note has the focus or a dialog is
+ * open; then the web view takes it, as with the standard menu items.
+ */
+function editStep(redo: boolean): void {
+  const active = document.activeElement;
+  const inField =
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLSelectElement ||
+    (active instanceof HTMLInputElement &&
+      !["button", "checkbox", "radio"].includes(active.type)) ||
+    (active instanceof HTMLElement && active.isContentEditable);
+  const inNote = active !== null && (ui.editorHost.contains(active) || ui.tags.contains(active));
+  const dialogOpen = document.querySelector("dialog[open]") !== null;
+  if (current !== null && (inNote || (!inField && !dialogOpen))) {
+    if (redo) editor.redo();
+    else editor.undo();
+  } else {
+    void invoke("native_edit_step", { redo });
+  }
+}
 updatesAfterStart();
 
 /** Runs a check after any save in progress, so a save's own echo is not mistaken for a change. */

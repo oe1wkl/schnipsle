@@ -79,3 +79,4 @@ This folder records every significant architectural decision of the project, one
 | [0063](0063-the-text-of-documents-beside-the-attachment.md) | The text of documents, stored once beside the attachment | Accepted | 2026-12-11 |
 | [0064](0064-quick-capture.md) | Quick capture: one core function, several ways in, an inbox tag | Accepted | 2026-12-12 |
 | [0065](0065-removing-tags.md) | Removing a tag from notes | Accepted | 2026-12-19 |
+| [0066](0066-undo-of-edits-made-by-controls.md) | Undo of edits made by controls | Proposed | 2026-12-21 |

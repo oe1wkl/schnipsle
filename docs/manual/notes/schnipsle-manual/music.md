@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW05F7CJSG6M174SV1F
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-11-27T12:00:00+01:00
+modified: 2026-12-21T18:00:00+01:00
 ---
 
 # Music
@@ -48,7 +48,7 @@ One block can hold several tunes, one after the other, each starting with its ow
 - **Chord symbol**: `"C"` at the cursor, with the `C` selected to type over.
 - **Another tune**: a new tune at the end of the block, numbered after the others.
 
-Each choice is one ordinary change of the note, undone with ⌘Z like typing. The menu also links to the ABC standard.
+Each choice is one ordinary change of the note, undone with ⌘Z like typing, or with **Undo** in the bar under the note on the iPhone. The menu also links to the ABC standard.
 
 ### ABC in brief
 

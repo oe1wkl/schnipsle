@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-21T12:00:00+01:00
+modified: 2026-12-21T18:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -68,7 +68,7 @@ A tag can be taken out of one note or out of all notes. Either way, what you wro
 - Where taking out a whole line of tags would change the text below it, for example turn `1986. A good year` into a numbered list, only the `#` goes there too.
 - Subtags stay: removing `#inbox` leaves `#inbox/later` as it is.
 
-**From the open note:** its tags are shown under it, each with a **×**. Click or tap it, and the tag is gone from this note. This is an edit like typing: ⌘Z brings it back, and the note's [history](history-and-trash.md) keeps its earlier versions.
+**From the open note:** its tags are shown under it, each with a **×**. Click or tap it, and the tag is gone from this note. This is an edit like typing: ⌘Z or **Edit › Undo** brings it back, on the iPhone **Undo** in the bar under the note, and the note's [history](history-and-trash.md) keeps its earlier versions.
 
 **From all notes:** ✎ next to a tag, then **Remove from all notes…**. Before anything is written, the dialog shows the notes that change, how many tags go and how many leave their word in the text, and what stays: the subtags, the smart folders that search for the tag, and the [tag of captured notes](quick-capture.md) if it is this one. Then:
 

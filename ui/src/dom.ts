@@ -73,6 +73,7 @@ export const ui = {
   historyPreview: el("history-preview"),
   imageFile: el("image-file") as HTMLInputElement,
   undoDelete: el("undo-delete") as HTMLButtonElement,
+  undoEdit: el("undo-edit") as HTMLButtonElement,
   status: el("status"),
   tags: el("tags"),
   conflict: el("conflict"),

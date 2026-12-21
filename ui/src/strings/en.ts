@@ -306,6 +306,8 @@ export const en = {
     newNoteTitle: "New note",
     selectNote: "Select a note",
     noteText: "Note text",
+    /** The Undo in the bar under the note on touch screens (ADR-0066 rule 4). */
+    undoControl: "Take back the last change made by a button, such as a removed tag",
     taskDone: "Done",
     taskNotDone: "Not done",
     imageMissing: (name: string) => `Image not available: ${name}`,
@@ -342,7 +344,7 @@ export const en = {
     tagsLabel: "Tags of this note",
     removeTag: (name: string) => `Remove #${name} from this note`,
     tagRemoved: (name: string, keys: boolean) =>
-      `#${name} removed from this note.${keys ? " ⌘Z brings it back." : ""}`,
+      `#${name} removed from this note. ${keys ? "⌘Z" : "Undo"} brings it back.`,
     insert: "Insert",
     insertTitle: "Insert pictures, PDFs or other files",
     music: "Music",
