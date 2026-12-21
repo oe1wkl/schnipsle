@@ -3,7 +3,7 @@
 //! quick entry panel's window title, in one table per
 //! language; English only in 1.0. The menu is built before the web view, so
 //! it cannot use the UI's catalog (`ui/src/strings/en.ts`). The standard items
-//! (Undo, Copy, Hide, …) keep the texts the menu library gives them.
+//! (Copy, Hide, …) keep the texts the menu library gives them.
 
 /// The labels of the menu's own items and submenus.
 pub struct MenuText {
@@ -12,6 +12,9 @@ pub struct MenuText {
     pub window: &'static str,
     pub help: &'static str,
     pub new_note: &'static str,
+    /// Edit › Undo and Edit › Redo, the app's own items on macOS (ADR-0066).
+    pub undo: &'static str,
+    pub redo: &'static str,
     /// File › New Note from Clipboard (ADR-0064 rule 5).
     pub new_note_from_clipboard: &'static str,
     /// File › Quick Entry… and the Dock menu's item (ADR-0064 rule 6).
@@ -43,6 +46,8 @@ const EN: MenuText = MenuText {
     window: "Window",
     help: "Help",
     new_note: "New Note",
+    undo: "Undo",
+    redo: "Redo",
     new_note_from_clipboard: "New Note from Clipboard",
     quick_entry: "Quick Entry…",
     quick_entry_window: "Quick Entry",

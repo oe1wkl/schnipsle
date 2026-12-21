@@ -19,6 +19,7 @@ import {
   StateField,
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { byControl } from "./by-control";
 import { t } from "./strings";
 import type { Notation, SongLine, SongSection, SongSheet } from "./types";
 
@@ -431,6 +432,7 @@ async function applyTransposition(
     changes: { from: now.textFrom, to: now.textTo, insert: result },
     effects: setSongView.of({ pos, view: { ...viewAt(editor.state, pos), transpose: 0 } }),
     userEvent: "input.transpose",
+    annotations: byControl.of(true),
   });
 }
 

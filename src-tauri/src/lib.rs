@@ -1056,13 +1056,25 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &quit_item(app)?,
         ],
     )?;
+    // On the Mac, Undo and Redo are the app's own, so that they reach edits
+    // the web view does not know of (ADR-0066 rule 1).
+    #[cfg(target_os = "macos")]
+    let (undo, redo) = (
+        MenuItem::with_id(app, "undo", text.undo, true, Some("CmdOrCtrl+Z"))?,
+        MenuItem::with_id(app, "redo", text.redo, true, Some("CmdOrCtrl+Shift+Z"))?,
+    );
+    #[cfg(not(target_os = "macos"))]
+    let (undo, redo) = (
+        PredefinedMenuItem::undo(app, None)?,
+        PredefinedMenuItem::redo(app, None)?,
+    );
     let edit = Submenu::with_items(
         app,
         text.edit,
         true,
         &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
+            &undo,
+            &redo,
             &separator()?,
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,
@@ -1145,11 +1157,57 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "check-updates"
     ) {
         let _ = app.emit("menu", id);
+    } else if matches!(id, "undo" | "redo") {
+        edit_step(app, id);
     } else if id == quick_entry::panel::MENU_ID {
         quick_entry::panel::show(app);
     } else if id == "quit" && closing::may_close(app) {
         app.exit(0);
     }
+}
+
+/// Edit › Undo or Edit › Redo (`id`): the main window's page takes the step
+/// where it can and hands it back with [`native_edit_step`] where it cannot;
+/// another window's web view takes it as with the standard items (ADR-0066
+/// rule 2).
+#[cfg(desktop)]
+fn edit_step(app: &tauri::AppHandle, id: &str) {
+    use tauri::{Emitter as _, Manager as _};
+    let main = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_focused().unwrap_or(false));
+    if main {
+        let _ = app.emit_to("main", "menu", id);
+    } else {
+        native_step(id == "redo");
+    }
+}
+
+/// Sends Undo (or Redo, if `redo`) to the key window's text field, as the
+/// standard menu items do. Must run on the main thread.
+#[cfg(desktop)]
+fn native_step(redo: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        use schnipsle_apple::EditAction;
+        let _ = schnipsle_apple::send_edit_action(if redo {
+            EditAction::Redo
+        } else {
+            EditAction::Undo
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = redo;
+}
+
+/// Undo or Redo that the page hands back because a text field other than the
+/// note has the focus (ADR-0066 rule 2).
+#[tauri::command]
+async fn native_edit_step(app: tauri::AppHandle, redo: bool) {
+    #[cfg(desktop)]
+    let _ = app.run_on_main_thread(move || native_step(redo));
+    #[cfg(not(desktop))]
+    let _ = (app, redo);
 }
 
 /// Quit (⌘Q), which waits for the page to save the open note
@@ -1341,6 +1399,7 @@ pub fn run() {
             keep_both,
             download_note,
             extract_tags,
+            native_edit_step,
             songs::render_song,
             songs::apply_transposition,
             settings::read_settings,

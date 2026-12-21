@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-12-12T18:00:00+01:00
+modified: 2026-12-21T18:00:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -24,7 +24,7 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 
 - **Tab** leaves the editor for the next control, so the keyboard never gets stuck in it. **⌘]** indents a line or list item, **⌘[** outdents it.
 - **⌘-click** (Ctrl-click elsewhere) on a link opens it. On the iPhone, a tap does.
-- **⌘Z** undoes, **⇧⌘Z** redoes.
+- **⌘Z** undoes, **⇧⌘Z** redoes, as do **Edit › Undo** and **Edit › Redo**. This includes what a button changed in the note: a picture inserted, a task ticked, a tag removed.
 
 ## Menu commands on the Mac
 

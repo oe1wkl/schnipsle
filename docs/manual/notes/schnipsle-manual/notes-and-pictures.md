@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-12T12:00:00+01:00
+modified: 2026-12-21T18:00:00+01:00
 ---
 
 # Notes and pictures
@@ -35,7 +35,9 @@ The list shows the notes of the vault, or those of the tag, smart folder or sear
 | Delete  | Moves the note to the trash; Undo brings it back                                   |
 | Source  | Shows the note as Markdown; Preview shows it formatted again                       |
 
-The tags of the note are shown in the bar as well.
+The tags of the note are shown in the bar as well, each with a **×** that removes it from the note ([Tags and smart folders](tags-and-smart-folders.md)).
+
+On the iPhone and iPad, **Undo** shows in the bar after a button changed the note: after a picture was inserted, a task ticked or a tag removed. Tap it to take that change back. Shaking the phone undoes typing, but not such changes. On the Mac, ⌘Z and **Edit › Undo** take back both.
 
 ## Pictures
 
