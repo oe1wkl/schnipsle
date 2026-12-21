@@ -6,7 +6,7 @@
 // programmatic edit, `replaceFrontMatter`, takes in front matter the core wrote
 // on save, and it is kept out of the undo history.
 
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
@@ -56,6 +56,9 @@ export interface NoteEditor {
   state(): EditorState;
   /** Applies `spec` as one user edit; the editor takes the focus if `focus`. */
   edit(spec: TransactionSpec, focus: boolean): void;
+  /** Takes back the last edit, or makes it again, as ⌘Z and ⇧⌘Z do in the editor. */
+  undo(): void;
+  redo(): void;
   /**
    * Inserts `text` as a user edit at `pos`, or in place of the selection if
    * `null`. Never into the front matter or above the title: a note only just
@@ -919,6 +922,12 @@ export function createEditor(
     },
     focus() {
       view.focus();
+    },
+    undo() {
+      undo(view);
+    },
+    redo() {
+      redo(view);
     },
     cursorToEnd() {
       view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });

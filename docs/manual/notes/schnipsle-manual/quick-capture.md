@@ -1,12 +1,12 @@
 ---
 id: 01M8EAJZW0AYVW01SZ37N5QK5V
 created: 2026-12-12T12:00:00+01:00
-modified: 2026-12-20T23:55:00+01:00
+modified: 2026-12-21T12:00:00+01:00
 ---
 
 # Quick capture
 
-On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu, from what other apps share and from a bookmarklet in your browser, without going through a new note of your own. On the iPhone and iPad, it makes them from the clipboard, from a small form, from what other apps share and from a bookmarklet. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
+On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu, from what other apps share and from a bookmarklet in your browser, without going through a new note of your own. On the iPhone and iPad, it makes them from the clipboard, from a small form, from what other apps share and from a bookmarklet. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it. Once a note is sorted, click the **×** next to `#inbox` under it, and the note leaves the inbox; to empty the inbox at once, choose ✎ next to the tag and **Remove from all notes…** ([Removing a tag](tags-and-smart-folders.md)).
 
 ## From the clipboard
 
@@ -121,6 +121,6 @@ Any web page could open such a link, so a link only fills in the panel, or the f
 
 ## The tag of captured notes
 
-`#inbox` is the tag unless you choose another in [Settings](settings.md), under **This vault**, for example `Eingang`. Leave the field empty, and captured notes get no tag. The vault keeps the setting, so it is the same on all your devices. If you [rename the tag](tags-and-smart-folders.md), the setting changes with it.
+`#inbox` is the tag unless you choose another in [Settings](settings.md), under **This vault**, for example `Eingang`. Leave the field empty, and captured notes get no tag. The vault keeps the setting, so it is the same on all your devices. If you [rename the tag](tags-and-smart-folders.md), the setting changes with it. If you remove it from all notes, the setting stays, and the next note you capture gets the tag again.
 
 #schnipsle_manual

@@ -252,7 +252,7 @@
         </div>
         <footer class="status">
           <span id="status" aria-live="polite"></span>
-          <span id="tags" class="tags"></span>
+          <span id="tags" class="tags" role="group" data-label="note.tagsLabel"></span>
           <button
             id="undo-delete"
             type="button"
@@ -418,7 +418,7 @@
     <dialog id="retag-dialog" aria-labelledby="retag-title">
       <form id="retag-form" class="folder-form retag-form" novalidate>
         <h2 id="retag-title"></h2>
-        <label>
+        <label id="retag-name-row">
           <span data-text="retag.newName"></span>
           <input
             id="retag-name"
@@ -436,6 +436,12 @@
         <p id="retag-error" class="folder-error" role="alert" hidden></p>
         <div class="folder-buttons">
           <button id="retag-undo" type="button" data-text="common.undo" hidden></button>
+          <button
+            id="retag-remove"
+            type="button"
+            class="danger"
+            data-text="retag.removeAll"
+          ></button>
           <span class="spacer"></span>
           <button id="retag-cancel" type="button" data-text="common.cancel"></button>
           <button id="retag-start" type="submit" data-text="retag.start" disabled></button>

@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - **Share to Schnipsle** (Mac, iPhone and iPad): **Schnipsle** is in the share menu of Safari, Photos, the Finder, Files and other apps. A small form shows what is shared, with a title, a text and tags to add; **Save** keeps it, and Schnipsle makes the note with the tag `#inbox` when you next open it. A page from Safari brings its title, its address and the selected text. Several photos or files become a note each, or one note if you type a title or a text. Nothing shared is lost: what cannot be made into a note waits, and Schnipsle says why.
+- **Removing a tag**: the tags of the open note are shown under it, each with a **×** that takes the tag out of this note; ⌘Z brings it back. **Remove from all notes…** in the dialog behind ✎ next to a tag takes it out of every note, after a report of the notes that change and of what stays, and can be undone while Schnipsle runs. On a line of nothing but tags the tag goes; inside the text only its `#` goes, so no word you wrote is lost. Subtags, smart folders and the tag of captured notes stay as they are, so a sorted note leaves `#inbox` with one click.
 
 ## [0.9.5] - 2026-12-20
 

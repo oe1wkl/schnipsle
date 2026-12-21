@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-20T12:00:00+01:00
+modified: 2026-12-21T12:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -58,6 +58,24 @@ Before anything is written, the dialog shows how many notes and smart folders ch
 - **Undo** puts the notes, the smart folders and the tag of captured notes back, as long as Schnipsle runs.
 
 To move a tag into another, rename it with the new parent in front: `#italy` renamed to `#travel/italy`. A tag cannot be moved into one of its own subtags.
+
+## Removing a tag
+
+A tag can be taken out of one note or out of all notes. Either way, what you wrote stays:
+
+- **On a line of tags**, a line with nothing but tags, the tag goes: `#inbox #radio` becomes `#radio`. If no tag is left, the line goes too.
+- **Inside the text**, only the `#` goes, so the word stays: `Notes on #radio from Graz` becomes `Notes on radio from Graz`, and `- Call Anna #inbox` becomes `- Call Anna inbox`.
+- Where taking out a whole line of tags would change the text below it, for example turn `1986. A good year` into a numbered list, only the `#` goes there too.
+- Subtags stay: removing `#inbox` leaves `#inbox/later` as it is.
+
+**From the open note:** its tags are shown under it, each with a **×**. Click or tap it, and the tag is gone from this note. This is an edit like typing: ⌘Z brings it back, and the note's [history](history-and-trash.md) keeps its earlier versions.
+
+**From all notes:** ✎ next to a tag, then **Remove from all notes…**. Before anything is written, the dialog shows the notes that change, how many tags go and how many leave their word in the text, and what stays: the subtags, the smart folders that search for the tag, and the [tag of captured notes](quick-capture.md) if it is this one. Then:
+
+- Smart folders are not changed. A smart folder for `#inbox` finds only notes that have the tag again, or one of its subtags.
+- If it is the tag of captured notes, the next note you capture gets it again.
+- Each note keeps its version from before in its history, and a note changed after the dialog showed it is left as it is, as for a rename.
+- **Undo** in the dialog puts the notes back, as long as Schnipsle runs. It takes back the last change of a tag in all notes, a rename or a removal.
 
 ## Smart folders
 

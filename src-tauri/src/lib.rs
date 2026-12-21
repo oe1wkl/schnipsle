@@ -50,8 +50,9 @@ struct AppState {
     index: indexing::SharedIndex,
     /// The import dry run the UI shows.
     import: importing::PendingImport,
-    /// The last tag rename, for Undo (ADR-0040).
-    last_rename: retagging::LastRename,
+    /// The last rename or removal of a tag in all notes, for Undo (ADR-0040,
+    /// ADR-0065).
+    last_retag: retagging::LastRetag,
     /// Files given to the app that wait for the page (ADR-0064).
     given: capturing::GivenFiles,
     /// What Services sent, waiting for the page (ADR-0064 rule 7).
@@ -1323,7 +1324,10 @@ pub fn run() {
             set_pinned,
             retagging::plan_tag_rename,
             retagging::rename_tag,
-            retagging::undo_tag_rename,
+            retagging::plan_tag_removal,
+            retagging::remove_tag,
+            retagging::undo_tag_change,
+            retagging::tag_removal_edits,
             smart_folders::list_smart_folders,
             smart_folders::add_smart_folder,
             smart_folders::update_smart_folder,
