@@ -3212,6 +3212,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-pdf-kit",
  "objc2-quick-look-ui",
+ "objc2-security",
  "objc2-ui-kit",
  "objc2-web-kit",
  "schnipsle-core",

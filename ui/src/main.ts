@@ -401,6 +401,7 @@ async function folderOpened(opened: Opened): Promise<void> {
   // Files dropped on the Dock icon, or what Services sent, before the vault was open (ADR-0064).
   void capture.givenFiles();
   void capture.served();
+  void capture.shared();
   // A link that started the iPhone's app, or a sheet open when the page was loaded anew.
   void quickSheet?.vaultOpened();
 }
@@ -1888,6 +1889,7 @@ const settingsView = createSettings({
 });
 // Quick capture (ADR-0064): notes from the clipboard and from files.
 const capture = createCapture({
+  vaultIsOpen: () => vaultIsOpen,
   canWrite: () => vaultIsOpen && readOnly === null,
   showMade: async (first) => {
     if (await leaveNote()) {
@@ -1903,6 +1905,7 @@ const capture = createCapture({
     }
     await refreshList();
   },
+  showList: refreshList,
 });
 // Files dropped on the Dock icon or opened with the app; they wait for a vault.
 void listen("files-given", () => {
@@ -2017,8 +2020,15 @@ ui.clearFilter.addEventListener("click", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") queueCheck();
-  else void leaveNote();
+  if (document.visibilityState === "visible") {
+    queueCheck();
+    void capture.shared();
+  } else void leaveNote();
+});
+// On the Mac, and beside another app on the iPad, Schnipsle stays visible
+// while something is shared to it.
+window.addEventListener("focus", () => {
+  void capture.shared();
 });
 
 // Quit and Close wait for the open note to be saved (ADR-0042, desktop only).

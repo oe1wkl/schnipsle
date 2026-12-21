@@ -65,3 +65,7 @@ Some facts bear on this:
   - The packaging settings: version 0.9.0, the entitlements, the DMG and the update archive, the update key's public half in `tauri.conf.json`.
   - The release workflow and a "Releasing" section in `docs/dev-setup.md`: making the certificate, the API key and the update key, setting the secrets, tagging, checking and publishing.
   - The roadmap's macOS packaging and Release items.
+
+## Amendments
+
+- 2026-12-20, with the Mac's share extension (ADR-0064 rule 9): the release job imports the Developer ID certificate into a keychain of its own before the build (rule 3), instead of handing it to Tauri, as `scripts/mac-share.sh` signs the extension with it, too. The app gets the entitlement for the app group `F44LJ6Y4F9.cc.kraml.schnipsle`. The job checks the extension's version, signature, sandbox and group.

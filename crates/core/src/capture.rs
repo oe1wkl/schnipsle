@@ -63,6 +63,35 @@ pub struct Capture {
     pub created_ms: Option<u64>,
 }
 
+impl Capture {
+    /// The document note of one file on its own (ADR-0064 rule 3): titled
+    /// after the file, `created` at its date; a Markdown or text file in
+    /// UTF-8 gives the note its text.
+    pub(crate) fn of_file(file: CapturedFile) -> Self {
+        let text = file
+            .extension()
+            .filter(|ext| TEXT_EXTENSIONS.contains(&ext.as_str()))
+            .and_then(|_| std::str::from_utf8(&file.bytes).ok());
+        let created_ms = file.created_ms;
+        match text {
+            // The file's name, unless the text starts with a short line.
+            Some(text) => Self {
+                title: (text.trim().is_empty() || short_title(text).is_some())
+                    .then(|| file.stem().to_owned()),
+                text: Some(text.to_owned()),
+                created_ms,
+                ..Self::default()
+            },
+            None => Self {
+                title: Some(file.stem().to_owned()),
+                files: vec![file],
+                created_ms,
+                ..Self::default()
+            },
+        }
+    }
+}
+
 /// A file to capture: its name, its content and its date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapturedFile {
@@ -226,29 +255,10 @@ impl Vault {
         tags: &[String],
         inbox: bool,
     ) -> Result<Captured> {
-        let text = file
-            .extension()
-            .filter(|ext| TEXT_EXTENSIONS.contains(&ext.as_str()))
-            .and_then(|_| std::str::from_utf8(&file.bytes).ok());
-        let capture = match text {
-            // The file's name, unless the text starts with a short line.
-            Some(text) => Capture {
-                title: (text.trim().is_empty() || short_title(text).is_some())
-                    .then(|| file.stem().to_owned()),
-                text: Some(text.to_owned()),
-                ..Capture::default()
-            },
-            None => Capture {
-                title: Some(file.stem().to_owned()),
-                files: vec![file.clone()],
-                ..Capture::default()
-            },
-        };
         self.capture(&Capture {
             tags: tags.to_vec(),
             inbox,
-            created_ms: file.created_ms,
-            ..capture
+            ..Capture::of_file(file.clone())
         })
     }
 }

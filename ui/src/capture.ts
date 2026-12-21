@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Quick capture (ADR-0064): New Note from Clipboard (⌃⌘V), files given to
 // the app (dropped on its Dock icon or opened with it), files dropped on the
-// note list, and what "New Schnipsle Note" in the Services menu sent. Each way
+// note list, what "New Schnipsle Note" in the Services menu sent, and what was
+// shared to Schnipsle from other apps. Each way
 // in only collects what to capture; the core writes the notes, with the
 // vault's tag of captured notes. More than ten files at once are made into
 // notes only after the user agrees. The status line says what was made; the
@@ -16,10 +17,13 @@ import type { CaptureReport, CapturedNote } from "./types";
 const ASK_ABOVE = 10;
 
 export interface CaptureHooks {
+  vaultIsOpen: () => boolean;
   /** Whether notes can be made now: a vault is open and not read-only. */
   canWrite: () => boolean;
   /** Shows what was made: the list again, and the first note opened. */
   showMade: (first: CapturedNote) => Promise<void>;
+  /** Shows the list again; the open note stays. */
+  showList: () => Promise<void>;
 }
 
 export interface Capture {
@@ -29,6 +33,8 @@ export interface Capture {
   givenFiles(): Promise<void>;
   /** What Services sent, if anything waits. */
   served(): Promise<void>;
+  /** What the share extension left, if anything waits. */
+  shared(): Promise<void>;
   /** Files dropped on the note list. */
   dropped(data: DataTransfer): Promise<void>;
 }
@@ -37,6 +43,8 @@ const dialog = el("capture-dialog") as HTMLDialogElement;
 const dialogTitle = el("capture-title");
 const dialogText = el("capture-text");
 const yes = el("capture-yes") as HTMLButtonElement;
+const waiting = el("shared-waiting");
+const waitingText = el("shared-waiting-text");
 
 /** Asks whether `n` files become notes; true if the user agrees. */
 function askMany(n: number): Promise<boolean> {
@@ -61,6 +69,11 @@ function askMany(n: number): Promise<boolean> {
   });
 }
 
+/** What did not become notes, with why. */
+function failures(report: CaptureReport): string {
+  return report.failed.map((f) => t.capture.failure(f.name, f.message)).join("; ");
+}
+
 /** The status line's text for what a capture made. */
 function reportText(report: CaptureReport): string {
   const parts: string[] = [];
@@ -75,9 +88,7 @@ function reportText(report: CaptureReport): string {
   }
   if (report.folders.length > 0) parts.push(t.capture.folders(report.folders));
   if (report.failed.length > 0) {
-    parts.push(
-      t.capture.failed(report.failed.map((f) => t.capture.failure(f.name, f.message)).join("; ")),
-    );
+    parts.push(t.capture.failed(failures(report)));
   }
   return parts.length > 0 ? parts.join(" ") : t.capture.noneMade;
 }
@@ -93,10 +104,14 @@ export function createCapture(hooks: CaptureHooks): Capture {
   let givenAgain = false;
   /** Services sent something while a capture ran: take it after it. */
   let servedAgain = false;
+  /** The app came to the front while a capture ran: look for shared things after it. */
+  let sharedAgain = false;
+  /** What the banner said when the user closed it. */
+  let waitingDismissed = "";
 
-  async function finish(report: CaptureReport): Promise<void> {
+  async function finish(report: CaptureReport, open = true): Promise<void> {
     const [first] = report.notes;
-    if (first) await hooks.showMade(first);
+    if (first) await (open ? hooks.showMade(first) : hooks.showList());
     setStatus(reportText(report));
   }
 
@@ -110,12 +125,17 @@ export function createCapture(hooks: CaptureHooks): Capture {
       servedAgain = false;
       void takeServed();
     }
+    if (sharedAgain) {
+      sharedAgain = false;
+      void takeShared();
+    }
   }
 
   /** Runs `make`, asking first if it says many files wait; `discard` drops them on No. */
   async function run(
     make: (confirmed: boolean) => Promise<CaptureReport>,
     discard?: () => Promise<void>,
+    open = true,
   ): Promise<void> {
     if (busy) return;
     busy = true;
@@ -131,7 +151,7 @@ export function createCapture(hooks: CaptureHooks): Capture {
         report = await make(true);
       }
       if (report.notes.length + report.folders.length + report.failed.length === 0) return;
-      await finish(report);
+      await finish(report, open);
     } catch (e) {
       setStatus(asError(e).message);
     } finally {
@@ -169,6 +189,35 @@ export function createCapture(hooks: CaptureHooks): Capture {
     );
   }
 
+  /**
+   * The notes are made when the user comes back for something else, so the
+   * open note stays. A read-only vault is asked too: its answer says why
+   * what was shared still waits.
+   */
+  function takeShared(): Promise<void> {
+    if (!hooks.vaultIsOpen()) return Promise.resolve();
+    if (busy) {
+      sharedAgain = true;
+      return Promise.resolve();
+    }
+    return run(
+      async () => {
+        const report = await invoke<CaptureReport>("capture_shared");
+        const text = report.failed.length > 0 ? t.capture.sharedWaiting(failures(report)) : "";
+        // "Not now" holds until something else waits.
+        waiting.hidden = text === "" || text === waitingDismissed;
+        waitingText.textContent = text;
+        return report;
+      },
+      undefined,
+      false,
+    );
+  }
+  el("shared-waiting-later").addEventListener("click", () => {
+    waitingDismissed = waitingText.textContent;
+    waiting.hidden = true;
+  });
+
   return {
     fromClipboard() {
       if (!hooks.canWrite()) return Promise.resolve();
@@ -184,6 +233,8 @@ export function createCapture(hooks: CaptureHooks): Capture {
     givenFiles: takeGiven,
 
     served: takeServed,
+
+    shared: takeShared,
 
     async dropped(data) {
       if (!hooks.canWrite() || busy) return;

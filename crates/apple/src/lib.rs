@@ -12,7 +12,8 @@
 //! [`print_document`] the print panel for a PDF (ADR-0059), and
 //! [`ask_before_terminating`] holds back quitting until the open note is saved
 //! (ADR-0042). [`set_dock_menu`] adds items to the Dock icon's menu, and
-//! [`serve_new_notes`] answers the app's services (ADR-0064).
+//! [`serve_new_notes`] answers the app's services (ADR-0064). [`group_folder`]
+//! finds the folder the app shares with its share extension.
 //! [`pdf_info`] and [`pdf_page`] draw a PDF's pages for its note, and on macOS
 //! [`quick_look`] shows it in the Quick Look panel (ADR-0062).
 //! [`convert_picture`] turns a picture many programs cannot show into one they can
@@ -40,6 +41,8 @@ mod dock_menu;
 mod download;
 #[cfg(target_os = "macos")]
 mod front_app;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod group;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod listing;
 
@@ -80,6 +83,8 @@ pub use dock_menu::set_dock_menu;
 pub use download::download;
 #[cfg(target_os = "macos")]
 pub use front_app::{give_front_back, note_link, watch_front_app};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub use group::group_folder;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use listing::BulkLister;
 #[cfg(target_os = "macos")]

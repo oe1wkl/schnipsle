@@ -1,12 +1,12 @@
 ---
 id: 01M8EAJZW0AYVW01SZ37N5QK5V
 created: 2026-12-12T12:00:00+01:00
-modified: 2026-12-20T12:00:00+01:00
+modified: 2026-12-20T23:55:00+01:00
 ---
 
 # Quick capture
 
-On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu and from a bookmarklet in your browser, without going through a new note of your own. On the iPhone and iPad, it makes them from the clipboard, from a small form and from a bookmarklet. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
+On the Mac, Schnipsle makes notes from the clipboard, from files, from a small panel that opens over any app, from the Services menu, from what other apps share and from a bookmarklet in your browser, without going through a new note of your own. On the iPhone and iPad, it makes them from the clipboard, from a small form, from what other apps share and from a bookmarklet. Each note made this way gets the tag `#inbox`, so you can find later what is left to sort: click the tag in the list of tags, or make a [smart folder](tags-and-smart-folders.md) for it.
 
 ## From the clipboard
 
@@ -60,6 +60,24 @@ Tap **New**, then **Quick Entry…**: a form opens over the list, with the same 
 - **Save** writes the note into the open vault and closes the form.
 
 **Close** keeps what the form holds, and so does leaving Schnipsle: it is there when you choose **Quick Entry…** again. Only **Discard** empties it.
+
+## From other apps
+
+On the iPhone and iPad, in Safari, Photos, Files or any other app that can share, tap the share button, then **Schnipsle**. If it is not among the apps shown, tap **More** at the end of their row and add it there.
+
+On the Mac, click the share button in Safari, Photos, Preview or any other app that can share, or choose **Share** from the context menu of files in the Finder, then **Schnipsle**. If it is not in the menu, choose **Edit Extensions…** at the end of the menu and turn it on.
+
+A small form shows what is shared. Change or add what you like, then choose **Save**:
+
+- A page from Safari brings its title, its address and the text you selected. On the Mac, Safari adds the page as a PDF, named after the page.
+- Text becomes the note's text, titled as above.
+- A photo or file gives the note its name unless you type a title. Its date is the file's own.
+- Several photos or files become a note each. Type a title or a text, and they go into one note.
+- Tags you type are separated by spaces. The tag of captured notes is added to them.
+
+**Cancel** keeps nothing. Folders are not taken. The shared things are copied, so it does not matter if you move or delete the originals afterwards.
+
+The note is made when you next open Schnipsle, or switch to it: it is then in the list, and the note you had open stays open. If something cannot be made into a note yet, for example because the vault is read-only, a notice above the list says why. It is kept, and Schnipsle tries again each time you open it.
 
 ## From the Services menu
 

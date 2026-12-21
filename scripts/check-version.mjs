@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Checks that the app's version is the same everywhere (ADR-0056 rule 1):
 // three plain numbers, equal in the workspace's Cargo.toml, package.json,
-// tauri.conf.json and the committed Xcode project of the iPhone app. With a
+// tauri.conf.json and the committed Xcode project of the iPhone app and its
+// share extension. With a
 // tag (`--tag v1.2.3`), as the release job passes it, the version must also
 // be the tag's (rule 2). Run by `pnpm check`.
 import { readFileSync } from "node:fs";
@@ -23,11 +24,17 @@ const found = [
     )?.[1],
   ],
   [
-    "src-tauri/gen/apple/schnipsle_iOS/Info.plist",
-    /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/.exec(
-      read("src-tauri/gen/apple/schnipsle_iOS/Info.plist"),
+    "src-tauri/gen/apple/project.yml (SchnipsleShare)",
+    /^ {2}SchnipsleShare:[^]*?^\s*CFBundleShortVersionString: "?([^"\s]*)"?$/m.exec(
+      read("src-tauri/gen/apple/project.yml"),
     )?.[1],
   ],
+  ...["schnipsle_iOS", "SchnipsleShare"].map((target) => [
+    `src-tauri/gen/apple/${target}/Info.plist`,
+    /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/.exec(
+      read(`src-tauri/gen/apple/${target}/Info.plist`),
+    )?.[1],
+  ]),
 ];
 
 const problems = [];
