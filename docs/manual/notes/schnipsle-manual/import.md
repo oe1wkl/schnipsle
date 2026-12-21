@@ -1,12 +1,12 @@
 ---
 id: 01M8EAJZW0N8XSTV3YEPT2TDT1
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-08T18:00:00+01:00
+modified: 2026-12-21T18:00:00+01:00
 ---
 
 # Import
 
-**File › Import…** on the Mac brings notes from other apps into the open vault: from Apple Notes, Simplenote, web pages saved as HTML, and Markdown files from other editors. It also brings notes from another vault, or a backup, in a Schnipsle archive. The iPhone has no import; notes imported on the Mac reach it through iCloud.
+**File › Import…** on the Mac brings notes from other apps into the open vault: from Apple Notes, Simplenote, web pages saved as HTML, Markdown files from other editors, and Yojimbo. It also brings notes from another vault, or a backup, in a Schnipsle archive. The iPhone has no import; notes imported on the Mac reach it through iCloud.
 
 An import never changes the source, never replaces a note you changed in Schnipsle, and can be undone.
 
@@ -62,6 +62,23 @@ Choose a folder of Markdown files (`.md`), such as notes from another editor, or
 Songs in ChordPro (`.cho`, `.crd`, `.chopro`, `.chordpro`) become notes with their title and the song as a song sheet ([Music](music.md)).
 
 To use a folder of Markdown notes as it is, without copying it, open it as a vault instead: see [Vaults and files](vaults-and-files.md).
+
+## From Yojimbo
+
+Choose Yojimbo's folder, the folder "Yojimbo" in your home folder; Schnipsle suggests it. It reads a copy of the library, so Yojimbo may stay open, and it changes nothing in it. Only libraries of Yojimbo 4.7 are read; another version is refused before anything happens.
+
+Each item becomes a note in `notes/Yojimbo`, with its name as the heading, its comments as the text, and its dates:
+
+- a PDF or a picture is shown in the note, and its text is searched ([Notes and pictures](notes-and-pictures.md));
+- a note keeps its text with its links, lists and emphasis, but not its fonts and colours;
+- a web archive is kept as it is, and a PDF is made of it and shown in the note, so the iPhone shows it too. Making the PDF loads nothing from the web: what the archive did not keep stays missing;
+- a bookmark has its address.
+
+Yojimbo's tags go on the tag line at the end of the note, and a flagged item gets `#flagged`. Tags made only of digits, such as `2019`, are no tags in Schnipsle, so they go below another tag: with **Years go below** set to `year`, as it is at first, `2019` becomes `#year/2019`. Leave the field empty to leave such tags out. The list names Yojimbo tags that give no tag.
+
+Under **Import**, choose the kinds of items you want: PDFs, pictures, notes, web archives and bookmarks. Serial numbers are never imported, as they do not belong in plain files synced to iCloud, nor are encrypted items and Yojimbo's trash. Labels and tag collections stay in Yojimbo; make smart folders for what the collections showed ([Tags and smart folders](tags-and-smart-folders.md)).
+
+Making the PDFs of web archives takes a moment while the import reads the library.
 
 ## From a Schnipsle archive
 

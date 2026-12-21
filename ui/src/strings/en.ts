@@ -620,6 +620,7 @@ export const en = {
       simplenote: "Simplenote",
       html: "HTML files",
       markdown: "Markdown files",
+      yojimbo: "Yojimbo",
       archive: "Schnipsle archive",
     },
     help: {
@@ -651,6 +652,14 @@ export const en = {
         "Pictures and files the notes link to in the folder are copied into the vault. Songs in " +
         "ChordPro (.cho, .crd, .chopro, .chordpro) become notes with their title and the song as " +
         "a chordpro block.",
+      yojimbo:
+        "Choose Yojimbo’s folder, the folder “Yojimbo” in your home folder. Schnipsle reads a " +
+        "copy of the library, so Yojimbo may stay open, and changes nothing in it.",
+      yojimboItems:
+        "Each item becomes a note with its name, comments, tags and dates: PDFs and pictures " +
+        "shown in the note, web archives kept and shown as a PDF made from them, bookmarks with " +
+        "their address. Flagged items get #flagged. Serial numbers, encrypted items and " +
+        "Yojimbo’s trash are left out.",
       archive:
         "Choose a Schnipsle archive: the zip file that Export › Schnipsle archive writes, or the " +
         "folder unpacked from it. Notes come in as they are, with their dates, their attachments " +
@@ -660,6 +669,20 @@ export const en = {
         "an earlier one of the archive’s, and if both changed, the archive’s version goes beside " +
         "it as a copy. Nothing here is lost; the dry run shows what happens to each note.",
     },
+    yojimbo: {
+      kinds: "Import",
+      pdfs: "PDFs",
+      images: "Pictures",
+      notes: "Notes",
+      webArchives: "Web archives",
+      bookmarks: "Bookmarks",
+      prefixLabel: "Years go below",
+      prefixHelp:
+        "Yojimbo tags made only of digits, such as 2019, are no tags here; they become " +
+        "#year/2019 with “year”. Leave it empty to leave them out.",
+    },
+    readingYojimbo:
+      "Reading the Yojimbo library… Each web archive is made into a PDF, which takes a moment.",
     tagsLabel: "Add tags",
     tagsExample: "#import/2026-11",
     tagsHelp:
@@ -687,6 +710,7 @@ export const en = {
       simplenote: "Choose zip file…",
       html: "Choose folder…",
       markdown: "Choose folder…",
+      yojimbo: "Choose Yojimbo folder…",
       "schnipsle-archive": "Choose zip file…",
     },
     reason: {
@@ -766,6 +790,7 @@ export const en = {
       simplenote: "Simplenote",
       html: "HTML",
       markdown: "Markdown",
+      yojimbo: "Yojimbo",
       "schnipsle-archive": "Schnipsle archive",
     },
     action: {

@@ -87,6 +87,7 @@ pub(crate) fn final_tags(
     added: &[String],
     folders: &[String],
     tags: &[String],
+    tag_levels: &[Vec<String>],
 ) -> Vec<String> {
     tags_not_in(
         body,
@@ -94,7 +95,8 @@ pub(crate) fn final_tags(
             .iter()
             .cloned()
             .chain(folder_tag(folders))
-            .chain(tags.iter().filter_map(|t| tag_from(t))),
+            .chain(tags.iter().filter_map(|t| tag_from(t)))
+            .chain(tag_levels.iter().filter_map(|levels| folder_tag(levels))),
     )
 }
 
@@ -270,6 +272,7 @@ mod tests {
             &[],
             &strings(&["Funk"]),
             &strings(&["radio", "Ö Club", "", "funk"]),
+            &[],
         );
         assert_eq!(tags, ["Funk", "Ö-Club"]);
         // Added tags come first; one the text or the folder has is not repeated.
@@ -278,8 +281,24 @@ mod tests {
             &strings(&["import/2026", "Radio", "funk"]),
             &strings(&["Funk"]),
             &[],
+            &[],
         );
         assert_eq!(added, ["import/2026", "funk"]);
+        // Tags as levels: each level normalized, none of them a tag alone.
+        let levels = final_tags(
+            "Text\n",
+            &[],
+            &[],
+            &[],
+            &[
+                strings(&["year", "2019"]),
+                strings(&["2019"]),
+                strings(&["ver#"]),
+                strings(&["#"]),
+                strings(&["Ham Radio", "QRP"]),
+            ],
+        );
+        assert_eq!(levels, ["year/2019", "ver", "Ham-Radio/QRP"]);
         assert_eq!(append_tags("Text  \n", &tags), "Text  \n\n#Funk #Ö-Club\n");
         assert_eq!(append_tags("Text", &tags), "Text\n\n#Funk #Ö-Club\n");
         assert_eq!(append_tags("", &tags), "#Funk #Ö-Club\n");

@@ -80,3 +80,4 @@ This folder records every significant architectural decision of the project, one
 | [0064](0064-quick-capture.md) | Quick capture: one core function, several ways in, an inbox tag | Accepted | 2026-12-12 |
 | [0065](0065-removing-tags.md) | Removing a tag from notes | Accepted | 2026-12-19 |
 | [0066](0066-undo-of-edits-made-by-controls.md) | Undo of edits made by controls | Proposed | 2026-12-21 |
+| [0067](0067-the-yojimbo-import.md) | The Yojimbo import | Accepted | 2026-12-21 |

@@ -341,6 +341,15 @@ pub fn attachment_path(file_name: &str, bytes: &[u8]) -> Option<String> {
     Some(stored_path(&sha256_hex(bytes), &extension_of(file_name)?))
 }
 
+/// Where [`Vault::add_attachment`] stores content whose SHA-256 is `hash`
+/// (lowercase hex), named `file_name`, relative to the vault root; `None`
+/// without a usable extension. For content hashed as it is read, without
+/// holding it ([`crate::vault::sha256_hex_of`]).
+#[must_use]
+pub fn attachment_path_of_hash(file_name: &str, hash: &str) -> Option<String> {
+    Some(stored_path(hash, &extension_of(file_name)?))
+}
+
 /// The link from the note at `note_path` (relative to `notes/`) to the file
 /// at `path` (relative to the vault root), e.g. `../attachments/3f/3f9a….png`.
 #[must_use]
@@ -374,7 +383,8 @@ pub(crate) fn unbracket(link: &str) -> &str {
 }
 
 /// `file_name` as link text: one line, with `\`, `[` and `]` escaped.
-fn link_text(file_name: &str) -> String {
+#[must_use]
+pub fn link_text(file_name: &str) -> String {
     let mut out = String::with_capacity(file_name.len());
     for c in file_name.chars() {
         match c {

@@ -5,9 +5,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 
-use schnipsle_core::attachments::{attachment_path, link_from};
+use schnipsle_core::attachments::{attachment_path, attachment_path_of_hash, link_from};
 use schnipsle_core::dates::parse_rfc3339;
+use schnipsle_core::document_text::TextRead;
 use schnipsle_core::stamp::{new_ulid, now_ms, rfc3339_utc};
 use schnipsle_core::{
     ImportLog, ImportLogError, LogAction, LogEntry, Vault, VaultError, front_matter,
@@ -34,6 +37,18 @@ pub trait Env {
     /// # Errors
     /// If no random numbers are available.
     fn new_id(&self) -> std::io::Result<String>;
+
+    /// The text of each page of the document at `file`, for the text file
+    /// beside an attachment that came with text from its source
+    /// ([`crate::ImportedAttachment::text`], format.md §6). Without a reader
+    /// for documents, as here, the source's text is used.
+    ///
+    /// # Errors
+    /// If the file cannot be read as a document.
+    fn document_text(&self, file: &Path) -> io::Result<Vec<String>> {
+        let _ = file;
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 /// The real clock and random ids.
@@ -187,12 +202,31 @@ struct Prepared {
     folder: String,
     title: String,
     text: String,
-    attachments: Vec<(String, Vec<u8>)>,
+    attachments: Vec<PreparedAttachment>,
     entry: LogEntry,
     /// For an update: the note's hash when planned.
     expected_hash: Option<String>,
     /// Move the new note to the trash once written.
     trash: bool,
+}
+
+/// An attachment ready to be stored. A file of the source is read again
+/// when it is stored, so a dry run of a large library holds only hashes.
+#[derive(Debug, Clone)]
+struct PreparedAttachment {
+    name: String,
+    content: Content,
+    /// Where it will be stored, relative to the vault root.
+    stored: String,
+    /// The source's text of it, for its text file.
+    text: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+enum Content {
+    Bytes(Vec<u8>),
+    /// A file of the source with the SHA-256 it had in the dry run.
+    File(PathBuf, String),
 }
 
 /// The dry-run report, and what [`apply`] will write. Serialized with
@@ -310,26 +344,37 @@ fn with_attachments(
     body: String,
     folder: &str,
     problems: &mut Vec<String>,
-) -> (String, Vec<(String, Vec<u8>)>) {
+) -> (String, Vec<PreparedAttachment>) {
     let mut body = body;
     let mut files = Vec::new();
     // Any name in the folder: only the folder's depth matters for the link.
     let note_path = format!("{folder}/note.md");
     for attachment in &note.attachments {
-        let bytes = match &attachment.data {
-            AttachmentData::Bytes(bytes) => bytes.clone(),
+        let unreadable = || {
+            format!(
+                "The attachment {} cannot be read; its link is left as it is.",
+                attachment.file_name
+            )
+        };
+        let (stored, content) = match &attachment.data {
+            AttachmentData::Bytes(bytes) => (
+                attachment_path(&attachment.file_name, bytes),
+                Content::Bytes(bytes.clone()),
+            ),
             AttachmentData::File(file) => {
-                let Ok(bytes) = fs::read(file) else {
-                    problems.push(format!(
-                        "The attachment {} cannot be read; its link is left as it is.",
-                        attachment.file_name
-                    ));
+                let Ok(hash) = fs::File::open(file)
+                    .and_then(|mut f| schnipsle_core::vault::sha256_hex_of(&mut f))
+                else {
+                    problems.push(unreadable());
                     continue;
                 };
-                bytes
+                (
+                    attachment_path_of_hash(&attachment.file_name, &hash),
+                    Content::File(file.clone(), hash),
+                )
             }
         };
-        let Some(stored) = attachment_path(&attachment.file_name, &bytes) else {
+        let Some(stored) = stored else {
             problems.push(format!(
                 "The attachment {} has no usable extension; its link is left as it is.",
                 attachment.file_name
@@ -337,7 +382,12 @@ fn with_attachments(
             continue;
         };
         body = prepare::rewrite_link(&body, &attachment.link, &link_from(&note_path, &stored));
-        files.push((attachment.file_name.clone(), bytes));
+        files.push(PreparedAttachment {
+            name: attachment.file_name.clone(),
+            content,
+            stored,
+            text: attachment.text.clone().filter(|t| !t.trim().is_empty()),
+        });
     }
     (body, files)
 }
@@ -503,9 +553,15 @@ impl Planner<'_> {
         folder: &str,
         keys: &Keys<'_>,
         problems: &mut Vec<String>,
-    ) -> (String, Vec<(String, Vec<u8>)>) {
+    ) -> (String, Vec<PreparedAttachment>) {
         let (body, attachments) = with_attachments(note, body.to_owned(), folder, problems);
-        let tags = prepare::final_tags(&body, self.tags, &note.folders, &note.tags);
+        let tags = prepare::final_tags(
+            &body,
+            self.tags,
+            &note.folders,
+            &note.tags,
+            &note.tag_levels,
+        );
         let body = prepare::append_tags(&body, &tags);
         if let Some(id) = front_matter::get(&body, "id").filter(|id| id != keys.id) {
             problems.push(format!(
@@ -727,7 +783,7 @@ pub fn apply_with_progress(
         vault.write_import_log(&mut log)?;
         for (p, ready) in chunk.iter().zip(ready) {
             let item = &mut plan.items[p.item];
-            match ready.then(|| write_one(vault, p)) {
+            match ready.then(|| write_one(vault, p, env)) {
                 None => {} // skipped before the log was written
                 Some(Ok(entry)) => {
                     item.path = entry.path.strip_prefix("notes/").map(str::to_owned);
@@ -803,19 +859,58 @@ fn to_trash(vault: &Vault, path: &str, item: &mut PlanItem) -> Option<String> {
     }
 }
 
+/// Stores one attachment, and the text its source gave for it if the
+/// attachment has no text of its own (ADR-0067 rule 9).
+fn store_attachment(
+    vault: &Vault,
+    note_path: &str,
+    attachment: &PreparedAttachment,
+    env: &dyn Env,
+) -> Result<(), (SkipReason, Option<String>)> {
+    let read;
+    let bytes = match &attachment.content {
+        Content::Bytes(bytes) => bytes,
+        Content::File(file, hash) => {
+            read = fs::read(file).map_err(|e| failed(&e))?;
+            if schnipsle_core::vault::sha256_hex(&read) != *hash {
+                return Err(failed(&format!(
+                    "The attachment {} changed after the dry run; nothing was written.",
+                    attachment.name
+                )));
+            }
+            &read
+        }
+    };
+    vault
+        .add_attachment(note_path, &attachment.name, bytes)
+        .map_err(|e| failed(&e))?;
+    let Some(text) = &attachment.text else {
+        return Ok(());
+    };
+    let own = vault.read_attachment_text(&attachment.stored, |file| env.document_text(file));
+    if matches!(own, Ok(TextRead::NoText | TextRead::Unreadable))
+        && let Err(e) = vault.write_attachment_text(&attachment.stored, &[text])
+    {
+        eprintln!("no text written for {}: {e}", attachment.stored);
+    }
+    Ok(())
+}
+
 /// Writes one note with its attachments; returns its log entry as written.
 /// An update's current version is in the history already
 /// ([`prepare_update`]).
-fn write_one(vault: &Vault, p: &Prepared) -> Result<LogEntry, (SkipReason, Option<String>)> {
+fn write_one(
+    vault: &Vault,
+    p: &Prepared,
+    env: &dyn Env,
+) -> Result<LogEntry, (SkipReason, Option<String>)> {
     let note_folder = match &p.expected_hash {
         Some(_) => folder_of(&p.folder),
         None => &p.folder,
     };
     let note_path = format!("{note_folder}/note.md");
-    for (name, bytes) in &p.attachments {
-        vault
-            .add_attachment(note_path.trim_start_matches('/'), name, bytes)
-            .map_err(|e| failed(&e))?;
+    for attachment in &p.attachments {
+        store_attachment(vault, note_path.trim_start_matches('/'), attachment, env)?;
     }
     let mut entry = p.entry.clone();
     if let Some(expected) = &p.expected_hash {

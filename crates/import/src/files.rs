@@ -252,6 +252,7 @@ pub(crate) fn linked_files(
             link: dest.to_owned(),
             file_name: name,
             data: AttachmentData::File(file),
+            text: None,
         });
     }
     out

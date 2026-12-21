@@ -13,6 +13,7 @@ import type {
   ImportRun,
   ImportUndo,
   PlanItem,
+  YojimboOptions,
 } from "../types";
 
 const ID = "x-coredata://00000000-0000-4000-8000-0000000000A1/ICNote/";
@@ -152,6 +153,60 @@ const htmlPlan: ImportPlan = {
     },
   ],
 };
+/** A Yojimbo library as in tests/fixtures/import/yojimbo, read with `options`. */
+function yojimboPlan(options: YojimboOptions | undefined): ImportPlan {
+  const kinds = options?.kinds;
+  const item = (n: number, title: string, path: string) => ({
+    sourceId: `A1000001-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`,
+    title,
+    action: "add" as const,
+    reason: null,
+    path: `Yojimbo/${path}.md`,
+    problems: [],
+  });
+  const items = [
+    ...(kinds?.pdfs === false
+      ? []
+      : [
+          item(1, "Antenna tuner manual", "antenna-tuner-manual"),
+          item(2, "Invoice 2019-117", "invoice-2019-117"),
+          item(11, "Lost scan", "lost-scan"),
+          item(12, "Invoice 2019-117", "invoice-2019-117-2"),
+        ]),
+    ...(kinds?.images === false ? [] : [item(3, "Logo", "logo")]),
+    ...(kinds?.notes === false ? [] : [item(4, "Shopping list", "shopping-list")]),
+    ...(kinds?.webArchives === false
+      ? []
+      : [item(5, "QRP rig", "qrp-rig"), item(6, "Empty archive", "empty-archive")]),
+    ...(kinds?.bookmarks === false ? [] : [item(7, "Club website", "club-website")]),
+  ];
+  const general = (message: string) => ({ sourceId: null, title: null, message });
+  return {
+    source: "yojimbo",
+    input: "Yojimbo",
+    items,
+    notices: [
+      {
+        sourceId: "A1000001-0000-4000-8000-000000000011",
+        title: "Lost scan",
+        message:
+          "Its file 9A9A9A9A-0000-4000-8000-00000000DEAD is missing from the Yojimbo library; it is imported without it.",
+      },
+      general("1 item in Yojimbo's trash is not imported."),
+      general(
+        "Yojimbo's serial numbers (1) are not imported: they do not belong in plain files synced to iCloud.",
+      ),
+      ...(options?.numberPrefix === ""
+        ? [
+            general(
+              "The Yojimbo tag “2019” gives no tag here, so the 2 items it is on do not get it.",
+            ),
+          ]
+        : []),
+      general("Yojimbo's tag collections (1) are not imported; make them again as smart folders."),
+    ],
+  };
+}
 const markdownPlan: ImportPlan = {
   source: "markdown",
   input: "Old notes",
@@ -406,6 +461,7 @@ async function answer(cmd: string, args: Record<string, unknown> = {}): Promise<
           ? "/Users/me/Downloads/Field Notes 2026-12-08.zip"
           : "/Users/me/Downloads/Field Notes 2026-12-08";
       }
+      if (args.source === "yojimbo") return "/Users/me/Yojimbo";
       return "/Users/me/Schnipsle-Import";
     case "check_import_tags":
       return typedTags(args.tags);
@@ -421,7 +477,9 @@ async function answer(cmd: string, args: Record<string, unknown> = {}): Promise<
             ? markdownPlan
             : args.source === "schnipsle-archive"
               ? archivePlan
-              : plan;
+              : args.source === "yojimbo"
+                ? yojimboPlan(args.yojimbo as YojimboOptions | undefined)
+                : plan;
       return {
         plan: { ...current, tags },
         path: String(args.path),

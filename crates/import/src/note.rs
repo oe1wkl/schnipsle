@@ -18,6 +18,8 @@ pub enum Source {
     Html,
     /// A folder of Markdown files.
     Markdown,
+    /// A Yojimbo library (ADR-0067).
+    Yojimbo,
     /// A Schnipsle archive (format.md §13): read by [`crate::archive::plan`],
     /// not by an adapter.
     SchnipsleArchive,
@@ -32,6 +34,7 @@ impl Source {
             Self::Simplenote => "simplenote",
             Self::Html => "html",
             Self::Markdown => "markdown",
+            Self::Yojimbo => "yojimbo",
             Self::SchnipsleArchive => "schnipsle-archive",
         }
     }
@@ -45,6 +48,7 @@ impl Source {
             Self::Simplenote => "Simplenote",
             Self::Html => "HTML",
             Self::Markdown => "Markdown",
+            Self::Yojimbo => "Yojimbo",
             Self::SchnipsleArchive => "Schnipsle archive",
         }
     }
@@ -89,6 +93,11 @@ pub struct ImportedNote {
     /// Tags the source keeps outside the text (format.md §12.1 rule 5).
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Tags the source keeps outside the text, given as the levels of a
+    /// hierarchy, each normalized like a folder level: `["year", "2019"]`
+    /// gives `#year/2019` (ADR-0067 rule 8). They follow `tags`.
+    #[serde(default)]
+    pub tag_levels: Vec<Vec<String>>,
     /// Pinned in the source.
     #[serde(default)]
     pub pinned: bool,
@@ -113,6 +122,10 @@ pub struct ImportedAttachment {
     pub file_name: String,
     /// The content.
     pub data: AttachmentData,
+    /// Its text as the source extracted it, written to its text file if the
+    /// attachment has no text of its own (format.md §6, ADR-0067 rule 9).
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 /// Where an attachment's content is.

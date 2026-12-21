@@ -232,7 +232,21 @@ export interface SearchHit {
 }
 
 /** Where an import reads from (schnipsle-import `Source`). */
-export type ImportSource = "apple-notes" | "simplenote" | "html" | "markdown" | "schnipsle-archive";
+export type ImportSource =
+  "apple-notes" | "simplenote" | "html" | "markdown" | "yojimbo" | "schnipsle-archive";
+
+/** The choices of a Yojimbo import (ADR-0067 rules 5 and 8). */
+export interface YojimboOptions {
+  kinds: {
+    pdfs: boolean;
+    images: boolean;
+    notes: boolean;
+    webArchives: boolean;
+    bookmarks: boolean;
+  };
+  /** The tag that tags made only of digits go below, without `#`; empty leaves them out. */
+  numberPrefix: string;
+}
 /**
  * What an import does with a note (schnipsle-import `PlannedAction`); `copy`
  * is an archive's note written beside the note here (format.md §13.3 rule 2.6).

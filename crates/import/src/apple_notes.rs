@@ -562,6 +562,7 @@ fn attachments(file: &Exported) -> Vec<ImportedAttachment> {
             link: d.to_owned(),
             file_name: d.rsplit('/').next().unwrap_or(d).to_owned(),
             data: AttachmentData::File(file.dir.join(d)),
+            text: None,
         })
         .collect()
 }
@@ -767,6 +768,7 @@ mod tests {
             link: link.to_owned(),
             file_name: link.rsplit('/').next().unwrap().to_owned(),
             data: AttachmentData::Bytes(Vec::new()),
+            text: None,
         };
         let pdf = attachment("Attachments/A.pdf");
         let png = attachment("Attachments/B.png");
