@@ -468,6 +468,7 @@
               <option value="simplenote" data-text="import.source.simplenote"></option>
               <option value="html" data-text="import.source.html"></option>
               <option value="markdown" data-text="import.source.markdown"></option>
+              <option value="yojimbo" data-text="import.source.yojimbo"></option>
               <option value="schnipsle-archive" data-text="import.source.archive"></option>
             </select>
           </label>
@@ -502,6 +503,52 @@
           <div id="import-help-markdown" class="import-help">
             <p data-text="import.help.markdown"></p>
             <p data-text="import.help.markdownPictures"></p>
+          </div>
+          <div id="import-help-yojimbo" class="import-help">
+            <p data-text="import.help.yojimbo"></p>
+            <p data-text="import.help.yojimboItems"></p>
+          </div>
+          <div id="import-yojimbo" class="import-yojimbo" hidden>
+            <fieldset>
+              <legend data-text="import.yojimbo.kinds"></legend>
+              <label>
+                <input id="import-yojimbo-pdfs" type="checkbox" checked />
+                <span data-text="import.yojimbo.pdfs"></span>
+              </label>
+              <label>
+                <input id="import-yojimbo-images" type="checkbox" checked />
+                <span data-text="import.yojimbo.images"></span>
+              </label>
+              <label>
+                <input id="import-yojimbo-notes" type="checkbox" checked />
+                <span data-text="import.yojimbo.notes"></span>
+              </label>
+              <label>
+                <input id="import-yojimbo-web-archives" type="checkbox" checked />
+                <span data-text="import.yojimbo.webArchives"></span>
+              </label>
+              <label>
+                <input id="import-yojimbo-bookmarks" type="checkbox" checked />
+                <span data-text="import.yojimbo.bookmarks"></span>
+              </label>
+            </fieldset>
+            <label class="import-tags">
+              <span data-text="import.yojimbo.prefixLabel"></span>
+              <input
+                id="import-yojimbo-prefix"
+                type="text"
+                value="year"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-describedby="import-yojimbo-prefix-help"
+              />
+            </label>
+            <p
+              id="import-yojimbo-prefix-help"
+              class="muted import-tags-help"
+              data-text="import.yojimbo.prefixHelp"
+            ></p>
           </div>
           <div id="import-help-schnipsle-archive" class="import-help">
             <p data-text="import.help.archive"></p>

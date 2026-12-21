@@ -118,3 +118,16 @@ The adapter reads only `source/notes.json`, also given unpacked as `notes.json`.
 | `.obsidian/workspace.md`, `readme.txt` | Hidden folders and files that are not Markdown are left out |
 
 `markdown/expected/` is what the adapter and the pipeline make of it, in the layout of `pipeline/` above.
+
+## `yojimbo/`
+
+A made-up Yojimbo 4.7 library for the Yojimbo import (ADR-0067, `crates/import/tests/yojimbo.rs`). Nothing in it comes from a real library except the shape of the tables.
+
+- `schema.sql`: Yojimbo's tables (data model `YojimboData-v7`) as its store creates them, without their indexes, read from a real store on 2026-12-21 without its rows.
+- `library.sql`: the rows. The store's metadata names the model; the files are in `ZBLOB` (`01` and the bytes, or `02` and a file name in `_EXTERNAL_DATA`), with Yojimbo's text of them in `ZBLOBSTRINGREP`. The dates count seconds from 2001-01-01.
+- `library/_EXTERNAL_DATA/`: the two files too large for the row: a PDF and a web archive.
+- `web-archive.pdf`: what the test's helper returns as the PDF of the web archive. The note archive in the library is a placeholder that the test's helper ignores; it returns fixed HTML instead. Reading a real archive is tested in `schnipsle-apple`.
+
+The items: a PDF stored beside the store (flagged, two tags, comments over two lines), a PDF in the row (a year tag), a GIF (the tag `ver#`), a note (the tag `#`, which gives no tag), a web archive with its source URL, an empty web archive, a bookmark (flagged), a serial number, a PDF in Yojimbo's trash, an encrypted PDF, a PDF whose file is missing, and a second PDF with a name already used. One item has a label, and there is one tag collection.
+
+The test makes the store in a temporary folder from the two SQL files and copies `library/` beside it. `expected/` is as for the other adapters, with `texts/` for the text files written beside attachments: here the test has no reader of PDFs, so each is Yojimbo's text.

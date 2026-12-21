@@ -25,7 +25,9 @@ mod macos {
         PDFDisplayBox, PDFDocument, PDFDocumentCreationDateAttribute,
         PDFDocumentModificationDateAttribute, PDFDocumentTitleAttribute,
     };
-    use schnipsle_apple::{AnchorText, PdfPage, find_anchors, print_pdf};
+    use schnipsle_apple::{
+        AnchorText, PdfPage, WebArchivePage, find_anchors, print_pdf, print_web_archive,
+    };
     use schnipsle_core::dates::parse_rfc3339;
     use schnipsle_core::vault::Vault;
     use schnipsle_export::{
@@ -113,6 +115,91 @@ mod macos {
             // SAFETY: a plain getter on a valid document.
             assert_eq!(unsafe { document(&bytes).pageCount() }, 1);
         }
+    }
+
+    /// A picture of 40 by 20 pixels, as a PNG file in Base64.
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAJElEQVR4nGM4ISc3IIhh1OJRi0ctHrV41OJRi0ctHrV45FgMAFLhLK5mrmiuAAAAAElFTkSuQmCC";
+
+    /// A web archive as an XML property list, with its main page and one
+    /// picture at `base`.
+    fn web_archive(base: &str) -> Vec<u8> {
+        use base64::Engine as _;
+        let html = format!(
+            "<html><body><h1>Archived heading</h1><img src=\"{base}in.png\" width=200 \
+             height=100><img src=\"{base}out.png\" width=200 height=100><link rel=stylesheet \
+             href=\"{base}out.css\"></body></html>"
+        );
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>WebMainResource</key><dict>
+<key>WebResourceData</key><data>{}</data>
+<key>WebResourceFrameName</key><string></string>
+<key>WebResourceMIMEType</key><string>text/html</string>
+<key>WebResourceTextEncodingName</key><string>UTF-8</string>
+<key>WebResourceURL</key><string>{base}page.html</string>
+</dict>
+<key>WebSubresources</key><array><dict>
+<key>WebResourceData</key><data>{PNG}</data>
+<key>WebResourceMIMEType</key><string>image/png</string>
+<key>WebResourceURL</key><string>{base}in.png</string>
+</dict></array>
+</dict></plist>"#,
+            encode(html.as_bytes())
+        )
+        .into_bytes()
+    }
+
+    /// A web archive prints with its own picture, and nothing else loads:
+    /// a listener at the archive's address sees no connection.
+    fn a_web_archive_prints_only_what_it_holds() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let base = format!(
+            "http://127.0.0.1:{}/",
+            listener.local_addr().unwrap().port()
+        );
+        let page = WebArchivePage {
+            archive: web_archive(&base),
+            addresses: vec![format!("{base}page.html"), format!("{base}in.png")],
+            width: 595.0,
+            height: 842.0,
+            margin: 28.0,
+            title: "Archived".to_owned(),
+        };
+        let result = Rc::new(RefCell::new(None));
+        let slot = result.clone();
+        print_web_archive(page, move |r| *slot.borrow_mut() = Some(r));
+        let start = Instant::now();
+        while result.borrow().is_none() {
+            assert!(start.elapsed() < Duration::from_mins(1), "no result");
+            run_loop_for_a_moment();
+        }
+        let bytes = result.borrow_mut().take().unwrap().unwrap();
+        for _ in 0..10 {
+            run_loop_for_a_moment();
+        }
+        assert!(
+            listener.accept().is_err(),
+            "the print loaded something from the network"
+        );
+        let document = document(&bytes);
+        assert_eq!(title(&document), "Archived");
+        // SAFETY: plain getters on a valid document.
+        unsafe {
+            assert_eq!(document.pageCount(), 1);
+            let text = document
+                .pageAtIndex(0)
+                .unwrap()
+                .string()
+                .unwrap()
+                .to_string();
+            assert!(text.contains("Archived heading"), "{text}");
+        }
+        let images = bytes.windows(13).filter(|w| *w == b"/Subtype /Ima").count();
+        assert_eq!(images, 1, "the archived picture, and not the missing one");
     }
 
     type Request = (PrintJob, mpsc::Sender<io::Result<Vec<u8>>>);
@@ -494,7 +581,8 @@ mod macos {
         contents_and_page_numbers();
         a_book_starts_with_its_title_page();
         links_put_back_as_on_ios();
-        println!("pdf: 7 checks passed");
+        a_web_archive_prints_only_what_it_holds();
+        println!("pdf: 8 checks passed");
     }
 }
 

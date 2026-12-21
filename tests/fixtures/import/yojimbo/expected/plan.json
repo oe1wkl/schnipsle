@@ -1,0 +1,120 @@
+{
+  "source": "yojimbo",
+  "input": "Yojimbo",
+  "items": [
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000001",
+      "title": "Antenna tuner manual",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/antenna-tuner-manual.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000003",
+      "title": "Logo",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/logo.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000002",
+      "title": "Invoice 2019-117",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/invoice-2019-117.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000004",
+      "title": "Shopping list",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/shopping-list.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000005",
+      "title": "QRP rig",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/qrp-rig.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000006",
+      "title": "Empty archive",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/empty-archive.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000007",
+      "title": "Club website",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/club-website.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000011",
+      "title": "Lost scan",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/lost-scan.md",
+      "problems": []
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000012",
+      "title": "Invoice 2019-117",
+      "action": "add",
+      "reason": null,
+      "path": "Yojimbo/invoice-2019-117-2.md",
+      "problems": []
+    }
+  ],
+  "notices": [
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000006",
+      "title": "Empty archive",
+      "message": "Its web archive is empty in Yojimbo; it is imported without it."
+    },
+    {
+      "sourceId": "A1000001-0000-4000-8000-000000000011",
+      "title": "Lost scan",
+      "message": "Its file 9A9A9A9A-0000-4000-8000-00000000DEAD is missing from the Yojimbo library; it is imported without it."
+    },
+    {
+      "sourceId": null,
+      "title": null,
+      "message": "1 item in Yojimbo's trash is not imported."
+    },
+    {
+      "sourceId": null,
+      "title": null,
+      "message": "1 item encrypted in Yojimbo is not imported."
+    },
+    {
+      "sourceId": null,
+      "title": null,
+      "message": "Yojimbo's serial numbers (1) are not imported: they do not belong in plain files synced to iCloud."
+    },
+    {
+      "sourceId": null,
+      "title": null,
+      "message": "The Yojimbo tag “#” gives no tag here, so the item it is on does not get it."
+    },
+    {
+      "sourceId": null,
+      "title": null,
+      "message": "Yojimbo's labels are not imported; 1 item has one."
+    },
+    {
+      "sourceId": null,
+      "title": null,
+      "message": "Yojimbo's tag collections (1) are not imported; make them again as smart folders."
+    }
+  ]
+}

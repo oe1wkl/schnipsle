@@ -419,12 +419,12 @@ impl NotesById for IndexIds {
 
 /// The text of each page of the PDF at `file` (ADR-0063 rule 1).
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-fn read_pdf(file: &std::path::Path) -> std::io::Result<Vec<String>> {
+pub fn read_pdf(file: &std::path::Path) -> std::io::Result<Vec<String>> {
     schnipsle_apple::pdf_text(file)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-fn read_pdf(_file: &std::path::Path) -> std::io::Result<Vec<String>> {
+pub fn read_pdf(_file: &std::path::Path) -> std::io::Result<Vec<String>> {
     Err(std::io::Error::other("no PDF reader on this platform"))
 }
 

@@ -848,6 +848,24 @@ button.danger {
   flex-direction: column;
   gap: 8px;
 }
+/* The Yojimbo import's choices (ADR-0067): a switch per kind, in a row. */
+.import-yojimbo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.import-yojimbo fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.import-yojimbo legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
 /* The settings view (ADR-0039). */
 .settings-dialog {
   width: min(560px, calc(100vw - 32px));

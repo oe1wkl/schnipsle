@@ -20,6 +20,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "std",
   "block2",
   "NSArray",
+  "NSAttributedString",
+  "NSCoder",
   "NSData",
   "NSDate",
   "NSDictionary",
@@ -30,11 +32,13 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSFilePresenter",
   "NSFileVersion",
   "NSIndexSet",
+  "NSKeyedArchiver",
   "NSNotification",
   "NSOperation",
   "NSPropertyList",
   "NSRange",
   "NSRunLoop",
+  "NSSet",
   "NSString",
   "NSURL",
   "NSValue",
@@ -89,6 +93,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std",
   "objc2-core-foundation",
   "NSApplication",
+  "NSAttributedString",
   "NSBitmapImageRep",
   "NSGraphics",
   "NSImageRep",
@@ -110,6 +115,9 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
   "objc2-core-foundation",
   "block2",
   "objc2-app-kit",
+  "WKContentRuleList",
+  "WKContentRuleListStore",
+  "WKUserContentController",
   "WKNavigation",
   "WKNavigationDelegate",
   "WKWebView",
@@ -149,6 +157,7 @@ objc2-web-kit = { version = "0.3", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+base64.workspace = true
 # Only for examples/engrave_spike.rs.
 serde_json.workspace = true
 tempfile.workspace = true

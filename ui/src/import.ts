@@ -12,6 +12,8 @@
 // §13.3) is a zip file or the folder unpacked from it; it takes no tags, its
 // notes may also be copies beside notes here, and the report says what else
 // it brings (history, attachments, smart folders) and what it leaves out.
+// Yojimbo (ADR-0067) is its folder in the home folder, read with a switch per
+// kind of item and the tag that years go below.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -27,6 +29,7 @@ import type {
   PlanItem,
   PlannedAction,
   SkipReason,
+  YojimboOptions,
 } from "./types";
 
 const ACTION_LABELS: Record<PlannedAction, string> = t.import.action;
@@ -63,6 +66,15 @@ const progressBar = el("import-bar") as HTMLProgressElement;
 const progressText = el("import-progress-text");
 const errorText = el("import-error");
 const cancelButton = el("import-cancel") as HTMLButtonElement;
+const yojimboBox = el("import-yojimbo");
+const yojimboPrefix = el("import-yojimbo-prefix") as HTMLInputElement;
+const yojimboKinds = {
+  pdfs: el("import-yojimbo-pdfs") as HTMLInputElement,
+  images: el("import-yojimbo-images") as HTMLInputElement,
+  notes: el("import-yojimbo-notes") as HTMLInputElement,
+  webArchives: el("import-yojimbo-web-archives") as HTMLInputElement,
+  bookmarks: el("import-yojimbo-bookmarks") as HTMLInputElement,
+};
 const startButton = el("import-start") as HTMLButtonElement;
 
 export interface ImportHooks {
@@ -96,6 +108,20 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     return source() === "schnipsle-archive";
   }
 
+  /** The Yojimbo choices of the dialog. */
+  function yojimboOptions(): YojimboOptions {
+    return {
+      kinds: {
+        pdfs: yojimboKinds.pdfs.checked,
+        images: yojimboKinds.images.checked,
+        notes: yojimboKinds.notes.checked,
+        webArchives: yojimboKinds.webArchives.checked,
+        bookmarks: yojimboKinds.bookmarks.checked,
+      },
+      numberPrefix: yojimboPrefix.value.trim(),
+    };
+  }
+
   function showError(message: string | null): void {
     errorText.textContent = message ?? "";
     errorText.hidden = message === null;
@@ -107,6 +133,8 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     pickFileButton.disabled = value;
     sourceSelect.disabled = value;
     tagsInput.disabled = value;
+    yojimboPrefix.disabled = value;
+    for (const box of Object.values(yojimboKinds)) box.disabled = value;
     metadataButton.disabled = value;
     cancelButton.disabled = writing;
     if (value) startButton.disabled = true;
@@ -131,6 +159,7 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     // An archive's notes come in as they are, without tags (§13.3 rule 1).
     tagsRow.hidden = archive();
     tagsHelp.hidden = archive();
+    yojimboBox.hidden = source() !== "yojimbo";
     showHelp(true);
     choose.hidden = false;
     metadataBox.hidden = true;
@@ -209,7 +238,7 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     showError(null);
     showHelp(false);
     setBusy(true);
-    summary.textContent = t.import.reading;
+    summary.textContent = source() === "yojimbo" ? t.import.readingYojimbo : t.import.reading;
     report.hidden = false;
     notices.replaceChildren();
     items.replaceChildren();
@@ -219,6 +248,7 @@ export function createImport(hooks: ImportHooks): { open(): void } {
         source: source(),
         path: folder,
         tags: archive() ? "" : tagsInput.value,
+        yojimbo: source() === "yojimbo" ? yojimboOptions() : null,
       });
       if (mine !== run) {
         // Cancelled meanwhile: forget the plan this result left in the app.
@@ -460,6 +490,12 @@ export function createImport(hooks: ImportHooks): { open(): void } {
     if (path !== null) void dryRun(path);
     else void checkTags();
   });
+  // Other Yojimbo choices: other notes, so read the library again.
+  for (const input of [yojimboPrefix, ...Object.values(yojimboKinds)]) {
+    input.addEventListener("change", () => {
+      if (!writing && path !== null) void dryRun(path);
+    });
+  }
   sourceSelect.addEventListener("change", () => {
     if (planned) void invoke("cancel_import").catch(() => undefined);
     restart();

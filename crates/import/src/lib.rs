@@ -20,7 +20,8 @@
 //! The caller updates the search index for the paths in the [`Outcome`] in
 //! one go.
 //!
-//! Adapters: [`apple_notes`], [`simplenote`], [`html`], [`markdown`]. A
+//! Adapters: [`apple_notes`], [`simplenote`], [`html`], [`markdown`],
+//! [`yojimbo`]. A
 //! Schnipsle archive has its own dry run, [`archive::plan`], whose plan
 //! [`apply`] writes like any other (ADR-0061, format.md §13.3).
 
@@ -34,6 +35,7 @@ mod pipeline;
 mod prepare;
 pub mod simplenote;
 mod undo;
+pub mod yojimbo;
 
 pub use archive::ArchiveSummary;
 pub use note::{AttachmentData, Batch, ImportedAttachment, ImportedNote, Notice, Source};

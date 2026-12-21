@@ -265,15 +265,15 @@ fn declared_charset(bytes: &[u8]) -> Option<String> {
 }
 
 /// What [`convert`] makes of a page.
-struct Converted {
+pub(crate) struct Converted {
     /// The Markdown, without a final line break.
-    markdown: String,
+    pub(crate) markdown: String,
     /// The text of `<title>`, Markdown-escaped, whitespace collapsed.
     title: Option<String>,
     /// Pictures embedded as `data:` URLs.
-    attachments: Vec<ImportedAttachment>,
+    pub(crate) attachments: Vec<ImportedAttachment>,
     /// What the report should say about the page.
-    problems: Vec<String>,
+    pub(crate) problems: Vec<String>,
 }
 
 /// What the handlers collect while converting a page.
@@ -285,7 +285,7 @@ struct Collected {
 }
 
 /// Converts `html` to Markdown (see the module docs).
-fn convert(html: &str) -> Converted {
+pub(crate) fn convert(html: &str) -> Converted {
     let collected = Arc::new(Mutex::new(Collected::default()));
     let converter = converter(&collected);
     let markdown = converter.convert(html).unwrap_or_default();
@@ -361,6 +361,7 @@ fn converter(collected: &Arc<Mutex<Collected>>) -> HtmlToMarkdown {
                     link: link.clone(),
                     file_name: format!("image-{n}.{ext}"),
                     data: AttachmentData::Bytes(bytes),
+                    text: None,
                 });
                 Some(HandlerResult::from(format!("![{alt}]({link})")))
             },

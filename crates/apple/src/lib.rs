@@ -66,6 +66,8 @@ mod process;
 #[cfg(target_os = "macos")]
 mod quick_look;
 #[cfg(target_os = "macos")]
+mod rich_text;
+#[cfg(target_os = "macos")]
 mod services;
 #[cfg(target_os = "macos")]
 mod share;
@@ -93,7 +95,7 @@ pub use group::group_folder;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use listing::BulkLister;
 #[cfg(target_os = "macos")]
-pub use pdf::{PdfPage, print_pdf};
+pub use pdf::{PdfPage, WebArchivePage, default_paper, print_pdf, print_web_archive};
 #[cfg(target_os = "ios")]
 pub use pdf_ios::{PdfPage, print_pdf};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -108,6 +110,8 @@ pub use print_panel::print_document;
 pub use process::{Footprint, device_model, footprint, system_version};
 #[cfg(target_os = "macos")]
 pub use quick_look::quick_look;
+#[cfg(target_os = "macos")]
+pub use rich_text::html_of_archived_text;
 #[cfg(target_os = "macos")]
 pub use services::{FROM_FILES, FROM_LINK, FROM_TEXT, serve_new_notes};
 #[cfg(target_os = "macos")]
