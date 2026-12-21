@@ -258,7 +258,8 @@ impl Index {
     }
 
     /// The notes matching `query`, pinned ones first, then in the order
-    /// `sort` (a smart folder, format.md §9), at most [`MAX_HITS`].
+    /// `sort` (a smart folder, format.md §9), all of them; snippets only for
+    /// the first [`MAX_HITS`].
     ///
     /// # Errors
     /// SQLite errors.
@@ -272,6 +273,51 @@ impl Index {
         self.run(query, Some(sort), now, offset_minutes)
     }
 
+    /// How many notes match `query`, with no limit (the count of a smart
+    /// folder); 0 for an empty query.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn count(&self, query: &str, offset_minutes: i32) -> Result<usize> {
+        let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+        self.count_at(query, now, offset_minutes)
+    }
+
+    /// [`Index::count`] at the moment `now_ms`.
+    ///
+    /// # Errors
+    /// SQLite errors.
+    pub fn count_at(&self, query: &str, now_ms: i64, offset_minutes: i32) -> Result<usize> {
+        let Some(query) = Query::parse(query) else {
+            return Ok(0);
+        };
+        let (condition, params) = Self::condition(&query, now_ms, offset_minutes);
+        let count: i64 = self.db().query_row(
+            &format!("SELECT count(*) FROM notes n WHERE {condition}"),
+            params_from_iter(&params),
+            |row| row.get(0),
+        )?;
+        Ok(usize::try_from(count).unwrap_or(0))
+    }
+
+    /// The SQL condition on the note `n` for `query`, the trash left out
+    /// unless the query mentions it, and its parameters.
+    fn condition(query: &Query, now_ms: i64, offset_minutes: i32) -> (String, Vec<Value>) {
+        let clock = Clock {
+            now_ms,
+            offset_minutes: i64::from(offset_minutes),
+        };
+        // Without `in:trash` the trash is not searched.
+        let mut condition = if query.mentions_trash() {
+            String::new()
+        } else {
+            "n.state = 'active' AND ".to_owned()
+        };
+        let mut params = Vec::new();
+        compile(query, clock, &mut condition, &mut params);
+        (condition, params)
+    }
+
     fn run(
         &self,
         query: &str,
@@ -282,18 +328,13 @@ impl Index {
         let Some(query) = Query::parse(query) else {
             return Ok(Vec::new());
         };
-        let clock = Clock {
-            now_ms,
-            offset_minutes: i64::from(offset_minutes),
-        };
-        let mut condition = String::new();
-        let mut params = Vec::new();
-        compile(&query, clock, &mut condition, &mut params);
-        // Without `in:trash` the trash is not searched.
-        let scope = if query.mentions_trash() {
-            ""
+        let (condition, mut params) = Self::condition(&query, now_ms, offset_minutes);
+        // The search field shows the best [`MAX_HITS`]; a smart folder all
+        // its notes, as its count says.
+        let limit = if sort.is_some() {
+            String::new()
         } else {
-            "n.state = 'active' AND "
+            format!(" LIMIT {MAX_HITS}")
         };
 
         let rank_terms: Vec<String> = query
@@ -335,15 +376,15 @@ impl Index {
                  FROM notes n
                  LEFT JOIN r ON r.rowid = n.rowid
                  LEFT JOIN d ON d.note = n.rowid
-                 WHERE {scope}{condition}
-                 ORDER BY n.pinned DESC, {}, n.path LIMIT {MAX_HITS}",
+                 WHERE {condition}
+                 ORDER BY n.pinned DESC, {}, n.path{limit}",
                 order.unwrap_or("r.rank IS NULL, r.rank, d.rank IS NULL, d.rank, n.mtime_ms DESC")
             )
         } else {
             format!(
                 "SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned, 0 FROM notes n
-                 WHERE {scope}{condition}
-                 ORDER BY n.pinned DESC, {}, n.path LIMIT {MAX_HITS}",
+                 WHERE {condition}
+                 ORDER BY n.pinned DESC, {}, n.path{limit}",
                 order.unwrap_or("n.mtime_ms DESC")
             )
         };
@@ -372,8 +413,9 @@ impl Index {
         if let Some(rank_query) = rank_query
             && !hits.is_empty()
         {
-            self.own_snippets(&rank_query, &mut hits)?;
-            self.file_snippets(&rank_query, &mut hits)?;
+            let first = hits.len().min(MAX_HITS);
+            self.own_snippets(&rank_query, &mut hits[..first])?;
+            self.file_snippets(&rank_query, &mut hits[..first])?;
         }
         Ok(hits.into_iter().map(|found| found.hit).collect())
     }
@@ -882,6 +924,46 @@ mod tests {
             order(FolderSort::TitleAsc),
             ["Apfel #obst", "Äpfel #obst", "birnen #obst"]
         );
+    }
+
+    #[test]
+    fn a_smart_folder_lists_and_counts_all_its_notes() {
+        let mut notes: Vec<(String, String, u64)> = (0..MAX_HITS + 5)
+            .map(|n| {
+                let path = format!("notes/pdf-{n}.md");
+                (path, format!("# Paper {n}\nKurzwelle #pdf"), 1)
+            })
+            .collect();
+        notes.push((
+            ".notesapp/trash/old.md".to_owned(),
+            "# Old\nKurzwelle #pdf".to_owned(),
+            1,
+        ));
+        notes.push(("notes/other.md".to_owned(), "# Other #radio".to_owned(), 1));
+        let refs: Vec<(&str, &str, u64)> = notes
+            .iter()
+            .map(|(p, t, m)| (p.as_str(), t.as_str(), *m))
+            .collect();
+        let index = index(&refs);
+
+        let all = MAX_HITS + 5;
+        for query in ["#pdf", "kurzwelle"] {
+            let listed = index.search_sorted(query, FolderSort::TitleAsc, 0).unwrap();
+            assert_eq!(listed.len(), all, "{query}");
+            assert_eq!(index.count(query, 0).unwrap(), all, "{query}");
+        }
+        // Snippets only for the first ones; the search field stays limited.
+        let listed = index
+            .search_sorted("kurzwelle", FolderSort::TitleAsc, 0)
+            .unwrap();
+        assert!(!listed[0].snippet.is_empty());
+        assert!(listed[all - 1].snippet.is_empty());
+        assert_eq!(index.search("#pdf", 0).unwrap().len(), MAX_HITS);
+
+        assert_eq!(index.count("#pdf in:trash", 0).unwrap(), 1);
+        assert_eq!(index.count("#radio", 0).unwrap(), 1);
+        assert_eq!(index.count("", 0).unwrap(), 0);
+        assert_eq!(index.count("#nothing", 0).unwrap(), 0);
     }
 
     #[test]

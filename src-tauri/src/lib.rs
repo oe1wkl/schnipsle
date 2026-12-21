@@ -1392,6 +1392,7 @@ pub fn run() {
             smart_folders::remove_smart_folder,
             smart_folders::move_smart_folder,
             smart_folders::smart_folder_notes,
+            smart_folders::smart_folder_counts,
             create_note,
             keep_mine,
             use_other,

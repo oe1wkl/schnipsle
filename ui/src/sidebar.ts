@@ -63,6 +63,8 @@ export function createSidebar(
 ): {
   /** Reloads smart folders and the tag tree, keeping open folders open. */
   refresh: () => Promise<void>;
+  /** Counts the smart folders' notes again, e.g. after a save. */
+  refreshCounts: () => Promise<void>;
   /** Clears search and selection, e.g. for another vault. */
   reset: () => void;
   /** Enables or disables search and tags (no vault open). */
@@ -266,6 +268,7 @@ export function createSidebar(
 
   return {
     refresh,
+    refreshCounts: smartFolders.refreshCounts,
     reset() {
       search.value = "";
       open.clear();

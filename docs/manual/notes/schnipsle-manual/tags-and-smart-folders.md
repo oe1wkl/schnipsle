@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-21T18:00:00+01:00
+modified: 2026-12-21T20:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -79,7 +79,7 @@ A tag can be taken out of one note or out of all notes. Either way, what you wro
 
 ## Smart folders
 
-A smart folder is a search with a name. It is listed under **Smart folders**, above the tags, and always shows the notes that match now: a note you tag later turns up by itself.
+A smart folder is a search with a name. It is listed under **Smart folders**, above the tags, and always shows the notes that match now, with their number beside it: a note you tag later turns up by itself.
 
 To make one, search for something and tap **Save** next to the search field; or tap **New smart folder** and write the search. For example:
 
