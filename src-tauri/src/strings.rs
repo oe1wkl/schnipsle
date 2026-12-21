@@ -13,7 +13,9 @@ pub struct MenuText {
     pub help: &'static str,
     pub new_note: &'static str,
     /// Edit › Undo and Edit › Redo, the app's own items on macOS (ADR-0066).
+    #[cfg(target_os = "macos")]
     pub undo: &'static str,
+    #[cfg(target_os = "macos")]
     pub redo: &'static str,
     /// File › New Note from Clipboard (ADR-0064 rule 5).
     pub new_note_from_clipboard: &'static str,
@@ -46,7 +48,9 @@ const EN: MenuText = MenuText {
     window: "Window",
     help: "Help",
     new_note: "New Note",
+    #[cfg(target_os = "macos")]
     undo: "Undo",
+    #[cfg(target_os = "macos")]
     redo: "Redo",
     new_note_from_clipboard: "New Note from Clipboard",
     quick_entry: "Quick Entry…",
