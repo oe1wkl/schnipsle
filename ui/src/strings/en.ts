@@ -338,6 +338,11 @@ export const en = {
   note: {
     pin: "Pin",
     unpin: "Unpin",
+    // The open note's tags under it, each with its own remove control (ADR-0065 rule 6).
+    tagsLabel: "Tags of this note",
+    removeTag: (name: string) => `Remove #${name} from this note`,
+    tagRemoved: (name: string, keys: boolean) =>
+      `#${name} removed from this note.${keys ? " ⌘Z brings it back." : ""}`,
     insert: "Insert",
     insertTitle: "Insert pictures, PDFs or other files",
     music: "Music",
@@ -576,6 +581,33 @@ export const en = {
     undoLast: (old: string, name: string) => `Undo the rename of #${old} to #${name}`,
     renamed: (old: string, name: string) => `#${old} renamed to #${name}.`,
     undone: (old: string) => `Rename of #${old} undone.`,
+    // Removing a tag from all notes (ADR-0065).
+    removeAll: "Remove from all notes…",
+    removeTitle: (name: string) => `Remove #${name} from all notes`,
+    remove: "Remove",
+    planning: "Looking through the notes…",
+    removeSummary: (notes: number, tags: number) =>
+      `${count(notes, "note changes", "notes change")}: ${count(tags, "tag goes", "tags go")}.`,
+    words: (words: number, tags: number) =>
+      words === tags
+        ? `${forms(words, "It is", "They are")} part of the text, so ${forms(words, "its", "their")} ` +
+          `word stays and only the # goes.`
+        : `${String(words)} of them ${forms(words, "is", "are")} part of the text, so ` +
+          `${forms(words, "its", "their")} word stays and only the # goes.`,
+    nothingToRemove: (name: string) => `No note has #${name} itself.`,
+    subtagsStay: (names: string[]) =>
+      `${forms(names.length, "Its subtag stays", "Its subtags stay")}: ` +
+      `${names.map((n) => `#${n}`).join(", ")}.`,
+    foldersStay: (name: string, n: number) =>
+      `${count(n, "smart folder searches", "smart folders search")} for #${name} and ` +
+      `${forms(n, "stays as it is", "stay as they are")}.`,
+    captureTagStays: (name: string) => `Captured notes will still get #${name}.`,
+    folderStays: (name: string, query: string) => `Smart folder ${name}: ${query} stays`,
+    removedIn: (n: number) => `Removed from ${count(n, "note", "notes")}.`,
+    noneRemoved: "No note was changed.",
+    undoRemoval: (name: string) => `Undo the removal of #${name}`,
+    removed: (name: string) => `#${name} removed from all notes.`,
+    removalUndone: (name: string) => `Removal of #${name} undone.`,
   },
 
   import: {

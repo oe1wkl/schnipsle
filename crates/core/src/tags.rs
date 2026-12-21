@@ -239,7 +239,7 @@ fn scan_text(text: &str, found: &mut Vec<Tag>) {
     }
 }
 
-fn is_valid_name(name: &str) -> bool {
+pub(crate) fn is_valid_name(name: &str) -> bool {
     if name.is_empty() || !name.chars().any(char::is_alphabetic) {
         return false; // rule 1: at least one letter
     }

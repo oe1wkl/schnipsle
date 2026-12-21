@@ -42,6 +42,7 @@ import type {
   ConflictVersion,
   NoteContent,
   Tag,
+  Deletion,
   VaultChanges,
   SavedNote,
   TrashedNote,
@@ -322,12 +323,12 @@ const sidebar = createSidebar(
   },
 );
 
-/** Renaming and merging tags (F-11, ADR-0040). */
+/** Renaming, merging and removing tags (F-11, ADR-0040, ADR-0065). */
 const retag = createRetag({
-  // Saved first, as the rename reads the files.
+  // Saved first, as the change reads the files.
   beforeChange: flushSave,
   changed: (from, to) => {
-    sidebar.retagged(from, to);
+    if (to !== null) sidebar.retagged(from, to);
     queueCheck();
   },
   status: setStatus,
@@ -897,12 +898,87 @@ function closeEditor(): void {
   ui.mode.disabled = true;
   hideConflict();
   showSyncConflicts([]);
-  ui.tags.textContent = "";
+  ui.tags.replaceChildren();
+  shownTags = "";
 }
+
+/** The open note's tags as shown under it, and whether they could be removed then. */
+let shownTags = "";
+/** After removing a tag there: the place of the tag whose control gets the focus next. */
+let focusTagAt: number | null = null;
+
+// ⌘Z and ⇧⌘Z among the tags take back a removal there, as in the editor.
+ui.tags.addEventListener("keydown", (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+  event.preventDefault();
+  if (event.shiftKey) editor.redo();
+  else editor.undo();
+});
 
 async function showTags(): Promise<void> {
   const tags = await invoke<Tag[]>("extract_tags", { markdown: editor.text() });
-  ui.tags.textContent = tags.map((tag) => `#${tag.name}`).join(" ");
+  const editable = current !== null && readOnly === null;
+  const shown = `${String(editable)} ${tags.map((tag) => `#${tag.name}`).join(" ")}`;
+  if (shown === shownTags && focusTagAt === null) return;
+  shownTags = shown;
+  ui.tags.replaceChildren(...tags.map((tag) => tagChip(tag, editable)));
+  if (focusTagAt !== null) {
+    const buttons = ui.tags.querySelectorAll("button");
+    const next = buttons[Math.min(focusTagAt, buttons.length - 1)];
+    if (next) next.focus();
+    else editor.focus();
+    focusTagAt = null;
+  }
+}
+
+/** A tag of the open note, with a control that removes it there (ADR-0065 rule 6). */
+function tagChip(tag: Tag, editable: boolean): HTMLElement {
+  const chip = document.createElement("span");
+  chip.className = "tag-chip";
+  const name = document.createElement("span");
+  name.textContent = `#${tag.name}`;
+  chip.append(name);
+  if (editable) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "tag-remove";
+    remove.textContent = "×";
+    remove.title = t.note.removeTag(tag.name);
+    remove.setAttribute("aria-label", t.note.removeTag(tag.name));
+    remove.addEventListener("click", (event) => {
+      // By keyboard (no pointer, so `detail` is 0) the focus stays among
+      // the tags, where ⌘Z works too; by mouse on the Mac it goes back to
+      // the note, so that ⌘Z reaches it; by touch it stays where it was, so
+      // the iPhone's keyboard does not come up. (Edit › Undo in the menu bar
+      // goes to WebKit's own undo list, which has no edits made in code.)
+      const place = [...ui.tags.querySelectorAll("button")].indexOf(remove);
+      const then =
+        event.detail === 0 ? place : matchMedia("(hover: hover)").matches ? "editor" : null;
+      void removeTagHere(tag.name, then);
+    });
+    chip.append(remove);
+  }
+  return chip;
+}
+
+/**
+ * Removes the tag `name` from the open note as one edit in the editor: saved
+ * like typing, taken back by ⌘Z. The focus then goes to the control
+ * at `then` among the tags, to the editor, or nowhere new (`null`).
+ */
+async function removeTagHere(name: string, then: number | "editor" | null): Promise<void> {
+  if (current === null || readOnly !== null) return;
+  const text = editor.text();
+  try {
+    const edits = await invoke<Deletion[]>("tag_removal_edits", { markdown: text, tag: name });
+    // Typed meanwhile: the places no longer fit; the next click asks again.
+    if (editor.text() !== text || edits.length === 0) return;
+    if (typeof then === "number") focusTagAt = then;
+    editor.edit({ changes: edits.map(({ from, to }) => ({ from, to })) }, then === "editor");
+    setStatus(t.note.tagRemoved(name, matchMedia("(hover: hover)").matches));
+  } catch (e) {
+    setStatus(asError(e).message);
+  }
 }
 
 /** The open note's tags when the tag tree was last loaded. */
@@ -910,7 +986,7 @@ let tagsInTree = "";
 
 /** After a save: reloads the tag tree if the note's tags changed. */
 function refreshTagTreeIfNeeded(): void {
-  const tags = ui.tags.textContent;
+  const tags = shownTags;
   if (tags !== tagsInTree) {
     tagsInTree = tags;
     void sidebar.refresh();

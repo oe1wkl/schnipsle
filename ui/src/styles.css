@@ -244,7 +244,37 @@ button.small {
   min-width: 0;
 }
 .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   color: var(--accent);
+}
+/* The open note's tags, each with a control that removes it there (ADR-0065). */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tag-remove {
+  min-height: 0;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.tag-remove:hover,
+.tag-remove:focus-visible {
+  color: #c4271b;
+}
+@media (pointer: coarse) {
+  /* A finger needs more room than the cross itself. */
+  .tag-remove {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 17px;
+  }
 }
 
 /* Search, smart folders and tags above the note list (ADR-0008, ADR-0018). */

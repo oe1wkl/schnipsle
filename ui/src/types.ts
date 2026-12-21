@@ -580,7 +580,34 @@ export interface RetagPlan {
   captureTag: { old: string; renamed: string } | null;
   skipped: SkippedNote[];
 }
-/** What a tag rename or its undo did (`rename_tag`, `undo_tag_rename`). */
+/** A smart folder whose search names a tag (schnipsle-core `FolderSearch`). */
+export interface FolderSearch {
+  id: string;
+  name: string;
+  query: string;
+}
+/** What removing a tag from all notes would change (`plan_tag_removal`, ADR-0065 rule 7). */
+export interface RemovalPlan {
+  tag: string;
+  /** The notes that change; `occurrences` counts the tags removed in each. */
+  notes: PlannedNote[];
+  /** How many tags go in all, and how many of them leave their word in the text. */
+  tags: number;
+  words: number;
+  /** Its subtags, which stay. */
+  subtags: string[];
+  /** Smart folders that search for it, which stay as they are. */
+  folders: FolderSearch[];
+  /** `true` if captured notes get it, which they still will. */
+  captureTag: boolean;
+  skipped: SkippedNote[];
+}
+/** A part of the open note's text that removing a tag deletes (`tag_removal_edits`). */
+export interface Deletion {
+  from: number;
+  to: number;
+}
+/** What a tag rename or removal, or its undo, did (`rename_tag`, `remove_tag`, `undo_tag_change`). */
 export interface RetagOutcome {
   changed: string[];
   skipped: SkippedNote[];
