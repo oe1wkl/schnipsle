@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW027ZQ93MNEXYW1HE9
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-29T14:00:00+01:00
+modified: 2026-12-22T18:00:00+01:00
 ---
 
 # Sync with iCloud
@@ -30,6 +30,21 @@ Without a connection you go on writing as usual. iCloud sends your changes when 
 ## Notes not downloaded yet
 
 iCloud may keep a note only in the cloud until it is needed, for example on a new device or when space is short. Such a note is listed with a cloud. Pick it, and Schnipsle asks iCloud for it ("Downloading … from iCloud…") and opens it when it is here. Without a connection it cannot be opened until you are online.
+
+A note that is not downloaded is missing from the tag folders, the smart folders and the search, as Schnipsle cannot read it yet. So on a new device the numbers beside the folders grow while iCloud works.
+
+## A large vault
+
+With many notes or many PDFs and pictures, for example after an import, two things help.
+
+**Give iCloud time.** The first sync of a large vault to another device can take hours. How fast it goes is up to iCloud and your connection; Schnipsle cannot speed it up. Keep the device on power and Wi-Fi meanwhile. On the Mac, Finder shows how far iCloud Drive is.
+
+**Keep the vault on the device.** Otherwise iCloud downloads files only when they are needed, and may remove them again when space is short. Schnipsle then keeps telling you that a note or a file is not downloaded yet. To have everything there, also without a connection:
+
+- on the iPhone and iPad, open **Files**, go to **iCloud Drive**, touch and hold the vault's folder and choose **Keep Downloaded** (in German, **Laden und behalten** in **Dateien**);
+- on the Mac, Control-click the vault's folder in Finder and choose **Keep Downloaded**.
+
+Do this on each device. It needs iOS 18, iPadOS 18 or macOS 15, or later, and room for the whole vault, with its PDFs and pictures. Choosing it again turns it off.
 
 ## When two versions meet
 
