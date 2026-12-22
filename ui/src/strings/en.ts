@@ -248,14 +248,25 @@ export const en = {
     notChanged: (message: string) => `Not changed: ${message}`,
   },
 
+  /** The folders beside the note list, and the borders of the columns (ADR-0068). */
+  sidebar: {
+    label: "Folders",
+    allNotes: "All notes",
+    hide: "Hide sidebar",
+    show: "Show sidebar",
+    border: "Width of the sidebar",
+  },
+
   list: {
     label: "Notes",
+    border: "Width of the note list",
     search: "Search",
     searchLabel: "Search notes",
     saveSearchTitle: "Keep this search as a smart folder",
     sortLabel: "Sort notes",
-    sortModified: "Recently changed",
-    sortTitle: "Title",
+    sortRelevance: "Relevance",
+    /** In the tooltip of a note in the list, below its path. */
+    dates: (created: string, changed: string) => `Created ${created}\nChanged ${changed}`,
     trash: "Trash",
     notes: "Notes",
     showAll: "Show all",
@@ -497,6 +508,7 @@ export const en = {
       "modified-desc": "Recently changed",
       "modified-asc": "Least recently changed",
       "created-desc": "Recently created",
+      "created-asc": "Least recently created",
       "title-asc": "Title",
     },
     notChanged: (message: string) => `Smart folders not changed: ${message}`,

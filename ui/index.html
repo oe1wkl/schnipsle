@@ -135,74 +135,114 @@
     </div>
 
     <main class="layout" data-view="list">
-      <nav class="list" data-label="list.label">
-        <div class="search-row">
-          <input
-            id="search"
-            type="search"
-            data-placeholder="list.search"
-            data-label="list.searchLabel"
-            autocomplete="off"
-            spellcheck="false"
-            disabled
-          />
+      <!-- One column with both parts, or on wide windows two (ADR-0068). -->
+      <div class="left">
+        <nav id="sidebar" class="sidebar" data-label="sidebar.label">
           <button
-            id="save-search"
+            id="all-notes"
             type="button"
-            class="small"
-            data-text="common.save"
-            data-title="list.saveSearchTitle"
-            hidden
+            class="sidebar-row"
+            data-text="sidebar.allNotes"
           ></button>
-        </div>
-        <details id="smart-panel" class="tags-panel" open>
-          <summary data-text="smart.title"></summary>
-          <ul id="smart-tree" class="tag-tree" role="tree" data-label="smart.title"></ul>
+          <details id="smart-panel" class="tags-panel" open>
+            <summary data-text="smart.title"></summary>
+            <ul id="smart-tree" class="tag-tree" role="tree" data-label="smart.title"></ul>
+            <button
+              id="new-smart-folder"
+              type="button"
+              class="small add-folder"
+              data-text="smart.new"
+              hidden
+            ></button>
+          </details>
+          <details id="tags-panel" class="tags-panel" open>
+            <summary data-text="tags.title"></summary>
+            <ul id="tag-tree" class="tag-tree" role="tree" data-label="tags.title"></ul>
+          </details>
           <button
-            id="new-smart-folder"
+            id="sidebar-trash"
             type="button"
-            class="small add-folder"
-            data-text="smart.new"
-            hidden
-          ></button>
-        </details>
-        <details id="tags-panel" class="tags-panel" open>
-          <summary data-text="tags.title"></summary>
-          <ul id="tag-tree" class="tag-tree" role="tree" data-label="tags.title"></ul>
-        </details>
-        <div class="list-tools">
-          <select id="sort" data-label="list.sortLabel">
-            <option value="modified" data-text="list.sortModified"></option>
-            <option value="title" data-text="list.sortTitle"></option>
-          </select>
-          <button
-            id="show-tags"
-            type="button"
-            class="small phone-only"
-            data-text="tags.title"
-          ></button>
-          <button
-            id="show-trash"
-            type="button"
-            class="small"
-            aria-pressed="false"
+            class="sidebar-row"
             data-text="list.trash"
           ></button>
-          <button
-            id="export-list"
-            type="button"
-            class="small"
-            data-text="common.export"
-            hidden
-          ></button>
-        </div>
-        <p id="list-filter" class="list-filter" hidden>
-          <span id="list-filter-text"></span>
-          <button id="clear-filter" type="button" class="small" data-text="list.showAll"></button>
-        </p>
-        <p id="empty" class="muted" data-text="list.noVault"></p>
-        <ul id="notes"></ul>
-      </nav>
+        </nav>
+        <div
+          id="sidebar-border"
+          class="column-border"
+          role="separator"
+          aria-orientation="vertical"
+          aria-controls="sidebar"
+          tabindex="0"
+          data-label="sidebar.border"
+        ></div>
+        <section id="list" class="list" data-label="list.label">
+          <div class="search-row">
+            <button id="toggle-sidebar" type="button" aria-controls="sidebar">
+              <svg viewBox="0 0 20 16" width="20" height="16" aria-hidden="true">
+                <rect x="1" y="1" width="18" height="14" rx="3" />
+                <path d="M7.5 1v14" />
+              </svg>
+            </button>
+            <input
+              id="search"
+              type="search"
+              data-placeholder="list.search"
+              data-label="list.searchLabel"
+              autocomplete="off"
+              spellcheck="false"
+              disabled
+            />
+            <button
+              id="save-search"
+              type="button"
+              class="small"
+              data-text="common.save"
+              data-title="list.saveSearchTitle"
+              hidden
+            ></button>
+          </div>
+          <div class="list-tools">
+            <select id="sort" data-label="list.sortLabel"></select>
+            <button
+              id="show-tags"
+              type="button"
+              class="small phone-only"
+              data-text="tags.title"
+            ></button>
+            <button
+              id="show-trash"
+              type="button"
+              class="small"
+              aria-pressed="false"
+              data-text="list.trash"
+            ></button>
+            <button
+              id="export-list"
+              type="button"
+              class="small"
+              data-text="common.export"
+              hidden
+            ></button>
+          </div>
+          <p id="list-filter" class="list-filter" hidden>
+            <span id="list-filter-text"></span>
+            <button id="clear-filter" type="button" class="small" data-text="list.showAll"></button>
+          </p>
+          <div class="list-notes">
+            <p id="empty" class="muted" data-text="list.noVault"></p>
+            <ul id="notes"></ul>
+          </div>
+        </section>
+      </div>
+      <div
+        id="list-border"
+        class="column-border"
+        role="separator"
+        aria-orientation="vertical"
+        aria-controls="list"
+        tabindex="0"
+        data-label="list.border"
+      ></div>
       <section class="editor" data-label="editor.label">
         <div id="editor-host" class="editor-host"></div>
         <div id="history" class="history" hidden>

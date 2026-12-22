@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-21T18:00:00+01:00
+modified: 2026-12-22T17:00:00+01:00
 ---
 
 # Notes and pictures
@@ -18,7 +18,7 @@ How to write headings, lists, tasks, tables and links is in [Markdown](markdown.
 
 ## The list of notes
 
-The list shows the notes of the vault, or those of the tag, smart folder or search you picked; the line above it says which, and **Show all** goes back to all notes. The menu above the list sorts them by **Recently changed** or by **Title**. On the iPhone, ‹ goes back from a note to the list.
+The list shows the notes of the vault, or those of the tag, smart folder or search you picked; the line above it says which, and **Show all** goes back to all notes. The menu above the list sorts them by **Recently changed**, **Recently created** or **Title**, or oldest first by **Least recently changed** or **Least recently created**; a search can also be sorted by **Relevance**, and a smart folder keeps an order of its own. Below each title are the date of the last change, or the time if it was today, and the first words of the note, or in a search the words found. Sorted by creation, the list shows the date each note was created instead. That date stays the same when a note is changed, also when you rename or merge a tag in many notes at once. The date of the last change is the one in the note's front matter, so an imported note keeps its old date; a note without one goes by the date of its file. On the Mac, rest the pointer on a note to see its file and both dates. On the iPhone, ‹ goes back from a note to the list.
 
 - 📌 marks a pinned note. **Pin** in the bar under a note pins it, and pinned notes come first in every list. **Unpin** takes it back. Pinning writes `pinned: true` into the note's front matter and does not count as a change.
 - A cloud marks a note that is in iCloud but not on this device yet. Pick it, and Schnipsle asks iCloud for it and opens it when it is here. See [Sync with iCloud](sync-with-icloud.md).

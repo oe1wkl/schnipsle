@@ -96,6 +96,19 @@ fn parent_of(folders: &SmartFolders, id: &str) -> Option<String> {
         .and_then(|f| f.parent)
 }
 
+/// Changes only the order of a folder's notes, from the menu above the list; a
+/// new name or query from another device is kept (ADR-0018).
+#[tauri::command]
+pub async fn sort_smart_folder(
+    state: State<'_, AppState>,
+    id: String,
+    sort: FolderSort,
+) -> CmdResult<()> {
+    with_vault(&state, |v| {
+        Ok(v.edit_smart_folders(|f| f.update(&id, None, None, Some(sort)))?)
+    })
+}
+
 /// Removes a folder; its subfolders move up to its parent.
 #[tauri::command]
 pub async fn remove_smart_folder(state: State<'_, AppState>, id: String) -> CmdResult<()> {

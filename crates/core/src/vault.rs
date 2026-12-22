@@ -32,6 +32,8 @@ use crate::conflicts::{
     ConflictVersion, KnownNotes, NoIdLookup, NoSyncConflicts, NotesById, SyncConflicts,
 };
 use crate::coordination::{Coordinator, Uncoordinated};
+use crate::dates::parse_rfc3339;
+use crate::excerpt::excerpt_of;
 use crate::front_matter;
 use crate::layout::{ATTACHMENTS_DIR, FORMAT, NOTES_DIR, VAULT_FILE, VaultIdentity};
 use crate::listing::{EntryKind, FolderLister, PlainLister, is_dataless};
@@ -102,13 +104,20 @@ impl From<io::Error> for VaultError {
 /// Result type of this module.
 pub type Result<T> = std::result::Result<T, VaultError>;
 
-/// Order of [`Vault::list_notes_by`]. Deserialized from `"modified"` / `"title"`.
+/// Order of [`Vault::list_notes_by`]. Deserialized from
+/// `"modified"` / `"modified-asc"` / `"created"` / `"created-asc"` / `"title"`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum SortOrder {
     /// Most recently modified first.
     #[default]
     Modified,
+    /// Least recently modified first.
+    ModifiedAsc,
+    /// Most recently created first.
+    Created,
+    /// Least recently created first.
+    CreatedAsc,
     /// By title, A to Z, ignoring case and accents (`Äpfel` next to `Apfel`).
     Title,
 }
@@ -116,13 +125,19 @@ pub enum SortOrder {
 /// Sorts a note list as [`Vault::list_notes_by`] does: pinned notes first,
 /// each group in `order`.
 pub fn sort_notes(notes: &mut [NoteEntry], order: SortOrder) {
-    match order {
-        SortOrder::Modified => notes.sort_by(|a, b| {
+    let mut by_date = |compare: fn(&NoteEntry, &NoteEntry) -> std::cmp::Ordering| {
+        notes.sort_by(|a, b| {
             b.pinned
                 .cmp(&a.pinned)
-                .then_with(|| b.modified_ms.cmp(&a.modified_ms))
+                .then_with(|| compare(a, b))
                 .then_with(|| a.path.cmp(&b.path))
-        }),
+        });
+    };
+    match order {
+        SortOrder::Modified => by_date(|a, b| b.modified_ms.cmp(&a.modified_ms)),
+        SortOrder::ModifiedAsc => by_date(|a, b| a.modified_ms.cmp(&b.modified_ms)),
+        SortOrder::Created => by_date(|a, b| b.created_ms.cmp(&a.created_ms)),
+        SortOrder::CreatedAsc => by_date(|a, b| a.created_ms.cmp(&b.created_ms)),
         SortOrder::Title => {
             notes.sort_by_cached_key(|n| {
                 (
@@ -155,13 +170,22 @@ pub struct NoteEntry {
     pub path: String,
     /// Title per format.md §5.2; the file name for placeholders.
     pub title: String,
-    /// Last modification, milliseconds since the Unix epoch.
-    pub modified_ms: u64,
+    /// When the note's content last changed: front matter `modified`
+    /// (format.md §4), else the file's modification time. The file's time
+    /// alone would be the day of an import. Milliseconds since the Unix
+    /// epoch, negative before 1970.
+    pub modified_ms: i64,
+    /// When the note was created: front matter `created` (format.md §4), else
+    /// the file's modification time, in the same unit.
+    pub created_ms: i64,
     /// `false` if the note's content is not on this device yet: a cloud
     /// placeholder or a dataless file.
     pub available: bool,
     /// Front matter `pinned: true` (format.md §4): listed first.
     pub pinned: bool,
+    /// The first words after the title (ADR-0068 rule 3); empty if there are
+    /// none or the note is not on this device.
+    pub excerpt: String,
 }
 
 /// A note's content together with the hash used for conflict detection.
@@ -379,8 +403,8 @@ impl Vault {
         self.list_notes_by(SortOrder::Modified)
     }
 
-    /// Lists all notes like [`Vault::list_notes`], in the given order. Title
-    /// and `pinned` of a file unchanged since it was indexed come from the
+    /// Lists all notes like [`Vault::list_notes`], in the given order. Title,
+    /// `pinned`, `created` and first words of a file unchanged since it was indexed come from the
     /// index instead of the file (ADR-0046).
     ///
     /// # Errors
@@ -992,15 +1016,19 @@ fn collect(
     };
     for entry in entries {
         let name = entry.name.to_string_lossy().into_owned();
-        let modified_ms = entry.stat.map_or(0, |stat| stat.modified_ms);
+        let file_ms = entry.stat.map_or(0, |stat| {
+            i64::try_from(stat.modified_ms).unwrap_or(i64::MAX)
+        });
 
         if let Some(real) = placeholder_note_name(&name) {
             out.push(NoteEntry {
                 path: format!("{prefix}{real}"),
                 title: real.trim_end_matches(".md").to_owned(),
-                modified_ms,
+                modified_ms: file_ms,
+                created_ms: file_ms,
                 available: false,
                 pinned: false,
+                excerpt: String::new(),
             });
         } else if name.starts_with('.') {
             // hidden file or folder, including .notesapp/
@@ -1024,9 +1052,11 @@ fn collect(
                 out.push(NoteEntry {
                     path,
                     title: k.title.clone(),
-                    modified_ms,
+                    modified_ms: k.modified_ms,
+                    created_ms: k.created_ms,
                     available,
                     pinned: k.pinned,
+                    excerpt: k.excerpt.clone(),
                 });
                 continue;
             }
@@ -1036,9 +1066,11 @@ fn collect(
                 out.push(NoteEntry {
                     path,
                     title: stem,
-                    modified_ms,
+                    modified_ms: file_ms,
+                    created_ms: file_ms,
                     available,
                     pinned: false,
+                    excerpt: String::new(),
                 });
                 continue;
             }
@@ -1046,12 +1078,23 @@ fn collect(
             let title = head
                 .as_ref()
                 .map_or_else(|_| stem.clone(), |head| title_of(head, &stem));
+            let excerpt = head.as_deref().map(excerpt_of).unwrap_or_default();
+            let date = |key| {
+                head.as_ref()
+                    .ok()
+                    .and_then(|head| front_matter::get(head, key))
+                    .and_then(|date| parse_rfc3339(&date))
+                    .unwrap_or(file_ms)
+            };
+            let (modified_ms, created_ms) = (date("modified"), date("created"));
             out.push(NoteEntry {
                 path,
                 title,
                 modified_ms,
+                created_ms,
                 available: true,
                 pinned: head.is_ok_and(|head| front_matter::is_pinned(&head)),
+                excerpt,
             });
         }
     }
@@ -1084,7 +1127,7 @@ fn heading_text(line: &str) -> Option<&str> {
     is_heading.then(|| rest.trim().trim_end_matches('#').trim_end())
 }
 
-fn skip_front_matter(text: &str) -> &str {
+pub(crate) fn skip_front_matter(text: &str) -> &str {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let Some(rest) = text
         .strip_prefix("---\n")
@@ -1990,11 +2033,81 @@ mod tests {
             path: "a.md".into(),
             title: "A".into(),
             modified_ms: 1,
+            created_ms: -1,
             available: true,
             pinned: false,
+            excerpt: String::new(),
         };
         let json = serde_json::to_string(&entry).unwrap();
         assert!(json.contains("\"modifiedMs\":1"), "{json}");
+        assert!(json.contains("\"createdMs\":-1"), "{json}");
+    }
+
+    #[test]
+    fn sorts_by_creation_date_with_pinned_notes_first() {
+        let (dir, vault) = vault();
+        let notes = dir.path().join("notes");
+        let note = |name: &str, front: &str| {
+            fs::write(notes.join(name), format!("---\n{front}\n---\nText")).unwrap();
+        };
+        note("old.md", "created: 1965-05-01T12:00:00Z");
+        note("pinned.md", "created: 2020-01-01T12:00:00Z\npinned: true");
+        note("mid.md", "created: 2024-01-01T12:00:00Z");
+        // 11:30 UTC, so before mid.md in spite of the later clock time.
+        note("zone.md", "created: 2024-01-01T13:30:00+02:00");
+        // No date of its own: the file's, which is now.
+        fs::write(notes.join("bare.md"), "Text").unwrap();
+        let order: SortOrder = serde_json::from_str("\"created\"").unwrap();
+        assert_eq!(order, SortOrder::Created);
+        let listed = vault.list_notes_by(order).unwrap();
+        let paths: Vec<_> = listed.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["pinned.md", "bare.md", "mid.md", "zone.md", "old.md"]
+        );
+        assert_eq!(listed[1].modified_ms, listed[1].created_ms);
+        assert!(listed[4].created_ms < 0);
+
+        let order: SortOrder = serde_json::from_str("\"created-asc\"").unwrap();
+        assert_eq!(order, SortOrder::CreatedAsc);
+        let listed = vault.list_notes_by(order).unwrap();
+        let paths: Vec<_> = listed.iter().map(|n| n.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["pinned.md", "old.md", "zone.md", "mid.md", "bare.md"]
+        );
+    }
+
+    /// An imported note's file is as new as the import; the note is not.
+    #[test]
+    fn the_change_date_is_the_notes_own_not_its_files() {
+        let (dir, vault) = vault();
+        let notes = dir.path().join("notes");
+        let note = |name: &str, modified: &str| {
+            let text = format!("---\nmodified: {modified}\n---\nText");
+            fs::write(notes.join(name), text).unwrap();
+        };
+        note("2015.md", "2015-06-01T12:00:00Z");
+        note("2009.md", "2009-09-24T17:27:48Z");
+        note("2020.md", "2020-01-01T12:00:00Z");
+        // Neither a date of its own nor one that can be read: the file's.
+        note("broken.md", "last week");
+        let paths = |order| -> Vec<String> {
+            let listed = vault.list_notes_by(order).unwrap();
+            listed.into_iter().map(|n| n.path).collect()
+        };
+        assert_eq!(
+            paths(SortOrder::Modified),
+            ["broken.md", "2020.md", "2015.md", "2009.md"]
+        );
+        let order: SortOrder = serde_json::from_str("\"modified-asc\"").unwrap();
+        assert_eq!(order, SortOrder::ModifiedAsc);
+        assert_eq!(paths(order), ["2009.md", "2015.md", "2020.md", "broken.md"]);
+        let oldest = &vault.list_notes_by(order).unwrap()[0];
+        assert_eq!(
+            Some(oldest.modified_ms),
+            parse_rfc3339("2009-09-24T17:27:48Z")
+        );
     }
 
     #[test]

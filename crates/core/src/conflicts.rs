@@ -106,6 +106,13 @@ pub struct KnownNote {
     pub title: String,
     /// Front matter `pinned: true`.
     pub pinned: bool,
+    /// When it last changed ([`crate::NoteEntry::modified_ms`]), not to be
+    /// confused with its file's time above.
+    pub modified_ms: i64,
+    /// When it was created ([`crate::NoteEntry::created_ms`]).
+    pub created_ms: i64,
+    /// Its first words ([`crate::excerpt::excerpt_of`]).
+    pub excerpt: String,
 }
 
 impl KnownNote {
@@ -945,6 +952,9 @@ mod tests {
                         id: id.map(str::to_owned),
                         title: title.to_owned(),
                         pinned,
+                        modified_ms: 0,
+                        created_ms: 0,
+                        excerpt: String::new(),
                     };
                     (path.to_owned(), note)
                 })

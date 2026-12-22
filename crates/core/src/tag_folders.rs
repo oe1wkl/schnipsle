@@ -142,12 +142,14 @@ impl Index {
     /// SQLite errors.
     pub fn notes_in(&self, keys: &[String], order: SortOrder) -> Result<Vec<NoteEntry>> {
         let sql = if keys.is_empty() {
-            "SELECT n.path, n.title, n.mtime_ms, n.pinned FROM notes n WHERE n.state = 'active'
+            "SELECT n.path, n.title, n.modified_ms, n.pinned, n.excerpt, n.created_ms
+             FROM notes n WHERE n.state = 'active'
              AND NOT EXISTS (SELECT 1 FROM note_tags t WHERE t.note = n.rowid)"
                 .to_owned()
         } else {
             format!(
-                "WITH {} SELECT n.path, n.title, n.mtime_ms, n.pinned FROM m JOIN notes n ON n.rowid = m.note",
+                "WITH {} SELECT n.path, n.title, n.modified_ms, n.pinned, n.excerpt, n.created_ms
+                 FROM m JOIN notes n ON n.rowid = m.note",
                 matching(keys)
             )
         };
@@ -158,9 +160,11 @@ impl Index {
             Ok(NoteEntry {
                 path: path.strip_prefix(&prefix).unwrap_or(&path).to_owned(),
                 title: row.get(1)?,
-                modified_ms: u64::try_from(row.get::<_, i64>(2)?).unwrap_or(0),
+                modified_ms: row.get(2)?,
+                created_ms: row.get(5)?,
                 available: true,
                 pinned: row.get(3)?,
+                excerpt: row.get(4)?,
             })
         })?;
         let mut notes: Vec<NoteEntry> = rows.collect::<rusqlite::Result<_>>()?;

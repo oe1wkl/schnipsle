@@ -95,13 +95,13 @@ button.icon {
   flex: 1;
 }
 .vault span,
-.list small {
+.left small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .muted,
-.list small {
+.left small {
   color: var(--muted);
   font-size: 13px;
 }
@@ -132,17 +132,48 @@ button.icon {
   grid-template-columns: minmax(220px, 320px) 1fr;
   min-height: 0;
 }
-.list {
+/* The sidebar and the note list (ADR-0068). Up to 999 px they are one column
+   that scrolls as one, the search field on top; from 1,000 px, below, two. */
+.left {
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   background: var(--panel);
   border-right: 1px solid var(--line);
   padding: 8px;
 }
-.list p {
+.left > .list {
+  display: contents;
+}
+.left > .list > .search-row {
+  order: -1;
+}
+.left > .list > *,
+.left > .sidebar {
+  flex: none;
+}
+.column-border,
+.sidebar-row {
+  display: none;
+}
+#toggle-sidebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border: none;
+  padding: 0 6px;
+}
+#toggle-sidebar svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+.left p {
   padding: 8px;
 }
 /* Files dragged over the list become notes of their own (ADR-0064). */
-.list.drop-files {
+.list.drop-files,
+.left:has(> .list.drop-files) {
   box-shadow: inset 0 0 0 2px var(--accent);
   background: rgb(76 155 255 / 8%);
 }
@@ -158,21 +189,21 @@ button.icon {
   font: inherit;
   font-size: 13px;
 }
-.list .restore {
+.left .restore {
   margin: 0 4px 6px;
 }
-.list ul {
+.left ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.list li {
+.left li {
   display: flex;
   flex-direction: column;
   padding: 6px 4px;
   border-bottom: 1px solid var(--line);
 }
-.list li button {
+.left li button {
   border: none;
   padding: 2px 4px;
   min-height: 32px;
@@ -180,24 +211,39 @@ button.icon {
   color: var(--fg);
   font-weight: 600;
 }
-.list li button[aria-current="true"] {
+.left li button[aria-current="true"] {
   color: var(--accent);
 }
-.list li button.trashed {
+.left li button.trashed {
   color: var(--muted);
 }
-.list li button.trashed::after {
+.left li button.trashed::after {
   content: " 🗑";
 }
-.list li button.pinned::before {
+.left li button.pinned::before {
   content: "📌 ";
 }
-.list li button.cloud::after {
+.left li button.cloud::after {
   content: " ☁︎";
   color: var(--muted);
 }
-.list small {
+.left small {
   padding: 0 4px;
+}
+/* The date and the first words of a note, or the words found, on up to two
+   lines (ADR-0068). */
+.left small.about,
+.left small.snippet:not(.in-document) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.left small .date {
+  color: var(--fg);
+  margin-right: 0.4em;
 }
 
 .editor {
@@ -242,6 +288,8 @@ button.small {
 #status {
   flex: 1 1 12rem;
   min-width: 0;
+  /* A web address as a title must not run under the buttons. */
+  overflow-wrap: anywhere;
 }
 .tags {
   display: flex;
@@ -316,7 +364,7 @@ button.small {
   max-height: 40vh;
   overflow-y: auto;
 }
-.list .tag-tree li {
+.left .tag-tree li {
   display: block;
   padding: 0;
   border: none;
@@ -326,11 +374,11 @@ button.small {
   align-items: center;
   gap: 2px;
 }
-.list .tag-row button {
+.left .tag-row button {
   min-height: 28px;
   font-weight: normal;
 }
-.list .tag-toggle {
+.left .tag-toggle {
   flex: none;
   width: 22px;
   padding: 0;
@@ -338,7 +386,7 @@ button.small {
   border: none;
   text-align: center;
 }
-.list .tag-name {
+.left .tag-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -346,11 +394,11 @@ button.small {
   white-space: nowrap;
   color: var(--fg);
 }
-.list .tag-name[aria-current="true"] {
+.left .tag-name[aria-current="true"] {
   color: var(--accent);
   font-weight: 600;
 }
-.list .tag-name.untagged {
+.left .tag-name.untagged {
   font-style: italic;
 }
 .tag-count {
@@ -359,14 +407,14 @@ button.small {
   font-size: 12px;
   padding-right: 4px;
 }
-.list .tag-row .row-action {
+.left .tag-row .row-action {
   flex: none;
   min-height: 28px;
   padding: 0 6px;
   border: none;
   color: var(--muted);
 }
-.list .tag-row .drag-handle {
+.left .tag-row .drag-handle {
   cursor: grab;
   touch-action: none; /* a drag on the handle moves the folder, not the page */
   font-size: 18px;
@@ -636,23 +684,26 @@ button.small {
     grid-template-columns: 1fr;
   }
   .layout[data-view="list"] .editor,
-  .layout[data-view="editor"] .list {
+  .layout[data-view="editor"] .left {
     display: none;
   }
-  .list {
+  .left {
     border-right: none;
+  }
+  #toggle-sidebar {
+    display: none;
   }
   /* Tags are their own view on the phone. */
   .layout[data-view="list"] .tags-panel,
   .layout[data-view="tags"] .editor,
-  .layout[data-view="tags"] .list > :not(.tags-panel) {
+  .layout[data-view="tags"] .list > * {
     display: none;
   }
   .layout[data-view="tags"] .tag-tree {
     max-height: none;
   }
   /* Big enough to hit with a finger. */
-  .list .tag-row .row-action {
+  .left .tag-row .row-action {
     min-width: 40px;
     min-height: 40px;
   }
@@ -679,6 +730,104 @@ button.small {
   #back,
   .phone-only {
     display: none;
+  }
+  .layout[data-sidebar="hidden"] .sidebar {
+    display: none;
+  }
+}
+
+/* Wide windows: the sidebar, the note list and the note (ADR-0068). The widths
+   are set by ui/src/columns.ts. */
+@media (min-width: 1000px) {
+  .layout {
+    grid-template-columns:
+      var(--sidebar-width, 240px) 1px var(--list-width, 320px) 1px
+      minmax(0, 1fr);
+  }
+  .layout[data-sidebar="hidden"] {
+    grid-template-columns: var(--list-width, 320px) 1px minmax(0, 1fr);
+  }
+  .left {
+    display: contents;
+  }
+  .sidebar {
+    overflow-y: auto;
+    background: var(--panel);
+    padding: 8px;
+  }
+  .tag-tree {
+    max-height: none;
+  }
+  .left > .list {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 0 0;
+  }
+  /* Only the notes scroll; the search field and the tools stay. */
+  .left > .list > * {
+    margin-inline: 8px;
+  }
+  .left > .list > .list-filter {
+    order: -1;
+  }
+  .left > .list > .search-row {
+    order: -2;
+  }
+  .left > .list > .list-notes {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0 8px;
+    overflow-y: auto;
+    border-top: 1px solid var(--line);
+  }
+  .left .sidebar-row {
+    display: block;
+    width: 100%;
+    min-height: 30px;
+    border: none;
+    padding: 2px 4px;
+    text-align: left;
+    color: var(--fg);
+  }
+  .left .sidebar-row[aria-current="true"] {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  #all-notes {
+    margin-bottom: 6px;
+  }
+  /* The sidebar has it, unless it is hidden. */
+  .layout[data-sidebar="shown"] #show-trash {
+    display: none;
+  }
+  /* A line to see, and more on both sides of it to take hold of. */
+  .column-border {
+    display: block;
+    position: relative;
+    z-index: 1;
+    background: var(--line);
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .column-border::after {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+  }
+  .column-border:hover,
+  .column-border.dragging {
+    background: var(--accent);
+  }
+  .layout[data-sidebar="hidden"] #sidebar-border {
+    display: none;
+  }
+}
+@media (min-width: 1000px) and (pointer: coarse) {
+  .column-border::after {
+    inset: 0 -12px;
   }
 }
 

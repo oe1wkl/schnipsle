@@ -9,6 +9,13 @@
 pub struct MenuText {
     pub file: &'static str,
     pub edit: &'static str,
+    /// The View menu: the sidebar and the columns (ADR-0068).
+    pub view: &'static str,
+    pub hide_sidebar: &'static str,
+    pub show_sidebar: &'static str,
+    pub go_to_sidebar: &'static str,
+    pub go_to_list: &'static str,
+    pub go_to_note: &'static str,
     pub window: &'static str,
     pub help: &'static str,
     pub new_note: &'static str,
@@ -45,6 +52,12 @@ pub struct MenuText {
 const EN: MenuText = MenuText {
     file: "File",
     edit: "Edit",
+    view: "View",
+    hide_sidebar: "Hide Sidebar",
+    show_sidebar: "Show Sidebar",
+    go_to_sidebar: "Go to Sidebar",
+    go_to_list: "Go to Note List",
+    go_to_note: "Go to Note",
     window: "Window",
     help: "Help",
     new_note: "New Note",

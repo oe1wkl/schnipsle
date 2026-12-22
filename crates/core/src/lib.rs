@@ -17,6 +17,7 @@ pub mod default_vault;
 pub mod diff;
 pub mod document_text;
 pub mod documents;
+pub mod excerpt;
 mod flat_yaml;
 pub mod front_matter;
 pub mod history;

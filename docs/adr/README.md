@@ -81,3 +81,5 @@ This folder records every significant architectural decision of the project, one
 | [0065](0065-removing-tags.md) | Removing a tag from notes | Accepted | 2026-12-19 |
 | [0066](0066-undo-of-edits-made-by-controls.md) | Undo of edits made by controls | Proposed | 2026-12-21 |
 | [0067](0067-the-yojimbo-import.md) | The Yojimbo import | Accepted | 2026-12-21 |
+| [0068](0068-three-columns-on-wide-windows.md) | Three columns on wide windows | Accepted | 2026-12-22 |
+| [0069](0069-smart-folders-by-creation-date-oldest-first.md) | Smart folders by creation date, oldest first | Accepted | 2026-12-22 |

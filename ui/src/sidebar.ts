@@ -2,7 +2,8 @@
 // Search field, smart folders and tag tree above the note list (ADR-0008,
 // ADR-0009, ADR-0018).
 //
-// They choose what the note list shows: all notes, a tag folder, the untagged
+// On wide windows they are a column of their own, with "All notes" and the
+// trash (ADR-0068). They choose what the note list shows: all notes, a tag folder, the untagged
 // notes, a smart folder, or search results. "Save" next to the search field
 // keeps a search as a smart folder (smart-folders.ts). The tag tree loads a folder's subfolders when it
 // is opened: hierarchy levels (`#projekte` › `tuner`) and combinations with
@@ -11,7 +12,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { asError, el } from "./dom";
-import { createSmartFolders, type SmartFolder } from "./smart-folders";
+import { createSmartFolders, type FolderSort, type SmartFolder } from "./smart-folders";
 import { roving } from "./keys";
 import { t } from "./strings";
 
@@ -38,6 +39,8 @@ const saveSearch = el("save-search") as HTMLButtonElement;
 const tree = el("tag-tree") as HTMLUListElement;
 const tagsPanel = el("tags-panel") as HTMLDetailsElement;
 const smartPanel = el("smart-panel") as HTMLDetailsElement;
+const allNotes = el("all-notes") as HTMLButtonElement;
+const trash = el("sidebar-trash") as HTMLButtonElement;
 roving(tree, {
   items: "button.tag-name",
   row: ".tag-row",
@@ -60,6 +63,8 @@ export function createSidebar(
     /** The user asked to rename the tag `name` (without `#`). */
     open: (name: string) => void;
   },
+  /** The order chosen for search results; `null` for the best first. */
+  searchSort: () => FolderSort | null,
 ): {
   /** Reloads smart folders and the tag tree, keeping open folders open. */
   refresh: () => Promise<void>;
@@ -71,8 +76,14 @@ export function createSidebar(
   setEnabled: (on: boolean) => void;
   /** The filter in effect. */
   filter: () => ListFilter;
+  /** `true` if smart folders can be changed. */
+  foldersEditable: () => boolean;
+  /** Changes the order of a smart folder; the list follows. */
+  sortFolder: (id: string, sort: FolderSort) => Promise<void>;
   /** Back to all notes. */
   showAll: () => void;
+  /** Marks the trash as what the list shows, or no longer. */
+  setTrash: (on: boolean) => void;
   /** Opens the tag panel (phone: the Tags view). */
   openTags: () => void;
   /** After the tag `from` was renamed to `to`: the list and open folders follow it. */
@@ -83,6 +94,8 @@ export function createSidebar(
   let beforeSearch: ListFilter = { kind: "all" };
   const open = new Set<string>();
   let searchTimer: number | undefined;
+  /** The list shows the trash; the filter waits until it no longer does. */
+  let inTrash = false;
 
   const select = (next: ListFilter): void => {
     filter = next;
@@ -99,7 +112,7 @@ export function createSidebar(
       beforeSearch = { kind: "smart", folder };
       select(beforeSearch);
     },
-    selectedId: () => (filter.kind === "smart" ? filter.folder.id : null),
+    selectedId: () => (filter.kind === "smart" && !inTrash ? filter.folder.id : null),
     onRefresh: (folders) => {
       // The selected folder changed or went away, here or on another device.
       if (filter.kind !== "smart") return;
@@ -114,11 +127,17 @@ export function createSidebar(
   });
 
   const markSelected = (): void => {
+    const shown = inTrash ? "trash" : filter.kind;
     const selected =
-      filter.kind === "tag" ? pathKey(filter.keys) : filter.kind === "untagged" ? "untagged" : null;
+      shown === "untagged"
+        ? shown
+        : filter.kind === "tag" && !inTrash
+          ? pathKey(filter.keys)
+          : null;
+    mark(allNotes, shown === "all");
+    mark(trash, shown === "trash");
     for (const button of tree.querySelectorAll<HTMLButtonElement>("button.tag-name")) {
-      if (button.dataset["path"] === selected) button.setAttribute("aria-current", "true");
-      else button.removeAttribute("aria-current");
+      mark(button, button.dataset["path"] === selected);
     }
     smartFolders.markSelected();
   };
@@ -256,7 +275,9 @@ export function createSidebar(
     }, SEARCH_DELAY_MS);
   });
   saveSearch.addEventListener("click", () => {
-    if (filter.kind === "search") smartFolders.saveSearch(filter.query);
+    if (filter.kind === "search") {
+      smartFolders.saveSearch(filter.query, searchSort() ?? "modified-desc");
+    }
   });
   search.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && search.value !== "") {
@@ -265,6 +286,15 @@ export function createSidebar(
       select(beforeSearch);
     }
   });
+
+  const showAll = (): void => {
+    search.value = "";
+    window.clearTimeout(searchTimer);
+    beforeSearch = { kind: "all" };
+    select(beforeSearch);
+  };
+  allNotes.addEventListener("click", showAll);
+  markSelected();
 
   return {
     refresh,
@@ -277,15 +307,18 @@ export function createSidebar(
       tree.replaceChildren();
       smartFolders.reset();
       saveSearch.hidden = true;
+      markSelected();
     },
     setEnabled(on) {
       search.disabled = !on;
     },
     filter: () => filter,
-    showAll() {
-      search.value = "";
-      beforeSearch = { kind: "all" };
-      select({ kind: "all" });
+    foldersEditable: smartFolders.editable,
+    sortFolder: smartFolders.setSort,
+    showAll,
+    setTrash(on) {
+      inTrash = on;
+      markSelected();
     },
     openTags() {
       smartPanel.open = true;
@@ -312,6 +345,12 @@ export function createSidebar(
       }
     },
   };
+}
+
+/** Marks a row as the one the list shows, or not. */
+function mark(row: HTMLElement, on: boolean): void {
+  if (on) row.setAttribute("aria-current", "true");
+  else row.removeAttribute("aria-current");
 }
 
 /** A tag's key (format.md §5.3): NFC, then lowercase. */

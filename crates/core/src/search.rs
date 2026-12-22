@@ -70,8 +70,10 @@ pub struct SearchHit {
     pub path: String,
     /// Title per format.md §5.2.
     pub title: String,
-    /// Last modification, milliseconds since the Unix epoch.
-    pub modified_ms: u64,
+    /// When the note last changed ([`crate::NoteEntry::modified_ms`]).
+    pub modified_ms: i64,
+    /// When the note was created ([`crate::NoteEntry::created_ms`]).
+    pub created_ms: i64,
     /// Text around the hits; empty if the query has no words.
     pub snippet: Vec<SnippetPart>,
     /// Set if the snippet comes from the text of an attachment the note
@@ -89,6 +91,8 @@ pub struct SearchHit {
     pub in_trash: bool,
     /// Front matter `pinned: true` (format.md §4): listed first.
     pub pinned: bool,
+    /// The note's first words, shown if there is no snippet (ADR-0068).
+    pub excerpt: String,
 }
 
 /// What dates mean: now, and local time minus UTC in minutes.
@@ -258,8 +262,8 @@ impl Index {
     }
 
     /// The notes matching `query`, pinned ones first, then in the order
-    /// `sort` (a smart folder, format.md §9), all of them; snippets only for
-    /// the first [`MAX_HITS`].
+    /// `sort` (a smart folder, format.md §9, or a search sorted by the user),
+    /// all of them; snippets only for the first [`MAX_HITS`].
     ///
     /// # Errors
     /// SQLite errors.
@@ -329,8 +333,9 @@ impl Index {
             return Ok(Vec::new());
         };
         let (condition, mut params) = Self::condition(&query, now_ms, offset_minutes);
-        // The search field shows the best [`MAX_HITS`]; a smart folder all
-        // its notes, as its count says.
+        // By relevance, a search shows the best [`MAX_HITS`]. In another order
+        // it shows all: cut off by rank, notes would be missing from a list
+        // by date. A smart folder shows all its notes, as its count says.
         let limit = if sort.is_some() {
             String::new()
         } else {
@@ -348,6 +353,7 @@ impl Index {
             Some(FolderSort::ModifiedDesc) => Some("n.modified_ms DESC"),
             Some(FolderSort::ModifiedAsc) => Some("n.modified_ms ASC"),
             Some(FolderSort::CreatedDesc) => Some("n.created_ms DESC"),
+            Some(FolderSort::CreatedAsc) => Some("n.created_ms ASC"),
             Some(FolderSort::TitleAsc) => Some("n.title_key, n.title"),
         };
         // The ranking is computed once (MATERIALIZED), not per note; snippets
@@ -372,20 +378,25 @@ impl Index {
                      JOIN file_texts t ON t.rowid = p.file
                      JOIN note_files f ON f.path = t.path
                      GROUP BY f.note)
-                 SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned, r.rank IS NULL
+                 SELECT n.rowid, n.path, n.title, n.modified_ms, n.state, n.pinned, r.rank IS NULL,
+                        n.excerpt, n.created_ms
                  FROM notes n
                  LEFT JOIN r ON r.rowid = n.rowid
                  LEFT JOIN d ON d.note = n.rowid
                  WHERE {condition}
                  ORDER BY n.pinned DESC, {}, n.path{limit}",
-                order.unwrap_or("r.rank IS NULL, r.rank, d.rank IS NULL, d.rank, n.mtime_ms DESC")
+                order.unwrap_or(
+                    "r.rank IS NULL, r.rank, d.rank IS NULL, d.rank, n.modified_ms DESC"
+                )
             )
         } else {
             format!(
-                "SELECT n.rowid, n.path, n.title, n.mtime_ms, n.state, n.pinned, 0 FROM notes n
+                "SELECT n.rowid, n.path, n.title, n.modified_ms, n.state, n.pinned, 0, n.excerpt,
+                        n.created_ms
+                 FROM notes n
                  WHERE {condition}
                  ORDER BY n.pinned DESC, {}, n.path{limit}",
-                order.unwrap_or("n.mtime_ms DESC")
+                order.unwrap_or("n.modified_ms DESC")
             )
         };
         let mut statement = self.db().prepare(&sql)?;
@@ -399,13 +410,15 @@ impl Index {
                 hit: SearchHit {
                     path: path.strip_prefix(&prefix).unwrap_or(&path).to_owned(),
                     title: row.get(2)?,
-                    modified_ms: u64::try_from(row.get::<_, i64>(3)?).unwrap_or(0),
+                    modified_ms: row.get(3)?,
+                    created_ms: row.get(8)?,
                     snippet: Vec::new(),
                     snippet_from: None,
                     snippet_page: None,
                     snippet_pages_found: None,
                     in_trash,
                     pinned: row.get(5)?,
+                    excerpt: row.get(7)?,
                 },
             })
         })?;
@@ -921,8 +934,37 @@ mod tests {
             ["birnen #obst", "Äpfel #obst", "Apfel #obst"]
         );
         assert_eq!(
+            order(FolderSort::CreatedAsc),
+            ["Apfel #obst", "Äpfel #obst", "birnen #obst"]
+        );
+        assert_eq!(
             order(FolderSort::TitleAsc),
             ["Apfel #obst", "Äpfel #obst", "birnen #obst"]
+        );
+    }
+
+    /// Imported notes: the files are of the same day, the notes are not. The
+    /// date shown is the one sorted by, in every list.
+    #[test]
+    fn lists_go_by_the_notes_own_change_date() {
+        let note = |year: u32| format!("---\nmodified: {year}-09-24T17:27:48Z\n---\nText #pdf");
+        let (new, old) = (note(2015), note(2009));
+        let index = index(&[
+            ("notes/old.md", &old, 5_000_000_000_000),
+            ("notes/new.md", &new, 4_000_000_000_000),
+        ]);
+        let dates = ["2015-09-24T17:27:48Z", "2009-09-24T17:27:48Z"]
+            .map(|d| crate::dates::parse_rfc3339(d).unwrap());
+        let shown = |hits: Vec<SearchHit>| hits.iter().map(|h| h.modified_ms).collect::<Vec<_>>();
+        assert_eq!(shown(index.search("#pdf", 0).unwrap()), dates);
+        let sorted = index.search_sorted("#pdf", FolderSort::ModifiedDesc, 0);
+        assert_eq!(shown(sorted.unwrap()), dates);
+        let in_tag = index
+            .notes_in(&["pdf".to_owned()], crate::SortOrder::Modified)
+            .unwrap();
+        assert_eq!(
+            in_tag.iter().map(|n| n.modified_ms).collect::<Vec<_>>(),
+            dates
         );
     }
 
@@ -964,6 +1006,20 @@ mod tests {
         assert_eq!(index.count("#radio", 0).unwrap(), 1);
         assert_eq!(index.count("", 0).unwrap(), 0);
         assert_eq!(index.count("#nothing", 0).unwrap(), 0);
+    }
+
+    #[test]
+    fn hits_and_tag_folders_carry_the_first_words() {
+        let index = index(&[("notes/a.md", "# Apfel\nEin *Apfel*.\n\n#obst", 1)]);
+        let hit = &index
+            .search_sorted("#obst", FolderSort::TitleAsc, 0)
+            .unwrap()[0];
+        assert_eq!((hit.excerpt.as_str(), hit.snippet.len()), ("Ein Apfel.", 0));
+        assert_eq!(index.search("ein", 0).unwrap()[0].excerpt, "Ein Apfel.");
+        let entries = index
+            .notes_in(&["obst".to_owned()], crate::SortOrder::Title)
+            .unwrap();
+        assert_eq!(entries[0].excerpt, "Ein Apfel.");
     }
 
     #[test]

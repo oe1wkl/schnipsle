@@ -53,6 +53,8 @@ export const ui = {
   listFilterText: el("list-filter-text"),
   clearFilter: el("clear-filter") as HTMLButtonElement,
   showTrash: el("show-trash") as HTMLButtonElement,
+  /** The trash in the sidebar of wide windows (ADR-0068). */
+  sidebarTrash: el("sidebar-trash") as HTMLButtonElement,
   deleteNote: el("delete-note") as HTMLButtonElement,
   pin: el("pin") as HTMLButtonElement,
   addImage: el("add-image") as HTMLButtonElement,
