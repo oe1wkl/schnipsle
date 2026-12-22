@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-12-21T18:00:00+01:00
+modified: 2026-12-22T12:00:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -15,6 +15,9 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
   - **↓** and **↑** go to the next and the previous item;
   - **Home** and **End** go to the first and the last;
   - **Return** or **Space** opens the item.
+- Where the list of notes is beside the open note, **↓** and **↑** open the note they reach, and **Return** goes on into its text. A note that is only in iCloud is opened with **Return**.
+- **⌥⌘1**, **⌥⌘2** and **⌥⌘3** go to the sidebar, the list of notes and the open note.
+- On the line between two parts of the window, **←** and **→** change their widths.
 - In the tag tree and the smart folders, **→** opens a folder or goes to its first subfolder, and **←** closes it or goes to the folder above.
 - The buttons of a row, such as ✎ to rename a tag or ≡ to move a smart folder, come next with **Tab**.
 - On the ≡ of a smart folder, the arrow keys move the folder: **↑** and **↓** within its level, **→** into the folder above it, **←** out of its folder.
@@ -35,6 +38,10 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 | ⌘O   | Open Vault…             |
 | ⌘P   | Print…                  |
 | ⌘,   | Settings…               |
+| ⌃⌘S  | Hide or Show Sidebar    |
+| ⌥⌘1  | Go to Sidebar           |
+| ⌥⌘2  | Go to Note List         |
+| ⌥⌘3  | Go to Note              |
 | ⌘W   | Close Window            |
 | ⌘Q   | Quit Schnipsle          |
 

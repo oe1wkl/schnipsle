@@ -97,9 +97,13 @@ export interface NoteEntry {
   path: string;
   title: string;
   modifiedMs: number;
+  /** Front matter `created`, else the file's time. */
+  createdMs: number;
   available: boolean;
   /** Front matter `pinned: true` (format.md §4); listed first. */
   pinned: boolean;
+  /** The first words after the title (ADR-0068 rule 3); may be empty. */
+  excerpt: string;
 }
 /** A version a sync service kept because it conflicts (schnipsle-core `ConflictVersion`). */
 export interface ConflictVersion {
@@ -195,7 +199,7 @@ export interface NewNote {
   path: string;
   saved: SavedNote;
 }
-export type SortOrder = "modified" | "title";
+export type SortOrder = "modified" | "modified-asc" | "created" | "created-asc" | "title";
 export interface CommandError {
   kind: string;
   /** In the user's language once `asError` has read it (ADR-0041 rule 5). */
@@ -216,6 +220,7 @@ export interface SearchHit {
   path: string;
   title: string;
   modifiedMs: number;
+  createdMs: number;
   snippet: SnippetPart[];
   /**
    * Set if the snippet comes from the text of a document the note links to
@@ -229,6 +234,8 @@ export interface SearchHit {
   /** In the trash: `path` is below the vault root and the note must be restored first. */
   inTrash: boolean;
   pinned: boolean;
+  /** The note's first words, shown if there is no snippet. */
+  excerpt: string;
 }
 
 /** Where an import reads from (schnipsle-import `Source`). */

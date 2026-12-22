@@ -31,9 +31,9 @@ use std::sync::{Arc, Mutex};
 use schnipsle_core::default_vault;
 use schnipsle_core::layout::VAULT_FILE;
 use schnipsle_core::{
-    AddedAttachment, Comparison, Coordinator, Folder, LinkTarget, MovedNotes, NewNote, NoteContent,
-    NoteEntry, OtherUsed, SavedNote, SearchHit, SortOrder, StrayNotes, Tag, TagFolder, TrashedNote,
-    Vault, VaultError, Version,
+    AddedAttachment, Comparison, Coordinator, Folder, FolderSort, LinkTarget, MovedNotes, NewNote,
+    NoteContent, NoteEntry, OtherUsed, SavedNote, SearchHit, SortOrder, StrayNotes, Tag, TagFolder,
+    TrashedNote, Vault, VaultError, Version,
 };
 use serde::Serialize;
 use tauri::State;
@@ -737,17 +737,22 @@ async fn tag_folders(state: State<'_, AppState>, keys: Vec<String>) -> CmdResult
 /// Full-text search (F-09) in the query language of
 /// `docs/manual/notes/schnipsle-manual/query-language.md`; best matches first, with snippets.
 /// `utc_offset_minutes` (local time minus UTC) makes `created:2026-10-23`
-/// and `today` mean the user's local days.
+/// and `today` mean the user's local days. Without `sort` the best matches,
+/// best first; with it all of them, in that order.
 #[tauri::command]
 async fn search_notes(
     state: State<'_, AppState>,
     query: String,
+    sort: Option<FolderSort>,
     utc_offset_minutes: i32,
 ) -> CmdResult<Vec<SearchHit>> {
     with_index(&state, |i| {
         measuring::timed(
             "search",
-            || i.search(&query, utc_offset_minutes),
+            || match sort {
+                None => i.search(&query, utc_offset_minutes),
+                Some(sort) => i.search_sorted(&query, sort, utc_offset_minutes),
+            },
             |hits| measuring::search(hits.len(), &query),
         )
     })
@@ -1082,6 +1087,28 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
+    // The page says whether the sidebar is shown (`sidebar_shown`).
+    let sidebar = MenuItem::with_id(
+        app,
+        "toggle-sidebar",
+        text.hide_sidebar,
+        true,
+        Some("Ctrl+CmdOrCtrl+S"),
+    )?;
+    tauri::Manager::manage(app, SidebarItem(sidebar.clone()));
+    let go = |id, label, keys| MenuItem::with_id(app, id, label, true, Some(keys));
+    let view = Submenu::with_items(
+        app,
+        text.view,
+        true,
+        &[
+            &sidebar,
+            &separator()?,
+            &go("go-sidebar", text.go_to_sidebar, "Alt+CmdOrCtrl+1")?,
+            &go("go-list", text.go_to_list, "Alt+CmdOrCtrl+2")?,
+            &go("go-note", text.go_to_note, "Alt+CmdOrCtrl+3")?,
+        ],
+    )?;
     let window = Submenu::with_items(
         app,
         text.window,
@@ -1106,7 +1133,10 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
         &[&manual, &update_manual, &separator()?, &licences],
     )?;
     #[cfg(target_os = "macos")]
-    let menu = Menu::with_items(app, &[&app_menu(app, about)?, &file, &edit, &window, &help])?;
+    let menu = Menu::with_items(
+        app,
+        &[&app_menu(app, about)?, &file, &edit, &view, &window, &help],
+    )?;
     #[cfg(not(target_os = "macos"))]
     let menu = {
         let help = Submenu::with_items(
@@ -1122,7 +1152,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
                 &PredefinedMenuItem::about(app, None, Some(about))?,
             ],
         )?;
-        Menu::with_items(app, &[&file, &edit, &window, &help])?
+        Menu::with_items(app, &[&file, &edit, &view, &window, &help])?
     };
     #[cfg(target_os = "macos")]
     {
@@ -1132,6 +1162,30 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
 
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| menu_event(app, &event));
+    Ok(())
+}
+
+/// View › Hide Sidebar, whose text follows the page.
+#[cfg(desktop)]
+struct SidebarItem(tauri::menu::MenuItem<tauri::Wry>);
+
+/// The page shows or hides the sidebar (ADR-0068 rule 5): the View menu then
+/// says what it would do next. Nothing to do on iOS, which has no menu.
+#[tauri::command]
+async fn sidebar_shown(app: tauri::AppHandle, shown: bool) -> CmdResult<()> {
+    #[cfg(desktop)]
+    if let Some(item) = tauri::Manager::try_state::<SidebarItem>(&app) {
+        let text = strings::menu();
+        item.0
+            .set_text(if shown {
+                text.hide_sidebar
+            } else {
+                text.show_sidebar
+            })
+            .map_err(CommandError::other)?;
+    }
+    #[cfg(not(desktop))]
+    let _ = (app, shown);
     Ok(())
 }
 
@@ -1155,6 +1209,10 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "update-manual"
             | "licences"
             | "check-updates"
+            | "toggle-sidebar"
+            | "go-sidebar"
+            | "go-list"
+            | "go-note"
     ) {
         let _ = app.emit("menu", id);
     } else if matches!(id, "undo" | "redo") {
@@ -1389,6 +1447,7 @@ pub fn run() {
             smart_folders::list_smart_folders,
             smart_folders::add_smart_folder,
             smart_folders::update_smart_folder,
+            smart_folders::sort_smart_folder,
             smart_folders::remove_smart_folder,
             smart_folders::move_smart_folder,
             smart_folders::smart_folder_notes,
@@ -1401,6 +1460,7 @@ pub fn run() {
             download_note,
             extract_tags,
             native_edit_step,
+            sidebar_shown,
             songs::render_song,
             songs::apply_transposition,
             settings::read_settings,

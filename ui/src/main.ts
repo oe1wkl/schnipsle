@@ -21,7 +21,9 @@ import { checkForUpdates, updatesAfterStart } from "./updates";
 import { createSettings } from "./settings";
 import { createQuickSheet, type QuickSheet } from "./quick-sheet";
 import { createRetag } from "./retag";
+import { createColumns, listAndNote } from "./columns";
 import { createSidebar, type ListFilter } from "./sidebar";
+import { SORT_LABELS, type FolderSort } from "./smart-folders";
 import { roving } from "./keys";
 import { toggleMenu } from "./menu";
 import { musicMenu } from "./snippets";
@@ -76,6 +78,8 @@ let listMode: "notes" | "trash" = "notes";
 /** The list's search hits in the trash, by path; never exported (ADR-0021). */
 let hitsInTrash = new Set<string>();
 let sortOrder: SortOrder = "modified";
+/** The order of search results until the app quits; `null` for the best first. */
+let searchSort: FolderSort | null = null;
 let lastTrashed: TrashedNote | null = null;
 let conflictHash: string | null | undefined; // set while the conflict banner shows
 /** Why the last save failed, other than a conflict; `null` after a save that worked. */
@@ -95,7 +99,12 @@ let showWhenDrawn = false;
 /** Rows of a list drawn at once, and per frame after that (ADR-0046). */
 const FIRST_ROWS = 100;
 const ROWS_PER_FRAME = 500;
-/** The format of `toLocaleString()`, made once instead of for each row. */
+/** How long the arrow keys rest on a note before it is opened. */
+const ARROW_REST_MS = 150;
+/** Dates in the rows: the time for today, else the day; made once, not for each row. */
+const rowTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const rowDay = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
+/** The format of `toLocaleString()`, for a row's tooltip. */
 const dateTime = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
   month: "numeric",
@@ -163,7 +172,38 @@ const editor = createEditor(ui.editorHost, {
 });
 
 // The note list is one Tab stop, with the arrow keys inside (ADR-0041 rule 7).
-roving(ui.notes, { items: "li > button:first-child", row: "li" });
+// Beside the open note, they open the note reached (ADR-0068 rule 6), once
+// they rest: not every note passed on the way.
+let arrowTimer: number | undefined;
+roving(ui.notes, {
+  items: "li > button:first-child",
+  row: "li",
+  onMove: (item) => {
+    window.clearTimeout(arrowTimer);
+    // One in iCloud only is downloaded when it is chosen, not when passed.
+    if (!listAndNote() || item.classList.contains("cloud")) return;
+    arrowTimer = window.setTimeout(() => {
+      if (document.activeElement === item && item.getAttribute("aria-current") !== "true")
+        item.click();
+    }, ARROW_REST_MS);
+  },
+});
+// Return goes on into the note, opened first if it is not the open one.
+ui.notes.addEventListener("keydown", (event) => {
+  const item = event.target as HTMLElement;
+  if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || event.isComposing)
+    return;
+  if (!listAndNote() || !item.matches("li > button:first-child")) return;
+  const path = item.dataset["path"];
+  const note = entries.find((e) => e.path === path);
+  if (listMode !== "notes" || !note?.available || hitsInTrash.has(note.path)) return;
+  event.preventDefault();
+  window.clearTimeout(arrowTimer);
+  void (async () => {
+    if (current?.path !== note.path) await openNote(note);
+    if (current?.path === note.path) editor.focus();
+  })();
+});
 
 /**
  * The version selected in the history, read-only and in the same mode as the
@@ -328,6 +368,7 @@ const sidebar = createSidebar(
       retag.open(name);
     },
   },
+  () => searchSort,
 );
 
 /** Renaming, merging and removing tags (F-11, ADR-0040, ADR-0065). */
@@ -454,6 +495,17 @@ function rowsAtOnce(): number {
   return Math.max(FIRST_ROWS, low);
 }
 
+/** What scrolls the note list: the list, or the column it shares with the sidebar. */
+function listScroller(): HTMLElement | null {
+  let at = ui.notes.parentElement;
+  while (at !== null && at !== ui.layout) {
+    if (getComputedStyle(at).display !== "contents" && getComputedStyle(at).overflowY === "auto")
+      return at;
+    at = at.parentElement;
+  }
+  return null;
+}
+
 /** A row of the note list and how far below the top of the list's view it is. */
 interface RowInView {
   path: string;
@@ -466,7 +518,7 @@ interface RowInView {
  */
 function rowInView(): RowInView | null {
   if (ui.notes.offsetParent === null) return hiddenPlace?.anchor ?? null;
-  const view = ui.notes.closest<HTMLElement>(".list");
+  const view = listScroller();
   if (view === null || view.scrollTop === 0) return null;
   const top = view.getBoundingClientRect().top;
   const rows = ui.notes.children;
@@ -489,7 +541,7 @@ function rowInView(): RowInView | null {
 
 /** Scrolls the note list so that `anchor` is where it was before drawing. */
 function keepInView(anchor: RowInView | null): void {
-  const view = ui.notes.closest<HTMLElement>(".list");
+  const view = listScroller();
   if (anchor === null || view === null || ui.notes.offsetParent === null) return;
   const row = [...ui.notes.querySelectorAll<HTMLElement>("li > button:first-child")]
     .find((button) => button.dataset["path"] === anchor.path)
@@ -548,7 +600,11 @@ async function refreshList(): Promise<void> {
                 sort: filter.folder.sort,
                 utcOffsetMinutes,
               })
-            : await invoke<SearchHit[]>("search_notes", { query: filter.query, utcOffsetMinutes });
+            : await invoke<SearchHit[]>("search_notes", {
+                query: filter.query,
+                sort: searchSort,
+                utcOffsetMinutes,
+              });
         found = hits.map((h) => ({ ...h, available: true }));
         snippets = new Map(hits.map((h) => [h.path, h]));
         inTrash = new Set(hits.filter((h) => h.inTrash).map((h) => h.path));
@@ -572,8 +628,19 @@ async function refreshList(): Promise<void> {
   if (drawing !== listDrawing) return;
   entries = found;
   hitsInTrash = inTrash;
+  const today = new Date().toDateString();
+  // A list sorted by creation date shows that date (ADR-0068 rule 3).
+  const order =
+    filter.kind === "smart"
+      ? filter.folder.sort
+      : filter.kind === "search"
+        ? searchSort
+        : sortOrder;
+  const byCreation = order?.startsWith("created") === true;
   const row = (note: NoteEntry): HTMLLIElement => {
     const item = document.createElement("li");
+    const dates = t.list.dates(dateTime.format(note.createdMs), dateTime.format(note.modifiedMs));
+    item.title = `${note.path}\n${dates}`;
     const button = document.createElement("button");
     button.type = "button";
     button.dataset["path"] = note.path;
@@ -594,13 +661,20 @@ async function refreshList(): Promise<void> {
       button.addEventListener("click", () => void openNote(note));
     }
     item.append(button);
+    const date = document.createElement("span");
+    date.className = "date";
+    const when = new Date(byCreation ? note.createdMs : note.modifiedMs);
+    date.textContent = (when.toDateString() === today ? rowTime : rowDay).format(when);
     const snippet = snippets.get(note.path);
     if (snippet && snippet.snippet.length > 0) {
-      item.append(snippetElement(snippet));
+      const about = snippetElement(snippet);
+      (about.querySelector(".text") ?? about).prepend(date, " ");
+      item.append(about);
     } else {
-      const meta = document.createElement("small");
-      meta.textContent = `${note.path} · ${dateTime.format(note.modifiedMs)}`;
-      item.append(meta);
+      const about = document.createElement("small");
+      about.className = "about";
+      about.append(date, " ", note.excerpt);
+      item.append(about);
     }
     return item;
   };
@@ -647,10 +721,38 @@ async function refreshList(): Promise<void> {
   await checkStrays();
 }
 
+/** The orders the menu above the list offers, by what the list shows. */
+const LIST_ORDERS: Record<SortOrder, string> = {
+  modified: SORT_LABELS["modified-desc"],
+  "modified-asc": SORT_LABELS["modified-asc"],
+  created: SORT_LABELS["created-desc"],
+  "created-asc": SORT_LABELS["created-asc"],
+  title: SORT_LABELS["title-asc"],
+};
+const SEARCH_ORDERS = { relevance: t.list.sortRelevance, ...SORT_LABELS };
+
+/** Fills the sort menu for `filter`: a search and a smart folder have their own orders. */
+function showSortMenu(filter: ListFilter): void {
+  const [orders, order] =
+    filter.kind === "smart"
+      ? [SORT_LABELS, filter.folder.sort]
+      : filter.kind === "search"
+        ? [SEARCH_ORDERS, searchSort ?? "relevance"]
+        : [LIST_ORDERS, sortOrder];
+  const values = Object.keys(orders);
+  // Left alone while the choices are the same, as it may be open.
+  if (values.join() !== [...ui.sort.options].map((o) => o.value).join()) {
+    ui.sort.replaceChildren(
+      ...Object.entries(orders).map(([value, label]) => new Option(label, value)),
+    );
+  }
+  ui.sort.value = order;
+  ui.sort.disabled = filter.kind === "smart" && !sidebar.foldersEditable();
+}
+
 /** The line above the list saying what it shows, with "Show all". */
 function showFilter(filter: ListFilter): void {
-  // Search results come best first, a smart folder has its own order.
-  ui.sort.hidden = filter.kind === "search" || filter.kind === "smart";
+  showSortMenu(filter);
   ui.listFilter.hidden = filter.kind === "all";
   ui.listFilterText.textContent = listLabel(filter);
 }
@@ -838,8 +940,8 @@ function setListMode(mode: "notes" | "trash"): void {
   if (mode === "notes" && trashShown !== null) closeEditor();
   ui.showTrash.textContent = mode === "trash" ? t.list.notes : t.list.trash;
   ui.showTrash.setAttribute("aria-pressed", String(mode === "trash"));
-  const kind = sidebar.filter().kind;
-  ui.sort.hidden = mode === "trash" || kind === "search" || kind === "smart";
+  sidebar.setTrash(mode === "trash");
+  ui.sort.hidden = mode === "trash";
   void refreshList();
 }
 
@@ -1005,7 +1107,9 @@ function refreshTagTreeIfNeeded(): void {
   }
 }
 
-async function openNote(note: NoteEntry): Promise<void> {
+async function openNote(
+  note: Pick<NoteEntry, "path" | "title" | "available"> & Partial<NoteEntry>,
+): Promise<void> {
   if (!(await leaveNote())) return;
   if (!note.available) {
     try {
@@ -1019,11 +1123,16 @@ async function openNote(note: NoteEntry): Promise<void> {
   await openPath(note.path);
 }
 
+/** Counts notes asked for: one read after a later one was asked for is not shown. */
+let opening = 0;
+
 /** Opens the note at `path`, relative to notes/. */
 async function openPath(path: string): Promise<void> {
+  const asked = ++opening;
   try {
     const since = performance.now();
     const content = await invoke<NoteContent>("read_note", { path });
+    if (asked !== opening) return;
     load(content);
     showView("editor");
     measured("readNoteUi", since, { kilobytes: Math.ceil(content.text.length / 1024) });
@@ -1430,8 +1539,24 @@ ui.back.addEventListener("click", () => {
   });
 });
 
+const asSortOrder = (value: string | null): SortOrder =>
+  value !== null && Object.hasOwn(LIST_ORDERS, value) ? (value as SortOrder) : "modified";
 ui.sort.addEventListener("change", () => {
-  sortOrder = ui.sort.value === "title" ? "title" : "modified";
+  const filter = sidebar.filter();
+  if (filter.kind === "smart") {
+    // Kept in the folder, as its form does; the list follows. If that failed,
+    // the menu goes back to the order the folder has.
+    void sidebar.sortFolder(filter.folder.id, ui.sort.value as FolderSort).then(() => {
+      showSortMenu(sidebar.filter());
+    });
+    return;
+  }
+  if (filter.kind === "search") {
+    searchSort = ui.sort.value === "relevance" ? null : (ui.sort.value as FolderSort);
+    void refreshList();
+    return;
+  }
+  sortOrder = asSortOrder(ui.sort.value);
   try {
     localStorage.setItem("schnipsle.sort", sortOrder);
   } catch {
@@ -1440,12 +1565,15 @@ ui.sort.addEventListener("change", () => {
   void refreshList();
 });
 try {
-  if (localStorage.getItem("schnipsle.sort") === "title") sortOrder = "title";
+  sortOrder = asSortOrder(localStorage.getItem("schnipsle.sort"));
 } catch {
   // storage unavailable
 }
-ui.sort.value = sortOrder;
+showSortMenu(sidebar.filter());
 
+ui.sidebarTrash.addEventListener("click", () => {
+  if (listMode !== "trash") setListMode("trash");
+});
 ui.showTrash.addEventListener("click", () => {
   setListMode(listMode === "trash" ? "notes" : "trash");
 });
@@ -2024,7 +2152,7 @@ void listen<CapturedNote>("quick-entry-saved", (event) => {
   queueCheck();
 });
 // Files dropped on the note list become notes of their own.
-const listPane = ui.notes.closest("nav") ?? ui.notes;
+const listPane = ui.notes.closest<HTMLElement>(".list") ?? ui.notes;
 const carriesFiles = (event: DragEvent): boolean =>
   event.dataTransfer?.types.includes("Files") === true;
 listPane.addEventListener("dragover", (event) => {
@@ -2077,6 +2205,30 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "check-updates") checkForUpdates();
   else if (event.payload === "undo") editStep(false);
   else if (event.payload === "redo") editStep(true);
+  else if (event.payload === "toggle-sidebar") columns.toggleSidebar();
+  else if (event.payload === "go-sidebar") columns.focus("sidebar");
+  else if (event.payload === "go-list") columns.focus("list");
+  else if (event.payload === "go-note") columns.focus("note");
+});
+
+/** The window's columns (ADR-0068); the Mac's View menu says what it would do. */
+const columns = createColumns({
+  onSidebar: (shown) => {
+    invoke("sidebar_shown", { shown }).catch(() => undefined);
+  },
+  focusNote: () => {
+    if (current !== null || trashShown !== null) editor.focus();
+  },
+});
+// The View menu's keys on an iPad's keyboard, where there is no menu.
+document.addEventListener("keydown", (event) => {
+  if (!newMenu || !event.metaKey || event.shiftKey) return;
+  if (event.ctrlKey && !event.altKey && event.code === "KeyS") columns.toggleSidebar();
+  else if (event.altKey && !event.ctrlKey && event.code === "Digit1") columns.focus("sidebar");
+  else if (event.altKey && !event.ctrlKey && event.code === "Digit2") columns.focus("list");
+  else if (event.altKey && !event.ctrlKey && event.code === "Digit3") columns.focus("note");
+  else return;
+  event.preventDefault();
 });
 
 /**

@@ -35,7 +35,8 @@ pub const SMART_FOLDERS_FORMAT: i64 = 1;
 const ATTEMPTS: usize = 3;
 
 /// The order of a smart folder's notes (format.md §9). Serialized as in the
-/// file: `"modified-desc"`, `"modified-asc"`, `"created-desc"`, `"title-asc"`.
+/// file: `"modified-desc"`, `"modified-asc"`, `"created-desc"`, `"created-asc"`,
+/// `"title-asc"`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FolderSort {
@@ -46,15 +47,18 @@ pub enum FolderSort {
     ModifiedAsc,
     /// Most recently created first.
     CreatedDesc,
+    /// Least recently created first (ADR-0069).
+    CreatedAsc,
     /// By title, A to Z, ignoring case and accents.
     TitleAsc,
 }
 
 impl FolderSort {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::ModifiedDesc,
         Self::ModifiedAsc,
         Self::CreatedDesc,
+        Self::CreatedAsc,
         Self::TitleAsc,
     ];
 
@@ -65,6 +69,7 @@ impl FolderSort {
             Self::ModifiedDesc => "modified-desc",
             Self::ModifiedAsc => "modified-asc",
             Self::CreatedDesc => "created-desc",
+            Self::CreatedAsc => "created-asc",
             Self::TitleAsc => "title-asc",
         }
     }
@@ -669,6 +674,7 @@ mod tests {
                 "  QRP [title-asc]",
                 "Lost parent [created-desc]",
                 "Songs [modified-desc]",
+                "Old papers [created-asc]",
             ]
         );
         folders
@@ -688,6 +694,20 @@ mod tests {
             folders,
             "reads back what it wrote"
         );
+    }
+
+    #[test]
+    fn a_new_order_keeps_name_query_and_place() {
+        let mut folders = three();
+        let before = folders.list();
+        folders
+            .update(C, None, None, Some(FolderSort::TitleAsc))
+            .unwrap();
+        let mut expected = before;
+        let changed = expected.iter_mut().find(|f| f.id == C).unwrap();
+        assert_ne!(changed.sort, FolderSort::TitleAsc);
+        changed.sort = FolderSort::TitleAsc;
+        assert_eq!(folders.list(), expected);
     }
 
     #[test]

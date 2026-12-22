@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW075NMA896ANR8RF8C
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-11-28T16:00:00+01:00
+modified: 2026-12-22T12:00:00+01:00
 ---
 
 # Getting started
@@ -18,6 +18,12 @@ At its first start Schnipsle made a vault named "Schnipsle" for you, and put thi
 The vault's name is shown at the top of the window. **Open Vault…** (⌘O on the Mac) opens another folder as a vault. A folder that is not a vault yet becomes one after you agree: Schnipsle adds the folders `notes` and `.notesapp` to it and changes nothing else.
 
 Inside a vault, the notes are in `notes`; `.notesapp` holds what Schnipsle keeps beside them, such as the history of each note and the trash. [Vaults and files](vaults-and-files.md) tells more, and [Sync with iCloud](sync-with-icloud.md) how the vault gets to your other devices.
+
+## The window
+
+On the Mac, and on an iPad held sideways, the window has three parts: the **sidebar** with your folders on the left, the notes of the folder you pick in the middle, and the open note on the right. In a narrower window, the folders are above the list of notes. On the iPhone you see one part at a time: the list first, the folders behind **Tags**, and ‹ goes back.
+
+Drag the line between two parts to change their widths; a double click puts it back. The button beside the search field, or **View › Hide Sidebar** (⌃⌘S) on the Mac, hides the folders and shows them again.
 
 ## Notes
 

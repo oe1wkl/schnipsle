@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0ZPWBSW14Z8ECP8W7
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-11-27T23:00:00+01:00
+modified: 2026-12-22T12:00:00+01:00
 ---
 
 # History and trash
@@ -47,7 +47,7 @@ Both numbers can be changed in [Settings](settings.md), for each vault. If a cha
 
 **Delete**, in the bar under a note, moves it to the trash, unchanged. **Undo** right after it brings it back.
 
-**Trash**, above the list of notes, shows the deleted notes, with when each was deleted and where it was. Pick one to read it: it opens read-only, pictures included. **Restore** puts it back where it was, or into `notes` if that place is taken, and opens it for editing. A restored note keeps its `id` and its history.
+**Trash**, above the list of notes or, in a wide window, at the end of the sidebar, shows the deleted notes, with when each was deleted and where it was. Pick one to read it: it opens read-only, pictures included. **Restore** puts it back where it was, or into `notes` if that place is taken, and opens it for editing. A restored note keeps its `id` and its history.
 
 The search leaves out the trash. To search it as well, add `in:trash` to the search ([Query language](query-language.md)); notes found there are marked, and can be restored from the Trash view.
 

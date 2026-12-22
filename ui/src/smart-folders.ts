@@ -16,7 +16,8 @@ import { roving } from "./keys";
 import { t } from "./strings";
 
 /** Order of a smart folder's notes (schnipsle-core `FolderSort`). */
-export type FolderSort = "modified-desc" | "modified-asc" | "created-desc" | "title-asc";
+export type FolderSort =
+  "modified-desc" | "modified-asc" | "created-desc" | "created-asc" | "title-asc";
 
 /** A smart folder (schnipsle-core `SmartFolder`). */
 export interface SmartFolder {
@@ -36,7 +37,7 @@ interface SmartFolderList {
   readOnly: string | null;
 }
 
-const SORT_LABELS: Record<FolderSort, string> = t.smart.sort;
+export const SORT_LABELS: Record<FolderSort, string> = t.smart.sort;
 
 /** Pointer movement before a press on the handle becomes a drag. */
 const DRAG_THRESHOLD_PX = 4;
@@ -91,8 +92,10 @@ export function createSmartFolders(options: {
   refreshCounts: () => Promise<void>;
   /** Forgets everything, e.g. for another vault. */
   reset: () => void;
-  /** Opens the form for a new folder with `query`. */
-  saveSearch: (query: string) => void;
+  /** Opens the form for a new folder with `query`, in the order `sort`. */
+  saveSearch: (query: string, sort: FolderSort) => void;
+  /** Changes the order of a folder's notes and keeps it in the file. */
+  setSort: (id: string, sort: FolderSort) => Promise<void>;
   /** `true` if folders can be added and changed. */
   editable: () => boolean;
   /** Marks the selected folder. */
@@ -399,7 +402,11 @@ export function createSmartFolders(options: {
 
   // --- Form ---
 
-  const showForm = (folder: SmartFolder | null, query = ""): void => {
+  const showForm = (
+    folder: SmartFolder | null,
+    query = "",
+    sort: FolderSort = "modified-desc",
+  ): void => {
     editing = folder;
     dialogTitle.textContent = folder ? t.smart.edit : t.smart.new;
     nameInput.value = folder?.name ?? "";
@@ -407,7 +414,7 @@ export function createSmartFolders(options: {
     sortSelect.replaceChildren(
       ...Object.entries(SORT_LABELS).map(([value, label]) => new Option(label, value)),
     );
-    sortSelect.value = folder?.sort ?? "modified-desc";
+    sortSelect.value = folder?.sort ?? sort;
     // Not into itself or below it.
     const excluded = folder ? subtree(folder.id) : new Set<string>();
     parentSelect.replaceChildren(
@@ -499,8 +506,11 @@ export function createSmartFolders(options: {
       newFolder.hidden = true;
       if (dialog.open) dialog.close();
     },
-    saveSearch(query) {
-      showForm(null, query);
+    saveSearch(query, sort) {
+      showForm(null, query, sort);
+    },
+    async setSort(id, sort) {
+      await change("sort_smart_folder", { id, sort });
     },
     editable: () => readOnly === null,
     markSelected,

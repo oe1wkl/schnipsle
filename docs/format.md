@@ -266,14 +266,14 @@ folders:
     name: Open radio tasks
     query: '#radio has:task -#done'
     parent: null              # id of a parent smart folder, or null
-    sort: modified-desc       # modified-desc | modified-asc | created-desc | title-asc
+    sort: modified-desc       # modified-desc | modified-asc | created-desc | created-asc | title-asc
 ```
 
 The query syntax is defined in the user manual: [Query language](manual/notes/schnipsle-manual/query-language.md).
 
 1. `id` (a ULID for new folders), `name` and `query` are REQUIRED, non-empty strings. A missing `parent` means `null`; a missing `sort` means `modified-desc`.
 2. The order of `folders` is the display order among folders with the same parent.
-3. A `parent` that names no folder, or that leads back to the folder itself through other parents, MUST be shown as the top level. A `sort` value a reader does not know MUST be shown as `modified-desc`. Both values MUST be kept as written until the user changes them.
+3. A `parent` that names no folder, or that leads back to the folder itself through other parents, MUST be shown as the top level. A `sort` value a reader does not know MUST be shown as `modified-desc`. Both values MUST be kept as written until the user changes them. `created-asc` was added on 2026-12-22 (ADR-0069); readers from before show it as `modified-desc` by this rule.
 4. Entries without the required keys, entries that are not maps, and entries repeating an earlier `id` MUST NOT be shown, and MUST be kept unchanged in their place.
 5. Unknown keys, at the top level and in entries, MUST be preserved. Comments and formatting MAY be lost when a writer rewrites the file.
 6. A file with `format` greater than the reader supports MUST be shown but MUST NOT be changed. A file that is not YAML, or whose `folders` is not a list, MUST NOT be overwritten.

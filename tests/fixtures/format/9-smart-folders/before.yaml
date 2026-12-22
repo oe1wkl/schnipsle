@@ -28,3 +28,7 @@ folders:
     name: Repeated id, not shown, kept
     query: x
   - just a string, kept
+  - id: 01JA7R0B2C3D4E5F6G7H8J9K0R
+    name: Old papers
+    query: '#papers'
+    sort: created-asc       # ADR-0069

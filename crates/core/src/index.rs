@@ -34,6 +34,7 @@ use crate::attachments::{attachment_hash, percent_decode};
 use crate::chordpro::Song;
 use crate::conflicts::KnownNote;
 use crate::dates::parse_rfc3339;
+use crate::excerpt::excerpt_of;
 use crate::front_matter;
 use crate::links::resolve_from;
 use crate::stamp::is_ulid;
@@ -41,7 +42,7 @@ use crate::tags::{Tag, extract_tags, parse_options};
 use crate::vault::{title_of, title_sort_key};
 
 /// Version of the tables below; a file with another version is rebuilt.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 const SCHEMA: &str = "
 CREATE TABLE notes (
@@ -61,7 +62,8 @@ CREATE TABLE notes (
     pinned INTEGER NOT NULL,
     has_task INTEGER NOT NULL,
     has_image INTEGER NOT NULL,
-    has_link INTEGER NOT NULL
+    has_link INTEGER NOT NULL,
+    excerpt TEXT NOT NULL           -- the first words after the title (ADR-0068)
 );
 CREATE INDEX notes_id ON notes(id);
 -- rowid = notes.rowid; stores the text, so results can show snippets
@@ -245,6 +247,8 @@ pub struct NoteFacts {
     pub has_link: bool,
     /// Front matter `pinned: true` (format.md §4).
     pub pinned: bool,
+    /// The first words after the title ([`excerpt_of`]).
+    pub excerpt: String,
 }
 
 /// Analyzes the note at `path` (below the vault root, e.g. `notes/a/b.md`)
@@ -286,6 +290,7 @@ pub fn analyze(path: &str, text: &str) -> NoteFacts {
         has_image: walk.has_image,
         has_link: walk.has_link,
         pinned: field("pinned").is_some_and(|v| v.eq_ignore_ascii_case("true")),
+        excerpt: excerpt_of(text),
     }
 }
 
@@ -488,8 +493,8 @@ impl Index {
         tx.execute(
             "INSERT INTO notes (path, state, id, title, title_key, created, modified, mtime_ms,
                                 size, hash, created_ms, modified_ms, pinned, has_task,
-                                has_image, has_link)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                                has_image, has_link, excerpt)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 path,
                 state.as_str(),
@@ -507,6 +512,7 @@ impl Index {
                 facts.has_task,
                 facts.has_image,
                 facts.has_link,
+                facts.excerpt,
             ],
         )?;
         let rowid = tx.last_insert_rowid();
@@ -666,7 +672,9 @@ impl Index {
     /// SQLite errors.
     pub fn known_notes(&self) -> Result<HashMap<String, KnownNote>> {
         let mut query = self.db.prepare(
-            "SELECT path, mtime_ms, size, id, title, pinned FROM notes WHERE state = 'active'",
+            "SELECT path, mtime_ms, size, id, title, pinned, excerpt, created_ms,
+                    modified_ms FROM notes
+             WHERE state = 'active'",
         )?;
         let rows = query.query_map([], |row| {
             Ok((
@@ -677,6 +685,9 @@ impl Index {
                     id: row.get(3)?,
                     title: row.get(4)?,
                     pinned: row.get(5)?,
+                    excerpt: row.get(6)?,
+                    created_ms: row.get(7)?,
+                    modified_ms: row.get(8)?,
                 },
             ))
         })?;
@@ -1141,7 +1152,7 @@ mod tests {
     fn knows_the_notes_not_in_the_trash() {
         let mut index = Index::in_memory().unwrap();
         let text = format!(
-            "---\nid: {}\npinned: true\n---\n# Titel\n",
+            "---\nid: {}\ncreated: 1970-01-01T00:00:05Z\npinned: true\n---\n# Titel\nErste *Worte*\n",
             ID.to_lowercase()
         );
         for (path, state) in [
@@ -1170,9 +1181,13 @@ mod tests {
                 id: Some(ID.into()),
                 title: "Titel".into(),
                 pinned: true,
+                modified_ms: 1_000, // the file's time
+                created_ms: 5_000,
+                excerpt: "Erste Worte".into(),
             }
         );
         assert_eq!(known["notes/b.md"].id, None);
+        assert_eq!(known["notes/b.md"].created_ms, 1_000, "the file's time");
         assert!(!known["notes/b.md"].pinned);
     }
 

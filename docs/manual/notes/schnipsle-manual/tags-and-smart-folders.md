@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-21T20:00:00+01:00
+modified: 2026-12-22T12:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -31,7 +31,7 @@ Some things look like tags but are not:
 
 ## Tag folders
 
-The tags of the vault are listed under **Tags**: in the sidebar on the Mac, and behind the **Tags** button above the list on the iPhone. Each tag is a folder holding the notes that have it, with their number beside it. Pick a folder, and the list shows its notes; the line above the list says which folder it is, and **Show all** goes back to all notes. Notes in the trash are not counted.
+The tags of the vault are listed under **Tags**: in the sidebar on the Mac and the iPad, and behind the **Tags** button above the list on the iPhone. Each tag is a folder holding the notes that have it, with their number beside it. Pick a folder, and the list shows its notes; the line above the list says which folder it is, and **Show all**, or **All notes** at the top of the sidebar of a wide window, goes back to all notes. Notes in the trash are not counted.
 
 Inside a tag's folder are two kinds of folders:
 

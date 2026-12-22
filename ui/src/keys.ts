@@ -16,6 +16,8 @@ export interface RovingOptions {
   tree?: boolean;
   /** Controls left out of the Tab order: opened and closed by the arrow keys. */
   skip?: string;
+  /** The arrow keys, Home or End moved the focus to `item`. */
+  onMove?: (item: HTMLElement) => void;
 }
 
 /** Makes `container` one Tab stop with arrow keys inside; follows its changes. */
@@ -49,7 +51,8 @@ export function roving(container: HTMLElement, options: RovingOptions): void {
       const skipped = options.skip !== undefined && control.matches(options.skip);
       control.tabIndex = !skipped && control.closest(options.row) === activeRow ? 0 : -1;
     }
-    if (refocus) active?.focus();
+    // The list keeps its own place; only a move by key scrolls (`go`).
+    if (refocus) active?.focus({ preventScroll: true });
   };
 
   const lostFocus = (): boolean =>
@@ -61,15 +64,19 @@ export function roving(container: HTMLElement, options: RovingOptions): void {
     apply();
     item.focus();
     item.scrollIntoView({ block: "nearest" });
+    options.onMove?.(item);
   };
 
-  container.addEventListener("focusin", (event) => {
+  const follow = (event: Event): void => {
     const item = (event.target as HTMLElement).closest(options.row)?.querySelector(options.items);
     if (item instanceof HTMLElement && item !== active) {
       setActive(item);
       apply();
     }
-  });
+  };
+  container.addEventListener("focusin", follow);
+  // WebKit gives a clicked button no focus; the keys go on from it all the same.
+  container.addEventListener("click", follow, true);
 
   container.addEventListener("keydown", (event) => {
     const target = event.target as HTMLElement;
