@@ -11,7 +11,8 @@
 //! they are downloaded. A dataless note (ADR-0050) is not read either: it
 //! stays in the index while its time and size match its stamp, since its
 //! text is then the one indexed; otherwise it leaves the index until it is
-//! downloaded.
+//! downloaded. The notes left out this way are named, so that the app can
+//! ask for them ([`IndexSync::waiting`], [`Vault::awaits_download`]).
 //!
 //! Both give a note back its `id` and `created` when a change made
 //! elsewhere removed them (ADR-0044, format.md §4): the index still has them
@@ -37,7 +38,10 @@ use crate::index::{FileStamp, Index, IndexError, LinkedFile, NoteState, analyze}
 use crate::layout::NOTES_DIR;
 use crate::listing::{EntryKind, FolderLister, is_dataless};
 use crate::trash::{TRASH_DIR, original_path_of};
-use crate::vault::{Access, Result, Vault, VaultError, has_md_extension, sha256_hex};
+use crate::vault::{
+    Access, Result, Vault, VaultError, has_md_extension, not_downloaded, placeholder_note_name,
+    sha256_hex,
+};
 
 impl From<IndexError> for VaultError {
     fn from(e: IndexError) -> Self {
@@ -62,6 +66,11 @@ pub struct IndexSync {
     /// Text files of attachments read, or gone, since the last sync
     /// (ADR-0063).
     pub texts: usize,
+    /// Keys (`notes/…`) of the notes missing from the index because their
+    /// text is only in iCloud (ADR-0050 rule 1). Not one that was downloaded
+    /// and indexed before and is unchanged since. Not for the UI.
+    #[serde(skip)]
+    pub waiting: Vec<String>,
 }
 
 /// A note whose file lost its `id` through a change made elsewhere, with the
@@ -91,6 +100,7 @@ impl Vault {
     /// cannot be read only counts as `failed`.
     pub fn sync_index(&self, index: &mut Index) -> Result<IndexSync> {
         let mut found = Vec::new();
+        let mut report = IndexSync::default();
         let lister = self.lister();
         walk(
             lister,
@@ -98,14 +108,21 @@ impl Vault {
             NOTES_DIR,
             NoteState::Active,
             &mut found,
+            &mut report.waiting,
         )?;
         let trash = self.root().join(TRASH_DIR);
         if trash.is_dir() {
-            walk(lister, &trash, TRASH_DIR, NoteState::Trash, &mut found)?;
+            walk(
+                lister,
+                &trash,
+                TRASH_DIR,
+                NoteState::Trash,
+                &mut found,
+                &mut report.waiting,
+            )?;
         }
 
         let stamps = index.stamps()?;
-        let mut report = IndexSync::default();
         let mut seen = HashSet::new();
         let mut lost = Vec::new();
         for file in found {
@@ -117,7 +134,11 @@ impl Vault {
                 continue;
             }
             if file.dataless {
-                continue; // not seen: out of the index until downloaded
+                // Not seen: out of the index until downloaded.
+                if file.state == NoteState::Active {
+                    report.waiting.push(file.key);
+                }
+                continue;
             }
             seen.insert(file.key.clone());
             let bytes = match self.read_for_index(&file.key) {
@@ -271,6 +292,28 @@ impl Vault {
         Ok(())
     }
 
+    /// Whether the note at `key` (`notes/…`) is only in iCloud and `index`
+    /// does not have its text as it is now: it is missing from tags and search
+    /// until it is downloaded. `false` for a note iCloud removed from this
+    /// device after it was indexed, and for anything but a note in `notes/`.
+    ///
+    /// # Errors
+    /// Index errors.
+    pub fn awaits_download(&self, index: &Index, key: &str) -> Result<bool> {
+        let Ok((file, NoteState::Active)) = self.index_target(key) else {
+            return Ok(false);
+        };
+        if !not_downloaded(&file) {
+            return Ok(false);
+        }
+        let Ok(meta) = fs::symlink_metadata(&file) else {
+            return Ok(true); // a placeholder: the index has nothing of it
+        };
+        Ok(index
+            .stamp(key)?
+            .is_none_or(|old| old.mtime_ms != mtime_ms(&meta) || old.size != meta.len()))
+    }
+
     /// Writes the `id` and `created` of `lost` back into the front matter of
     /// its note and indexes the result, unless another note (in the trash
     /// too) has that `id` now, the vault is read-only, the note is not UTF-8
@@ -368,15 +411,16 @@ fn lost_identity(index: &Index, key: &str, state: NoteState, bytes: &[u8]) -> Re
     })
 }
 
-/// Collects the `.md` files below `dir` (hidden files and folders skipped,
-/// so iCloud placeholders too), keyed by `prefix/…`; dataless ones are
-/// marked.
+/// Collects the `.md` files below `dir` (hidden files and folders skipped),
+/// keyed by `prefix/…`; dataless ones are marked. The keys of notes that are
+/// only iCloud placeholders go to `waiting`, but for those in the trash.
 fn walk(
     lister: &dyn FolderLister,
     dir: &Path,
     prefix: &str,
     state: NoteState,
     out: &mut Vec<Found>,
+    waiting: &mut Vec<String>,
 ) -> io::Result<()> {
     let entries = match lister.list(dir) {
         Ok(entries) => entries,
@@ -387,6 +431,11 @@ fn walk(
     for entry in entries {
         let name = entry.name.to_string_lossy().into_owned();
         if name.starts_with('.') {
+            if state == NoteState::Active
+                && let Some(real) = placeholder_note_name(&name)
+            {
+                waiting.push(format!("{prefix}/{real}"));
+            }
             continue;
         }
         let Some(stat) = entry.stat else {
@@ -395,7 +444,7 @@ fn walk(
         let key = format!("{prefix}/{name}");
         if entry.kind == EntryKind::Folder {
             if state == NoteState::Active {
-                walk(lister, &dir.join(&entry.name), &key, state, out)?;
+                walk(lister, &dir.join(&entry.name), &key, state, out, waiting)?;
             }
         } else if entry.kind == EntryKind::File
             && name.len() > 3
@@ -449,16 +498,46 @@ mod tests {
         let sync = evicted.sync_index(&mut index).unwrap();
         assert_eq!((sync.indexed, sync.removed, sync.failed), (0, 0, 0));
         assert_eq!(paths(&index), ["notes/a.md", "notes/b.md"]);
+        // Removed by iCloud to make room: not asked for again.
+        assert!(sync.waiting.is_empty());
 
         // Changed elsewhere and not downloaded: out of the index, not failed.
         fs::write(dir.path().join("notes/a.md"), "# A, longer now\n").unwrap();
         let sync = evicted.sync_index(&mut index).unwrap();
         assert_eq!((sync.indexed, sync.removed, sync.failed), (0, 1, 0));
         assert_eq!(paths(&index), ["notes/b.md"]);
+        assert_eq!(sync.waiting, ["notes/a.md"]);
 
         // Downloaded: read and indexed again.
         assert_eq!(vault.sync_index(&mut index).unwrap().indexed, 1);
         assert_eq!(paths(&index), ["notes/a.md", "notes/b.md"]);
+    }
+
+    #[test]
+    fn names_the_notes_that_are_only_in_the_cloud() {
+        let (dir, vault, index) = setup();
+        let notes = dir.path().join("notes");
+        fs::create_dir(notes.join("Projekte")).unwrap();
+        fs::write(notes.join("Projekte/.c.md.icloud"), "placeholder").unwrap();
+        fs::write(notes.join(".bild.png.icloud"), "placeholder").unwrap();
+        fs::write(notes.join("here.md"), "# Here\n").unwrap();
+        let mut synced = Index::in_memory().unwrap();
+        let sync = vault.sync_index(&mut synced).unwrap();
+        assert_eq!(sync.waiting, ["notes/Projekte/c.md"]);
+
+        for (key, awaited) in [
+            ("notes/Projekte/c.md", true),
+            ("notes/here.md", false),
+            ("notes/gone.md", false),
+            ("attachments/bild.png", false),
+            ("notes/../x.md", false),
+        ] {
+            assert_eq!(
+                vault.awaits_download(&index, key).unwrap(),
+                awaited,
+                "{key}"
+            );
+        }
     }
 
     #[test]
@@ -485,7 +564,15 @@ mod tests {
         );
 
         // Nothing changed: nothing is read again.
-        assert_eq!(vault.sync_index(&mut index).unwrap(), IndexSync::default());
+        let nothing_but_the_placeholder = IndexSync {
+            waiting: vec!["notes/c.md".to_owned()],
+            ..IndexSync::default()
+        };
+        assert_eq!(first.waiting, nothing_but_the_placeholder.waiting);
+        assert_eq!(
+            vault.sync_index(&mut index).unwrap(),
+            nothing_but_the_placeholder
+        );
 
         // Edited, touched, deleted.
         let a = vault.read_note("a.md").unwrap();

@@ -12,6 +12,10 @@
 //! it opens and after each sync, so the list and the copy search can skip
 //! unchanged files even while a sync holds the index (ADR-0046).
 //!
+//! The text of a note that is only in iCloud is asked for after a sync and
+//! after a change made elsewhere, so that tags and search get to know every
+//! note (ADR-0050 rule 1). Attachments are not.
+//!
 //! After each sync, and right after a PDF is added, a background thread reads
 //! the text of the PDFs that have no text file yet and writes one (ADR-0063
 //! rule 4), one file at a time, only for files on this device; each file is
@@ -156,8 +160,9 @@ impl SharedIndex {
                 match report {
                     Ok(report) => {
                         shared.drain_pending(&vault);
-                        let _ = app.emit("index-synced", report);
+                        let _ = app.emit("index-synced", &report);
                         shared.read_texts(&app, &vault, None);
+                        shared.ask_for(&app, &vault, &report.waiting);
                     }
                     Err(e) => eprintln!("search index not synced: {e}"),
                 }
@@ -244,6 +249,35 @@ impl SharedIndex {
                 .chain(changes.texts.iter().cloned())
                 .collect();
             self.update(vault, &keys);
+            let waiting = self.read(vault, |index| {
+                keys.into_iter()
+                    .filter(|key| vault.awaits_download(index, key).unwrap_or(false))
+                    .collect::<Vec<_>>()
+            });
+            self.ask_for(app, vault, &waiting.unwrap_or_default());
+        }
+    }
+
+    /// Asks iCloud for the notes with `keys`, without waiting for them; the
+    /// watcher reports each once it is here. Stops when another vault is
+    /// opened. Called on a background thread: each request goes to the system.
+    fn ask_for(&self, app: &AppHandle, vault: &Vault, keys: &[String]) {
+        let mut refused = 0;
+        let mut why = String::new();
+        for key in keys {
+            if self.read(vault, |_| ()).is_none() {
+                return;
+            }
+            if let Err(e) = crate::vault_location::download(app, &vault.full_path(key)) {
+                refused += 1;
+                why = e.message;
+            }
+        }
+        if !keys.is_empty() {
+            eprintln!("asked iCloud for {} notes", keys.len() - refused);
+        }
+        if refused > 0 {
+            eprintln!("{refused} notes not asked for: {why}");
         }
     }
 

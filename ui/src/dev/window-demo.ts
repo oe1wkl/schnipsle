@@ -147,8 +147,23 @@ function answer(cmd: string, args: Record<string, unknown> = {}): unknown {
     case "read_note": {
       const note = notes.find((n) => n.path === args["path"]);
       if (!note) throw new Error("no such note");
+      // Not on this device until asked for, and then after three seconds.
+      if (!note.available)
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- as the core's errors come
+        throw {
+          kind: "notDownloaded",
+          message: `Not downloaded yet: ${note.path}`,
+          name: note.path,
+        };
       const { path, title, text } = note;
       return { path, title, text, hash: "h", conflicts: [], conflictsError: null };
+    }
+    case "download_note": {
+      const note = notes.find((n) => n.path === args["path"]);
+      window.setTimeout(() => {
+        if (note) note.available = true;
+      }, 3000);
+      return null;
     }
     case "rename_after_edit":
       return args["path"];

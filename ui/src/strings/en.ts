@@ -281,6 +281,7 @@ export const en = {
     untagged: "Untagged notes",
     searchFor: (query: string) => `Search: ${query}`,
     inICloud: "Stored in iCloud only – tap to download",
+    downloading: "Downloading from iCloud…",
     inTrash: "In the trash – restore it from the Trash view",
     inTrashStatus: (title: string) =>
       `${q(title)} is in the trash. Restore it from the Trash view to open it.`,
@@ -365,6 +366,7 @@ export const en = {
     openedNoConflictCheck: (path: string, message: string) =>
       `Opened ${path}, but could not check for sync conflicts: ${message}`,
     downloading: (title: string) => `Downloading ${q(title)} from iCloud…`,
+    downloaded: (title: string) => `${q(title)} is downloaded now. Pick it again to open it.`,
     renamed: (path: string) => `Renamed to ${path}`,
     notRenamed: (message: string) => `Not renamed: ${message}`,
     saved: (time: string) => `Saved ${time}`,
