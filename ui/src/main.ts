@@ -673,7 +673,7 @@ async function refreshList(): Promise<void> {
     } else {
       const about = document.createElement("small");
       about.className = "about";
-      about.append(date, " ", note.excerpt);
+      about.append(date, " ", note.path === awaited ? t.list.downloading : note.excerpt);
       item.append(about);
     }
     return item;
@@ -1111,24 +1111,34 @@ async function openNote(
   note: Pick<NoteEntry, "path" | "title" | "available"> & Partial<NoteEntry>,
 ): Promise<void> {
   if (!(await leaveNote())) return;
-  if (!note.available) {
-    try {
-      await invoke("download_note", { path: note.path });
-      setStatus(t.note.downloading(note.title));
-    } catch (e) {
-      setStatus(asError(e).message);
-    }
-    return;
-  }
-  await openPath(note.path);
+  await openPath(note.path, note.title);
 }
 
 /** Counts notes asked for: one read after a later one was asked for is not shown. */
 let opening = 0;
 
-/** Opens the note at `path`, relative to notes/. */
-async function openPath(path: string): Promise<void> {
+/** The note asked for from iCloud, to be opened once it is here; its row says so. */
+let awaited: string | null = null;
+function setAwaited(path: string | null): void {
+  if (awaited === path) return;
+  awaited = path;
+  void refreshList();
+}
+
+/** How often, and how many times, a note asked for from iCloud is looked for: five minutes. */
+const DOWNLOAD_EVERY = 1000;
+const DOWNLOAD_TRIES = 300;
+
+/**
+ * Opens the note at `path`, relative to notes/. One that is only in iCloud is
+ * asked for and opened when it is here; `title` names it until then.
+ */
+async function openPath(
+  path: string,
+  title = path.replace(/^.*\//, "").replace(/\.md$/i, ""),
+): Promise<void> {
   const asked = ++opening;
+  setAwaited(null);
   try {
     const since = performance.now();
     const content = await invoke<NoteContent>("read_note", { path });
@@ -1137,8 +1147,49 @@ async function openPath(path: string): Promise<void> {
     showView("editor");
     measured("readNoteUi", since, { kilobytes: Math.ceil(content.text.length / 1024) });
   } catch (e) {
+    if (asked !== opening) return;
     const err = asError(e);
-    setStatus(err.kind === "notDownloaded" ? t.common.notDownloaded : err.message);
+    if (err.kind === "notDownloaded") void openWhenHere(path, title, asked);
+    else setStatus(err.message);
+  }
+}
+
+/**
+ * Asks iCloud for the note at `path` and opens it once it is downloaded,
+ * unless something else was opened meanwhile, or the open note was typed in:
+ * then only a message says that it is here.
+ */
+async function openWhenHere(path: string, title: string, asked: number): Promise<void> {
+  const openThen = current;
+  const textThen = editor.text();
+  const wanted = (): boolean => asked === opening && current === openThen;
+  setStatus(t.note.downloading(title));
+  setAwaited(path);
+  try {
+    await invoke("download_note", { path });
+    for (let tries = 0; tries < DOWNLOAD_TRIES; tries++) {
+      await new Promise((resolve) => window.setTimeout(resolve, DOWNLOAD_EVERY));
+      if (!wanted()) return;
+      try {
+        const content = await invoke<NoteContent>("read_note", { path });
+        if (!wanted()) return;
+        if (editor.text() !== textThen) {
+          setStatus(t.note.downloaded(title));
+          return;
+        }
+        if (!(await leaveNote()) || !wanted()) return;
+        load(content);
+        showView("editor");
+        return;
+      } catch (e) {
+        if (asError(e).kind !== "notDownloaded") throw e;
+      }
+    }
+    if (wanted()) setStatus(t.common.notDownloaded);
+  } catch (e) {
+    if (wanted()) setStatus(asError(e).message);
+  } finally {
+    if (asked === opening) setAwaited(null);
   }
 }
 

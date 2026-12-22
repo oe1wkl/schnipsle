@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- **Notes that are only in iCloud**: Schnipsle now asks iCloud for the text of all notes that were never on this device, so tags, smart folders and search get to know them without opening each one. A note picked before it is here opens by itself when it arrives, also from a tag folder, a search or a link, where Schnipsle only said to try again and never asked iCloud for it.
 - **The date of the last change in the list** is the note's own (`modified` in its front matter), not its file's. Imported notes showed the day of the import, and all notes and tag folders sorted by it; pinning a note also moved it to the top as if it had changed. A note without such a date still goes by its file.
 - A long web address in a message under the note, such as the title of a note just deleted, ran under the buttons beside it; it now wraps.
 - The list of notes could jump back to a note chosen earlier with the arrow keys when another one was clicked.

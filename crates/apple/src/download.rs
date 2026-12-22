@@ -127,6 +127,13 @@ mod tests {
         // Same time and size: it stays in the index, unread.
         let sync = vault.sync_index(&mut index).unwrap();
         assert_eq!((sync.indexed, sync.removed, sync.failed), (0, 0, 0));
+        assert!(sync.waiting.is_empty(), "not asked for again");
+        let key = "notes/Evicted.md";
+        assert!(!vault.awaits_download(&index, key).unwrap());
+        // On a new device the index does not have it: to be asked for.
+        let mut new = Index::in_memory().unwrap();
+        assert_eq!(vault.sync_index(&mut new).unwrap().waiting, [key]);
+        assert!(vault.awaits_download(&new, key).unwrap());
         vault.index_file(&mut index, "notes/Evicted.md").unwrap();
         assert!(index.stamp("notes/Evicted.md").unwrap().is_some());
         assert!(dataless(&file), "nothing above read it");
