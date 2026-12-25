@@ -38,6 +38,7 @@ import { tags as t } from "@lezer/highlight";
 import { scorePreview } from "./score";
 import { type PdfHost, pdfHostOf, pdfPreview, shownPdf } from "./pdf";
 import { byControl } from "./by-control";
+import { createFinder, showsMatch } from "./find";
 import { straightInCode } from "./code-typing";
 import { t as strings } from "./strings";
 import { forgetSongSheets, type SongHost, songHost, songPreview } from "./song";
@@ -63,6 +64,12 @@ export interface NoteEditor {
   /** Takes back the last edit, or makes it again, as ⌘Z and ⇧⌘Z do in the editor. */
   undo(): void;
   redo(): void;
+  /** Opens the bar to find text in the note, with the fields to replace it if `replacing`. */
+  find(replacing: boolean): void;
+  /** Goes to the next or the previous match of what was searched for last. */
+  findStep(forward: boolean): void;
+  /** Whether text is being typed into the find bar, so that Undo belongs to its field. */
+  typingInFind(): boolean;
   /**
    * Inserts `text` as a user edit at `pos`, or in place of the selection if
    * `null`. Never into the front matter or above the title: a note only just
@@ -347,9 +354,12 @@ function tapToOpen(open: () => ((link: string) => void) | undefined, live: () =>
   };
 }
 
-/** Lines the user is editing: those touched by a selection, while focused. */
+/**
+ * Lines the user is editing: those touched by a selection, while focused; also
+ * those of the match the find bar shows, which may be in hidden Markdown.
+ */
 function editedLines(view: EditorView): (from: number, to: number) => boolean {
-  if (!view.hasFocus) return () => false;
+  if (!view.hasFocus && !showsMatch(view.state)) return () => false;
   const { doc } = view.state;
   const spans = view.state.selection.ranges.map((r) => [
     doc.lineAt(r.from).from,
@@ -490,7 +500,8 @@ const livePreview = ViewPlugin.fromClass(
         update.docChanged ||
         update.viewportChanged ||
         update.selectionSet ||
-        update.focusChanged
+        update.focusChanged ||
+        showsMatch(update.startState) !== showsMatch(update.state)
       ) {
         this.decorations = previewDecorations(update.view);
       } else if (syntaxTree(update.startState) !== syntaxTree(update.state)) {
@@ -527,8 +538,17 @@ const focused = StateField.define<boolean>({
     return value;
   },
 });
+/**
+ * Whether tables, scores, song sheets and PDFs show their Markdown where the
+ * selection is: while the editor has focus, or the find bar shows a match.
+ */
+const openAtSelection = StateField.define<boolean>({
+  create: () => false,
+  update: (_value, tr) => tr.state.field(focused) || showsMatch(tr.state),
+});
 const trackFocus = [
   focused,
+  openAtSelection,
   EditorView.focusChangeEffect.of((_state, focusing) => setFocused.of(focusing)),
 ];
 
@@ -667,14 +687,14 @@ class TableWidget extends WidgetType {
 }
 
 function tableDecorations(state: EditorState): DecorationSet {
-  const hasFocus = state.field(focused, false) ?? false;
+  const open = state.field(openAtSelection, false) ?? false;
   const found: Range<Decoration>[] = [];
   syntaxTree(state).iterate({
     enter: (node) => {
       if (node.name !== "Table") return;
       const from = state.doc.lineAt(node.from).from;
       const to = state.doc.lineAt(node.to).to;
-      const edited = hasFocus && state.selection.ranges.some((r) => r.from <= to && r.to >= from);
+      const edited = open && state.selection.ranges.some((r) => r.from <= to && r.to >= from);
       if (!edited) {
         const widget = new TableWidget(state.doc.sliceString(from, to));
         found.push(Decoration.replace({ widget, block: true }).range(from, to));
@@ -691,7 +711,7 @@ const tablePreview = StateField.define<DecorationSet>({
     const changed =
       tr.docChanged ||
       tr.selection !== undefined ||
-      tr.effects.some((e) => e.is(setFocused)) ||
+      tr.startState.field(openAtSelection) !== tr.state.field(openAtSelection) ||
       syntaxTree(tr.startState) !== syntaxTree(tr.state); // the parser caught up
     return changed ? tableDecorations(tr.state) : decorations;
   },
@@ -800,9 +820,9 @@ const modes: Record<EditorMode, Extension> = {
   live: [
     livePreview,
     tablePreview,
-    songPreview(focused),
-    scorePreview(focused),
-    pdfPreview(focused),
+    songPreview(openAtSelection),
+    scorePreview(openAtSelection),
+    pdfPreview(openAtSelection),
     syntaxHighlighting(liveStyle),
   ],
   source: [syntaxHighlighting(sourceStyle), sourceTheme],
@@ -835,6 +855,7 @@ export function createEditor(
   const enabled = new Compartment();
   let currentMode: EditorMode = "live";
   let isEnabled = false;
+  const finder = createFinder((doc) => frontMatterLength(doc.sliceString(0, FRONT_MATTER_PROBE)));
   const enabledExtension = (on: boolean): Extension => [
     EditorView.editable.of(on),
     EditorState.readOnly.of(!on),
@@ -860,6 +881,7 @@ export function createEditor(
         enabled.of(enabledExtension(isEnabled)),
         placeholder(events.placeholderText ?? strings.editor.selectNote),
         theme,
+        finder.extension,
         // The system corrects prose (smart quotes); code keeps what was typed.
         straightInCode(),
         EditorView.contentAttributes.of({
@@ -937,6 +959,13 @@ export function createEditor(
     redo() {
       redo(view);
     },
+    find(replacing) {
+      finder.open(view, replacing);
+    },
+    findStep(forward) {
+      finder.step(view, forward);
+    },
+    typingInFind: () => finder.isTyping(),
     cursorToEnd() {
       view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
     },

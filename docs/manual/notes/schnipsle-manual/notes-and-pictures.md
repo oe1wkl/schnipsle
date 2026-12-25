@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-22T17:00:00+01:00
+modified: 2026-12-25T12:00:00+01:00
 ---
 
 # Notes and pictures
@@ -23,6 +23,19 @@ The list shows the notes of the vault, or those of the tag, smart folder or sear
 - 📌 marks a pinned note. **Pin** in the bar under a note pins it, and pinned notes come first in every list. **Unpin** takes it back. Pinning writes `pinned: true` into the note's front matter and does not count as a change.
 - A cloud marks a note that is in iCloud but not on this device yet. Pick it, and Schnipsle asks iCloud for it and opens it when it is here. See [Sync with iCloud](sync-with-icloud.md).
 
+## Find and replace in a note
+
+On the Mac, **Edit › Find › Find in Note…** (⌘F) opens a bar above the open note; on the iPhone and iPad, tap **Find** under the note. Type what you look for: every place is marked, the bar says how many there are, and the note shows the first one from where the cursor was.
+
+- **‹** and **›** go to the previous and the next place, as do **⇧⌘G** and **⌘G**, or **Shift-Return** and **Return** in the field.
+- **Aa** finds the text only as you typed it, with its upper and lower case. **ab** finds only whole words, so `mast` is not found in "master".
+- Accents and umlauts count: `schon` does not find "schön". The search field above the list ignores them.
+- The Markdown is searched, so an address behind a link, a table or a score is found too; the note then shows its Markdown there. The lines between `---` at the start of a note are left out, as Schnipsle keeps the note's `id` and dates there.
+
+**Replace…** in the bar, or **Edit › Find › Find and Replace…** (⌥⌘F), shows a second field. **Replace** changes the place shown and goes to the next; **Replace All** changes every place in this note. With the second field empty, the text found is deleted. ⌘Z takes a replacement back, and all of Replace All in one step; on the iPhone and iPad, **Undo** in the bar under the note does.
+
+**Done** or **Esc** closes the bar. What you looked for stays for the next note. To find notes instead, use the [search field](query-language.md).
+
 ## The bar under a note
 
 | Button  | What it does                                                                       |
@@ -30,6 +43,7 @@ The list shows the notes of the vault, or those of the tag, smart folder or sear
 | Pin     | Lists the note first; Unpin takes it back                                          |
 | History | Shows the earlier versions of the note ([History and trash](history-and-trash.md)) |
 | Export  | On the iPhone: exports the note ([Export](export.md))                              |
+| Find    | On the iPhone and iPad: finds and replaces text in the note                        |
 | Insert  | Adds pictures, PDFs or other files to the note                                     |
 | Music   | Adds a score, or changes the one at the cursor ([Music](music.md))                 |
 | Delete  | Moves the note to the trash; Undo brings it back                                   |

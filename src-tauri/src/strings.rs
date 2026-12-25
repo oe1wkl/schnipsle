@@ -9,6 +9,12 @@
 pub struct MenuText {
     pub file: &'static str,
     pub edit: &'static str,
+    /// Edit › Find: find and replace in the open note.
+    pub find: &'static str,
+    pub find_in_note: &'static str,
+    pub find_replace: &'static str,
+    pub find_next: &'static str,
+    pub find_previous: &'static str,
     /// The View menu: the sidebar and the columns (ADR-0068).
     pub view: &'static str,
     pub hide_sidebar: &'static str,
@@ -52,6 +58,11 @@ pub struct MenuText {
 const EN: MenuText = MenuText {
     file: "File",
     edit: "Edit",
+    find: "Find",
+    find_in_note: "Find in Note…",
+    find_replace: "Find and Replace…",
+    find_next: "Find Next",
+    find_previous: "Find Previous",
     view: "View",
     hide_sidebar: "Hide Sidebar",
     show_sidebar: "Show Sidebar",

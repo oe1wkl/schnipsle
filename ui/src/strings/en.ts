@@ -298,6 +298,40 @@ export const en = {
     foundOnPages: (pages: number) => ` · found on ${String(pages)} pages`,
   },
 
+  /** The bar to find and replace text in the open note. */
+  find: {
+    label: "Find in note",
+    find: "Find",
+    replaceWith: "Replace with",
+    previous: "Previous match",
+    next: "Next match",
+    matchCase: "Match upper and lower case",
+    wholeWord: "Whole words only",
+    replace: "Replace",
+    /** The button that shows the fields to replace. */
+    replaceMore: "Replace…",
+    showReplace: "Show or hide the fields to replace text",
+    replaceTitle: "Replace this match and go to the next",
+    replaceAll: "Replace All",
+    replaceAllTitle: "Replace every match in this note",
+    done: "Done",
+    close: "Close the find bar",
+    /** The button under the note on the iPhone and iPad. */
+    openTitle: "Find and replace text in this note",
+    /** `at` is the match shown, from 1; 0 if none is. */
+    count: (at: number, count: number, more: boolean) => {
+      if (count === 0) return "Not found";
+      const all = `${String(count)}${more ? "+" : ""}`;
+      return at === 0 ? `${all} found` : `${String(at)} of ${all}`;
+    },
+    replaced: (count: number) => `${String(count)} replaced`,
+    /** Read out by the screen reader; `$` is the number. */
+    currentMatch: "Match",
+    onLine: "on line",
+    replacedOnLine: "Replaced on line $",
+    replacedMatches: "$ replaced",
+  },
+
   trash: {
     readIt: "Read it; restore it to edit it",
     deleted: (when: string, path: string) => `Deleted ${when} · was ${path}`,

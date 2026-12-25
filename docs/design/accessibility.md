@@ -33,6 +33,7 @@ How: on the Mac, turn on "Keyboard navigation" (System Settings › Keyboard) an
 ## Editor
 
 - [ ] Tab leaves the editor; ⌘] and ⌘[ indent.
+- [ ] ⌘F opens the find bar, Return goes to the next match, which VoiceOver reads out with its line, and Esc goes back to the text.
 - [ ] Task checkboxes are announced as done or not done.
 - [ ] A score is announced as a music score with its title; its bar's buttons (Play, Tempo, Transpose, voices) are named.
 - [ ] A song sheet is read as text; its controls (transpose, chord names, lyrics only) are named.

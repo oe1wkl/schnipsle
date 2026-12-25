@@ -455,7 +455,7 @@ function songDecorations(state: EditorState, hasFocus: boolean): DecorationSet {
   return Decoration.set(found);
 }
 
-/** Song sheets in live preview; `focused` says whether the editor has focus. */
+/** Song sheets in live preview; `focused` says whether the selection opens them. */
 export function songPreview(focused: StateField<boolean>): Extension {
   const hasFocus = (state: EditorState): boolean => state.field(focused, false) ?? false;
   const preview = StateField.define<DecorationSet>({
