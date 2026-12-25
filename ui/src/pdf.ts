@@ -550,7 +550,7 @@ const sizesArrive = ViewPlugin.define((view) => {
   };
 });
 
-/** PDFs in live preview; `focused` says whether the editor has focus. */
+/** PDFs in live preview; `focused` says whether the selection opens them. */
 export function pdfPreview(focused: StateField<boolean>): Extension {
   const hasFocus = (state: EditorState): boolean => state.field(focused, false) ?? false;
   const preview = StateField.define<DecorationSet>({

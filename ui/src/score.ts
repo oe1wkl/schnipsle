@@ -1411,7 +1411,7 @@ const loader = ViewPlugin.define((view) => {
   };
 });
 
-/** Scores in live preview; `focused` says whether the editor has focus. */
+/** Scores in live preview; `focused` says whether the selection opens them. */
 export function scorePreview(focused: StateField<boolean>): Extension {
   const hasFocus = (state: EditorState): boolean => state.field(focused, false) ?? false;
   const preview = StateField.define<DecorationSet>({

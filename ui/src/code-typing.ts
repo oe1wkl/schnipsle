@@ -78,7 +78,7 @@ export function straightInCode(ios = IOS): Extension {
   let lastKey: string | null = null;
   const filter = EditorState.transactionFilter.of((tr: Transaction) => {
     if (!tr.docChanged || !tr.isUserEvent("input") || tr.isUserEvent("input.paste")) return tr;
-    if (tr.isUserEvent("input.drop")) return tr;
+    if (tr.isUserEvent("input.drop") || tr.isUserEvent("input.replace")) return tr;
     const start = tr.startState;
     const changes: ChangeSpec[] = [];
     let fixed = 0;

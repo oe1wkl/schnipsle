@@ -1073,6 +1073,19 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
         PredefinedMenuItem::undo(app, None)?,
         PredefinedMenuItem::redo(app, None)?,
     );
+    let command = |id, label, keys| MenuItem::with_id(app, id, label, true, Some(keys));
+    // In the open note (`ui/src/find.ts`).
+    let find = Submenu::with_items(
+        app,
+        text.find,
+        true,
+        &[
+            &command("find", text.find_in_note, "CmdOrCtrl+F")?,
+            &command("find-replace", text.find_replace, "Alt+CmdOrCtrl+F")?,
+            &command("find-next", text.find_next, "CmdOrCtrl+G")?,
+            &command("find-previous", text.find_previous, "Shift+CmdOrCtrl+G")?,
+        ],
+    )?;
     let edit = Submenu::with_items(
         app,
         text.edit,
@@ -1085,6 +1098,8 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+            &separator()?,
+            &find,
         ],
     )?;
     // The page says whether the sidebar is shown (`sidebar_shown`).
@@ -1096,7 +1111,6 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
         Some("Ctrl+CmdOrCtrl+S"),
     )?;
     tauri::Manager::manage(app, SidebarItem(sidebar.clone()));
-    let go = |id, label, keys| MenuItem::with_id(app, id, label, true, Some(keys));
     let view = Submenu::with_items(
         app,
         text.view,
@@ -1104,9 +1118,9 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
         &[
             &sidebar,
             &separator()?,
-            &go("go-sidebar", text.go_to_sidebar, "Alt+CmdOrCtrl+1")?,
-            &go("go-list", text.go_to_list, "Alt+CmdOrCtrl+2")?,
-            &go("go-note", text.go_to_note, "Alt+CmdOrCtrl+3")?,
+            &command("go-sidebar", text.go_to_sidebar, "Alt+CmdOrCtrl+1")?,
+            &command("go-list", text.go_to_list, "Alt+CmdOrCtrl+2")?,
+            &command("go-note", text.go_to_note, "Alt+CmdOrCtrl+3")?,
         ],
     )?;
     let window = Submenu::with_items(
@@ -1209,6 +1223,10 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "update-manual"
             | "licences"
             | "check-updates"
+            | "find"
+            | "find-replace"
+            | "find-next"
+            | "find-previous"
             | "toggle-sidebar"
             | "go-sidebar"
             | "go-list"

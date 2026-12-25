@@ -16,6 +16,9 @@
   --diff-removed-word: #f6b8b8;
   --diff-added: #e8f6ea;
   --diff-added-word: #a9dfb1;
+  /* What the find bar found: every match, and the one shown. */
+  --match: #fff0a8;
+  --match-current: #ffc44d;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -31,6 +34,8 @@
     --diff-removed-word: #7a3434;
     --diff-added: #1f3324;
     --diff-added-word: #2f6b3c;
+    --match: #5a4a12;
+    --match-current: #ffc44d;
   }
 }
 
@@ -268,6 +273,62 @@ button.icon {
     "SF Mono",
     Menlo,
     monospace;
+}
+/* Find and replace, above the note's text (find.ts). */
+.find-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.find-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.find-row[hidden] {
+  display: none;
+}
+.find-row input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: 24rem;
+  font: inherit;
+  font-size: 16px; /* smaller text makes iOS zoom in */
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.find-count {
+  min-width: 5em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.find-none {
+  color: var(--fg);
+}
+.find-steps {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.find-word {
+  border-bottom: 1.5px solid currentColor;
+}
+.find-bar button[aria-pressed="true"],
+.find-bar button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .find-bar button {
+    min-width: 36px;
+    min-height: 34px;
+  }
 }
 button.small {
   min-height: 0;

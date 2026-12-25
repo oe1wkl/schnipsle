@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-12-22T12:00:00+01:00
+modified: 2026-12-25T12:00:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -29,6 +29,12 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 - **⌘-click** (Ctrl-click elsewhere) on a link opens it. On the iPhone, a tap does.
 - **⌘Z** undoes, **⇧⌘Z** redoes, as do **Edit › Undo** and **Edit › Redo**. This includes what a button changed in the note: a picture inserted, a task ticked, a tag removed.
 
+## In the find bar
+
+- **Return** goes to the next match, **Shift-Return** to the previous one. In the field to replace with, **Return** replaces the match shown and goes to the next, and **⌘Return** replaces all.
+- **Esc** closes the bar; the cursor is at the match it showed.
+- **⌘Z** after a replacement takes it back.
+
 ## Menu commands on the Mac
 
 | Keys | Command                 |
@@ -38,6 +44,10 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 | ⌘O   | Open Vault…             |
 | ⌘P   | Print…                  |
 | ⌘,   | Settings…               |
+| ⌘F   | Find in Note…           |
+| ⌥⌘F  | Find and Replace…       |
+| ⌘G   | Find Next               |
+| ⇧⌘G  | Find Previous           |
 | ⌃⌘S  | Hide or Show Sidebar    |
 | ⌥⌘1  | Go to Sidebar           |
 | ⌥⌘2  | Go to Note List         |

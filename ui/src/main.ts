@@ -910,6 +910,7 @@ async function showTrashed(note: TrashedNote): Promise<void> {
   trashShown = { key: note.key, path: note.originalPath.replace(/^notes\//, "") };
   editor.load(text);
   ui.mode.disabled = false;
+  ui.findInNote.disabled = false;
   setStatus(t.trash.shown(note.title));
   showView("editor");
   void refreshList();
@@ -1005,6 +1006,7 @@ function closeEditor(): void {
   ui.addImage.disabled = true;
   ui.addMusic.disabled = true;
   ui.mode.disabled = true;
+  ui.findInNote.disabled = true;
   hideConflict();
   showSyncConflicts([]);
   ui.tags.replaceChildren();
@@ -1242,6 +1244,7 @@ function load(content: NoteContent): void {
   ui.addImage.disabled = readOnly !== null;
   ui.addMusic.disabled = readOnly !== null;
   ui.mode.disabled = false;
+  ui.findInNote.disabled = false;
   showPinned();
   hideConflict();
   showSyncConflicts(content.conflicts);
@@ -2226,6 +2229,7 @@ listPane.addEventListener("drop", (event) => {
 // The iPhone has no menu: Settings sits in the bar there, and New has a menu.
 void invoke<boolean>("exports_are_shared").then((mobile) => {
   ui.showSettings.hidden = !mobile;
+  ui.findInNote.hidden = !mobile;
   newMenu = mobile;
   if (!mobile) return;
   ui.newNote.setAttribute("aria-haspopup", "menu");
@@ -2256,6 +2260,10 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "check-updates") checkForUpdates();
   else if (event.payload === "undo") editStep(false);
   else if (event.payload === "redo") editStep(true);
+  else if (event.payload === "find") findInNote(false);
+  else if (event.payload === "find-replace") findInNote(true);
+  else if (event.payload === "find-next") findInNote("next");
+  else if (event.payload === "find-previous") findInNote("previous");
   else if (event.payload === "toggle-sidebar") columns.toggleSidebar();
   else if (event.payload === "go-sidebar") columns.focus("sidebar");
   else if (event.payload === "go-list") columns.focus("list");
@@ -2271,7 +2279,35 @@ const columns = createColumns({
     if (current !== null || trashShown !== null) editor.focus();
   },
 });
-// The View menu's keys on an iPad's keyboard, where there is no menu.
+/**
+ * Edit › Find on the Mac, and Find under the note on the iPhone and iPad: the
+ * bar over the open note, with the fields to replace if `what` is `true`, or
+ * the next or previous match.
+ */
+function findInNote(what: boolean | "next" | "previous"): void {
+  if (document.querySelector("dialog[open]") !== null) return;
+  if (current === null && trashShown === null) {
+    setStatus(t.note.openFirst);
+    return;
+  }
+  // The history is in the note's place; the note itself is looked through.
+  if (ui.editorHost.hidden) noteHistory.close();
+  showView("editor");
+  if (typeof what === "boolean") editor.find(what);
+  else editor.findStep(what === "next");
+}
+ui.findInNote.addEventListener("click", () => {
+  findInNote(false);
+});
+// The Edit menu's keys for it on an iPad's keyboard, where there is no menu.
+document.addEventListener("keydown", (event) => {
+  if (!newMenu || !event.metaKey || event.ctrlKey) return;
+  if (event.code === "KeyF" && !event.shiftKey) findInNote(event.altKey);
+  else if (event.code === "KeyG" && !event.altKey) findInNote(event.shiftKey ? "previous" : "next");
+  else return;
+  event.preventDefault();
+});
+// The View menu's keys there.
 document.addEventListener("keydown", (event) => {
   if (!newMenu || !event.metaKey || event.shiftKey) return;
   if (event.ctrlKey && !event.altKey && event.code === "KeyS") columns.toggleSidebar();
@@ -2284,8 +2320,8 @@ document.addEventListener("keydown", (event) => {
 
 /**
  * Edit › Undo or Redo on the Mac (ADR-0066 rule 2): the note's history takes
- * the step unless a text field outside the note has the focus or a dialog is
- * open; then the web view takes it, as with the standard menu items.
+ * the step unless a text field outside the note has the focus, text is being
+ * typed into the find bar or a dialog is open; then the web view takes it, as with the standard menu items.
  */
 function editStep(redo: boolean): void {
   const active = document.activeElement;
@@ -2295,7 +2331,10 @@ function editStep(redo: boolean): void {
     (active instanceof HTMLInputElement &&
       !["button", "checkbox", "radio"].includes(active.type)) ||
     (active instanceof HTMLElement && active.isContentEditable);
-  const inNote = active !== null && (ui.editorHost.contains(active) || ui.tags.contains(active));
+  const inNote =
+    active !== null &&
+    !editor.typingInFind() &&
+    (ui.editorHost.contains(active) || ui.tags.contains(active));
   const dialogOpen = document.querySelector("dialog[open]") !== null;
   if (current !== null && (inNote || (!inField && !dialogOpen))) {
     if (redo) editor.redo();
