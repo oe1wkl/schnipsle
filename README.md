@@ -2,7 +2,7 @@
 
 A local-first note editor for macOS and iOS that keeps every note as a plain Markdown file and organizes notes by **hashtags** and **saved searches** instead of folders.
 
-> **Status:** early development (milestone M0, foundations). Not usable for real notes yet.
+> **Status:** beta (0.9.x), in everyday use. The Mac app, for Apple silicon with macOS 26 or later, is under [Releases](https://github.com/oe1wkl/schnipsle/releases/latest); the app for iPhone and iPad (iOS 16 or later) is in a TestFlight beta. Version 1.0 will come to the App Store.
 
 ## Goals
 
