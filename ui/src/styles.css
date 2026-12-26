@@ -346,11 +346,21 @@ button.small {
   color: var(--muted);
   font-size: 13px;
 }
-#status {
+.status-text {
   flex: 1 1 12rem;
   min-width: 0;
+  line-height: 1.3;
   /* A web address as a title must not run under the buttons. */
   overflow-wrap: anywhere;
+}
+/* The count, and always below it the message, so that the bar keeps its height
+  when "Editing…" becomes "Saved" with the time. */
+#word-count,
+#status {
+  display: block;
+}
+#word-count {
+  font-variant-numeric: tabular-nums;
 }
 .tags {
   display: flex;

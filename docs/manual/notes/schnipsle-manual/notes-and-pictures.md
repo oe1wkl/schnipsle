@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-26T22:00:00+01:00
+modified: 2026-12-26T23:15:00+01:00
 ---
 
 # Notes and pictures
@@ -71,7 +71,24 @@ On the Mac, **Edit › Find › Find in Note…** (⌘F) opens a bar above the o
 
 The tags of the note are shown in the bar as well, each with a **×** that removes it from the note ([Tags and smart folders](tags-and-smart-folders.md)).
 
+On the left the bar says how many words the note has and how long it takes to read; see "Counting words" below.
+
 On the iPhone and iPad, **Undo** shows in the bar after a button changed the note: after a picture was inserted, a task ticked or a tag removed. Tap it to take that change back. Shaking the phone undoes typing, but not such changes. On the Mac, ⌘Z and **Edit › Undo** take back both.
+
+## Counting words
+
+The bar under a note shows its number of words and the time to read them, at 200 words a minute. Select some text, and it counts only that. A word is anything between two spaces with a letter or a digit in it.
+
+| Part of the note                                                          | What counts                                                                                                    |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Text, headings, lists, tables                                             | Every word, also a tag inside a sentence; not the Markdown marks, nor the address behind a link                |
+| A score (`abc`)                                                           | Its title (`T:`), composer (`C:`) and lyrics (`w:` and `W:`); not the notes or the other fields                |
+| A song with chords (`chordpro`)                                           | Its title, subtitle, artist, composer, lyricist and lyrics; not the chords, tabs, comments and names of verses |
+| Any other code block                                                      | Everything in it                                                                                               |
+| Pictures and HTML                                                         | Nothing                                                                                                        |
+| The lines between `---` at the start, and a last line of nothing but tags | Nothing                                                                                                        |
+
+Syllables divided for singing are one word: `auf-ge-gan-gen` in the lyrics of a score counts as "aufgegangen". For scores and songs, these are the same words the search finds a note by.
 
 ## Pictures
 

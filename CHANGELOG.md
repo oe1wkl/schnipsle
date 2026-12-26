@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - **Tag suggestions while typing**: after `#` and the first letters, a list shows the matching tags of the vault with the number of their notes. Tap or click one, or choose it with the arrow keys and Return; Tab takes the first. Return without choosing keeps the tag as typed, so nothing is changed unless you pick a tag. Capitals and accents do not matter, and `#italy` finds `travel/italy` too.
 - **Folding headings**: the arrow after a heading hides its section, up to the next heading of the same level or higher, and shows it again. On the Mac, **View › Fold Section** (⌥⌘←), **Unfold Section** (⌥⌘→) and the same with ⇧ for all sections, which leaves an overview of a long note. Only the view changes, not the file. A section opens by itself when something in it is found or changed, and Delete at a folded heading opens it instead of deleting hidden text.
 - **An outline of the open note**: **Outline** under the note, or **View › Outline** (⇧⌘O) on the Mac, lists its headings; tap or click one to go to it. The list opens at the section you are in, and has **Fold All** and **Unfold All**, also on the iPhone. It is made from the text, so nothing is added to the note.
+- **Word count**: the bar under a note says how many words it has and how long it takes to read, or, with text selected, the same for the selection. Markdown marks, the addresses of links, the lines between `---` at the top and the final line of tags are not counted.
 
 ## [0.9.6] - 2026-12-23
 

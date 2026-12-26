@@ -127,6 +127,12 @@ export interface Tag {
   key: string;
 }
 
+/** Words in the note or the selected text, and the minutes to read them. */
+export interface WordCount {
+  words: number;
+  minutes: number;
+}
+
 /** A tag suggested while one is typed. */
 export interface TagSuggestion {
   /** As shown, without `#`. */

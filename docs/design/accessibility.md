@@ -9,7 +9,7 @@ How: on the Mac, turn on "Keyboard navigation" (System Settings › Keyboard) an
 - [ ] Tab reaches every control in the order it is seen; a focus ring shows where.
 - [ ] Every button and field is announced by name and role; no "button" without a name.
 - [ ] Toggles announce their state (Pin, Source, Trash, Compare, the score's Chords, M and S).
-- [ ] The status line is read out when it changes (save, conflict, rename, export).
+- [ ] The status line is read out when it changes (save, conflict, rename, export). The word count beside it is not, but can be reached and read.
 - [ ] No text in the app is missing from `ui/src/strings/en.ts` (`pnpm check` runs `scripts/check-strings.mjs` for the page).
 
 ## Bar and banners

@@ -33,7 +33,7 @@ use schnipsle_core::layout::VAULT_FILE;
 use schnipsle_core::{
     AddedAttachment, Comparison, Coordinator, Folder, FolderSort, LinkTarget, MovedNotes, NewNote,
     NoteContent, NoteEntry, OtherUsed, SavedNote, SearchHit, SortOrder, StrayNotes, Tag, TagFolder,
-    TagSuggestion, TrashedNote, Vault, VaultError, Version,
+    TagSuggestion, TrashedNote, Vault, VaultError, Version, WordCount,
 };
 use serde::Serialize;
 use tauri::State;
@@ -1005,6 +1005,13 @@ async fn download_note(
     vault_location::download(&app, &full)
 }
 
+/// The words in the note `text`, or in the part `selected` of it (from, to, in
+/// UTF-16 units), with a reading time.
+#[tauri::command]
+async fn count_words(text: String, selected: Option<(usize, usize)>) -> WordCount {
+    schnipsle_core::count_words(&text, selected.map(|(from, to)| from..to))
+}
+
 /// Returns the hashtags found in a Markdown text (format.md §5.3).
 #[tauri::command]
 fn extract_tags(markdown: &str) -> Vec<Tag> {
@@ -1505,6 +1512,7 @@ pub fn run() {
             resolve_conflict,
             keep_both,
             download_note,
+            count_words,
             extract_tags,
             native_edit_step,
             sidebar_shown,
