@@ -36,6 +36,7 @@ How: on the Mac, turn on "Keyboard navigation" (System Settings › Keyboard) an
 - [ ] ⌘F opens the find bar, Return goes to the next match, which VoiceOver reads out with its line, and Esc goes back to the text.
 - [ ] While a tag is typed, ↓ goes into the list of tags and VoiceOver reads each one with its number of notes; Return takes it, Esc closes the list.
 - [ ] ⌥⌘← and ⌥⌘→ fold and unfold the section at the cursor, and VoiceOver says so with the heading; the arrow after a heading is announced as "Section" with the heading, expanded or collapsed.
+- [ ] ⇧⌘O opens the outline at the current heading, ↑ ↓ Home End move, Return goes to the heading and into the text, Esc closes it and focus returns to the Outline button.
 - [ ] Task checkboxes are announced as done or not done.
 - [ ] A score is announced as a music score with its title; its bar's buttons (Play, Tempo, Transpose, voices) are named.
 - [ ] A song sheet is read as text; its controls (transpose, chord names, lyrics only) are named.

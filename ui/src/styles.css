@@ -1359,6 +1359,51 @@ button.danger {
 .menu button:focus-visible {
   background: var(--panel);
 }
+.menu-items,
+.menu-above {
+  display: flex;
+  flex-direction: column;
+}
+.menu-items {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.menu-items > button {
+  flex: none;
+}
+.menu-items p {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+}
+.menu-above {
+  flex: none;
+  flex-direction: row;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+/* The outline of a note: its headings, deeper ones further in. */
+.menu button[data-level] {
+  max-width: min(420px, calc(100vw - 30px));
+  padding-left: calc(12px + var(--level) * 16px);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.menu button[data-level="1"] {
+  font-weight: 600;
+}
+/* With a mouse the headings can be closer together. */
+@media (hover: hover) {
+  .menu button[data-level] {
+    min-height: 0;
+    padding-block: 5px;
+  }
+}
+.menu button[aria-current="true"] {
+  color: var(--accent);
+}
 .music-heading {
   color: var(--muted);
   margin-bottom: 4px;

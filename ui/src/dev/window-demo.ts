@@ -17,6 +17,15 @@ interface Made extends NoteEntry {
   tag: string | null;
 }
 const day = 86_400_000;
+/** A long note with headings, for the outline: "Note 1". */
+const LONG = Array.from({ length: 12 }, (_, n) =>
+  [
+    `## Part ${String(n + 1)}: *${WORDS.split(" ")[n + 1] ?? ""}* and [more](more.md)`,
+    WORDS,
+    `### Details of part ${String(n + 1)}`,
+    ...Array.from({ length: 4 }, () => WORDS),
+  ].join("\n\n"),
+).join("\n\n");
 const notes: Made[] = Array.from({ length: Number(params.get("notes") ?? "300") }, (_, n) => {
   const tag = n % 9 === 8 ? null : (TAGS[n % TAGS.length] ?? null);
   const words = WORDS.split(" ");
@@ -36,7 +45,7 @@ const notes: Made[] = Array.from({ length: Number(params.get("notes") ?? "300") 
     pinned: n === 4,
     excerpt,
     tag,
-    text: `# ${title}\n\n${excerpt}\n\n${tag === null ? "" : `#${tag}`}\n`,
+    text: `# ${title}\n\n${excerpt}\n\n${n === 1 ? `${LONG}\n\n` : ""}${tag === null ? "" : `#${tag}`}\n`,
   };
 });
 const folders = Array.from({ length: 6 }, (_, n) => ({

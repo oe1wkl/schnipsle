@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-26T20:00:00+01:00
+modified: 2026-12-26T22:00:00+01:00
 ---
 
 # Notes and pictures
@@ -22,6 +22,14 @@ The list shows the notes of the vault, or those of the tag, smart folder or sear
 
 - 📌 marks a pinned note. **Pin** in the bar under a note pins it, and pinned notes come first in every list. **Unpin** takes it back. Pinning writes `pinned: true` into the note's front matter and does not count as a change.
 - A cloud marks a note that is in iCloud but not on this device yet. Pick it, and Schnipsle asks iCloud for it and opens it when it is here. See [Sync with iCloud](sync-with-icloud.md).
+
+## The outline of a note
+
+**Outline** under the note, or **View › Outline** (⇧⌘O) on the Mac, lists the headings of the open note, the deeper ones further in. Tap or click one to go to it; if its section is folded (see below), it opens. The heading of the section you are in is in colour, and the list opens there.
+
+**Fold All** and **Unfold All** at the top of the list hide and show all sections at once, also on the iPhone.
+
+The outline is made from the text each time, so it is always up to date, and nothing is added to the note. Headings inside a quote or a list are not in it.
 
 ## Folding sections
 
@@ -55,6 +63,7 @@ On the Mac, **Edit › Find › Find in Note…** (⌘F) opens a bar above the o
 | History | Shows the earlier versions of the note ([History and trash](history-and-trash.md)) |
 | Export  | On the iPhone: exports the note ([Export](export.md))                              |
 | Find    | On the iPhone and iPad: finds and replaces text in the note                        |
+| Outline | Lists the headings of the note, to go to one                                       |
 | Insert  | Adds pictures, PDFs or other files to the note                                     |
 | Music   | Adds a score, or changes the one at the cursor ([Music](music.md))                 |
 | Delete  | Moves the note to the trash; Undo brings it back                                   |

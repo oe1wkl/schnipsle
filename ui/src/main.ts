@@ -915,6 +915,7 @@ async function showTrashed(note: TrashedNote): Promise<void> {
   editor.load(text);
   ui.mode.disabled = false;
   ui.findInNote.disabled = false;
+  ui.showOutline.disabled = false;
   setStatus(t.trash.shown(note.title));
   showView("editor");
   void refreshList();
@@ -1011,6 +1012,7 @@ function closeEditor(): void {
   ui.addMusic.disabled = true;
   ui.mode.disabled = true;
   ui.findInNote.disabled = true;
+  ui.showOutline.disabled = true;
   hideConflict();
   showSyncConflicts([]);
   ui.tags.replaceChildren();
@@ -1249,6 +1251,7 @@ function load(content: NoteContent): void {
   ui.addMusic.disabled = readOnly !== null;
   ui.mode.disabled = false;
   ui.findInNote.disabled = false;
+  ui.showOutline.disabled = false;
   showPinned();
   hideConflict();
   showSyncConflicts(content.conflicts);
@@ -2272,6 +2275,7 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "go-sidebar") columns.focus("sidebar");
   else if (event.payload === "go-list") columns.focus("list");
   else if (event.payload === "go-note") columns.focus("note");
+  else if (event.payload === "outline") showOutline(true);
   else if (
     event.payload === "fold" ||
     event.payload === "unfold" ||
@@ -2335,9 +2339,59 @@ function foldInNote(command: FoldCommand): void {
   };
   setStatus(nothing[command]);
 }
-// The View menu's keys there, for folding.
+/**
+ * The outline of the open note, from the button under it or View › Outline: a
+ * menu of its headings to go to one. By a tap the note does not take the
+ * focus, so the keyboard does not come up.
+ */
+function showOutline(byKey: boolean): void {
+  if (document.querySelector("dialog[open]") !== null) return;
+  if (current === null && trashShown === null) {
+    setStatus(t.note.openFirst);
+    return;
+  }
+  // The history is in the note's place.
+  if (ui.editorHost.hidden) noteHistory.close();
+  showView("editor");
+  const headings = editor.outline();
+  const fold = (label: string, command: FoldCommand) => ({
+    label,
+    run: () => {
+      foldInNote(command);
+    },
+  });
+  toggleMenu(
+    ui.showOutline,
+    t.outline.label,
+    headings.map(({ name, level, pos, current: here }) => ({
+      label: name === "" ? t.outline.unnamed : name,
+      level,
+      current: here,
+      run: () => {
+        editor.goToHeading(pos, byKey || !newMenu);
+      },
+    })),
+    {
+      above:
+        headings.length > 1
+          ? [fold(t.outline.foldAll, "fold-all"), fold(t.outline.unfoldAll, "unfold-all")]
+          : [],
+      empty: t.outline.empty,
+    },
+  );
+}
+ui.showOutline.addEventListener("click", () => {
+  showOutline(false);
+});
+// The View menu's keys there, for folding and the outline.
 document.addEventListener("keydown", (event) => {
-  if (!newMenu || !event.metaKey || !event.altKey || event.ctrlKey) return;
+  if (!newMenu || !event.metaKey || event.ctrlKey) return;
+  if (event.shiftKey && !event.altKey && event.code === "KeyO") {
+    showOutline(true);
+    event.preventDefault();
+    return;
+  }
+  if (!event.altKey) return;
   if (event.code === "ArrowLeft") foldInNote(event.shiftKey ? "fold-all" : "fold");
   else if (event.code === "ArrowRight") foldInNote(event.shiftKey ? "unfold-all" : "unfold");
   else return;

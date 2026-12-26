@@ -1139,6 +1139,7 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &command("go-note", text.go_to_note, "Alt+CmdOrCtrl+3")?,
             &separator()?,
             // In the open note (`ui/src/folding.ts`).
+            &command("outline", text.outline, "Shift+CmdOrCtrl+O")?,
             &command("fold", text.fold, "Alt+CmdOrCtrl+Left")?,
             &command("unfold", text.unfold, "Alt+CmdOrCtrl+Right")?,
             &command("fold-all", text.fold_all, "Alt+Shift+CmdOrCtrl+Left")?,
@@ -1253,6 +1254,7 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "go-sidebar"
             | "go-list"
             | "go-note"
+            | "outline"
             | "fold"
             | "unfold"
             | "fold-all"

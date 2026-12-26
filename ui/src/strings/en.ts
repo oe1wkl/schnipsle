@@ -314,6 +314,18 @@ export const en = {
     noneFolded: "No section of this note is folded.",
   },
 
+  /** The headings of the open note, as a menu to go to one. */
+  outline: {
+    outline: "Outline",
+    openTitle: "Show the headings of this note, to go to one",
+    label: "Headings of this note",
+    empty: "This note has no headings.",
+    /** A heading without text. */
+    unnamed: "(empty heading)",
+    foldAll: "Fold All",
+    unfoldAll: "Unfold All",
+  },
+
   /** The bar to find and replace text in the open note. */
   find: {
     label: "Find in note",
