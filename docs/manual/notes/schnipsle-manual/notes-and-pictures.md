@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-25T12:00:00+01:00
+modified: 2026-12-26T20:00:00+01:00
 ---
 
 # Notes and pictures
@@ -22,6 +22,17 @@ The list shows the notes of the vault, or those of the tag, smart folder or sear
 
 - 📌 marks a pinned note. **Pin** in the bar under a note pins it, and pinned notes come first in every list. **Unpin** takes it back. Pinning writes `pinned: true` into the note's front matter and does not count as a change.
 - A cloud marks a note that is in iCloud but not on this device yet. Pick it, and Schnipsle asks iCloud for it and opens it when it is here. See [Sync with iCloud](sync-with-icloud.md).
+
+## Folding sections
+
+In a long note you can fold away the sections you are not working on. The arrow **›** after a heading hides everything below it, up to the next heading of the same level or higher, and shows it again; a folded heading is followed by "…". On the Mac the arrow of an open section shows when you point at the heading; on the iPhone and iPad it is always there.
+
+- **View › Fold Section** (⌥⌘←) folds the section the cursor is in, and used again the one around it. **View › Unfold Section** (⌥⌘→) opens the folded heading the cursor is on.
+- **View › Fold All Sections** (⇧⌥⌘←) leaves only the headings and the text below the title, as an overview of the note. A section you then open shows its own subsections still folded. **View › Unfold All Sections** (⇧⌥⌘→) shows everything again.
+
+Folding changes only what you see: the file stays as it is, and exports, prints and searches include the hidden text. A section opens by itself when something in it is found or changed. If you select text from above a folded section to below it and delete it, the hidden text goes too; ⌘Z brings it back.
+
+Folds are not kept: a note opens with all its sections shown.
 
 ## Find and replace in a note
 

@@ -9,6 +9,7 @@ import { createCapture } from "./capture";
 import { measured, noStart, started } from "./diagnostics";
 import { asError, setStatus, ui } from "./dom";
 import { createEditor, type EditorMode, frontMatterLength, isPinned } from "./editor";
+import type { FoldCommand } from "./folding";
 import { createExport } from "./export";
 import { createHistory, versionLabel } from "./history";
 import { createImageCache, fileName } from "./images";
@@ -2271,6 +2272,14 @@ void listen<string>("menu", (event) => {
   else if (event.payload === "go-sidebar") columns.focus("sidebar");
   else if (event.payload === "go-list") columns.focus("list");
   else if (event.payload === "go-note") columns.focus("note");
+  else if (
+    event.payload === "fold" ||
+    event.payload === "unfold" ||
+    event.payload === "fold-all" ||
+    event.payload === "unfold-all"
+  ) {
+    foldInNote(event.payload);
+  }
 });
 
 /** The window's columns (ADR-0068); the Mac's View menu says what it would do. */
@@ -2307,6 +2316,30 @@ document.addEventListener("keydown", (event) => {
   if (!newMenu || !event.metaKey || event.ctrlKey) return;
   if (event.code === "KeyF" && !event.shiftKey) findInNote(event.altKey);
   else if (event.code === "KeyG" && !event.altKey) findInNote(event.shiftKey ? "previous" : "next");
+  else return;
+  event.preventDefault();
+});
+/** View › Fold Section and its like: the sections of the note on screen. */
+function foldInNote(command: FoldCommand): void {
+  if (document.querySelector("dialog[open]") !== null || ui.editorHost.hidden) return;
+  if (current === null && trashShown === null) {
+    setStatus(t.note.openFirst);
+    return;
+  }
+  if (editor.fold(command)) return;
+  const nothing: Record<FoldCommand, string> = {
+    fold: t.fold.nothingToFold,
+    unfold: t.fold.nothingToUnfold,
+    "fold-all": t.fold.noSections,
+    "unfold-all": t.fold.noneFolded,
+  };
+  setStatus(nothing[command]);
+}
+// The View menu's keys there, for folding.
+document.addEventListener("keydown", (event) => {
+  if (!newMenu || !event.metaKey || !event.altKey || event.ctrlKey) return;
+  if (event.code === "ArrowLeft") foldInNote(event.shiftKey ? "fold-all" : "fold");
+  else if (event.code === "ArrowRight") foldInNote(event.shiftKey ? "unfold-all" : "unfold");
   else return;
   event.preventDefault();
 });

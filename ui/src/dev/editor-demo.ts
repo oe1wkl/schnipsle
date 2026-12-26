@@ -263,6 +263,14 @@ editor.setEnabled(true);
 
 let source = false;
 const mode = el("mode");
+// The keys of the View menu, for folding.
+document.addEventListener("keydown", (event) => {
+  if (!event.metaKey || !event.altKey) return;
+  if (event.code === "ArrowLeft") editor.fold(event.shiftKey ? "fold-all" : "fold");
+  else if (event.code === "ArrowRight") editor.fold(event.shiftKey ? "unfold-all" : "unfold");
+  else return;
+  event.preventDefault();
+});
 mode.addEventListener("click", () => {
   source = !source;
   editor.setMode(source ? "source" : "live");

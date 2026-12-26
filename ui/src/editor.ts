@@ -39,6 +39,7 @@ import { scorePreview } from "./score";
 import { type PdfHost, pdfHostOf, pdfPreview, shownPdf } from "./pdf";
 import { byControl } from "./by-control";
 import { createFinder, showsMatch } from "./find";
+import { type FoldCommand, headingFolding, runFold } from "./folding";
 import { straightInCode } from "./code-typing";
 import { type TagSource, tagSuggestions } from "./tag-suggestions";
 import { t as strings } from "./strings";
@@ -69,6 +70,8 @@ export interface NoteEditor {
   find(replacing: boolean): void;
   /** Goes to the next or the previous match of what was searched for last. */
   findStep(forward: boolean): void;
+  /** Folds or unfolds sections of the note; `false` if there was nothing to do. */
+  fold(command: FoldCommand): boolean;
   /** Whether text is being typed into the find bar, so that Undo belongs to its field. */
   typingInFind(): boolean;
   /**
@@ -885,6 +888,7 @@ export function createEditor(
         placeholder(events.placeholderText ?? strings.editor.selectNote),
         theme,
         finder.extension,
+        headingFolding(),
         events.suggestTags ? tagSuggestions(events.suggestTags) : [],
         // The system corrects prose (smart quotes); code keeps what was typed.
         straightInCode(),
@@ -969,6 +973,7 @@ export function createEditor(
     findStep(forward) {
       finder.step(view, forward);
     },
+    fold: (command) => runFold(view, command),
     typingInFind: () => finder.isTyping(),
     cursorToEnd() {
       view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
