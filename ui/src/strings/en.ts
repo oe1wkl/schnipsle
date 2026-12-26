@@ -522,6 +522,8 @@ export const en = {
     none: "No tags yet. Write #tag anywhere in a note.",
     untagged: "Untagged",
     combination: "Notes with all of these tags",
+    /** The list shown while a tag is typed, for the screen reader. */
+    suggestions: "Tag suggestions",
   },
 
   smart: {

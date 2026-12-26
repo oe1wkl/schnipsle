@@ -65,6 +65,13 @@ fn twenty_thousand_notes() {
             slow.push(format!("search {query:?}: {time:?}"));
         }
     }
+    for typed in ["", "r", "radio"] {
+        let (found, time) = slowest(|| index.suggest_tags(typed, None, 50).unwrap());
+        println!("suggest tags {typed:?}: {} tags, {time:?}", found.len());
+        if time > LIMIT {
+            slow.push(format!("suggest tags {typed:?}: {time:?}"));
+        }
+    }
     for keys in [
         vec![],
         vec!["radio".to_owned()],

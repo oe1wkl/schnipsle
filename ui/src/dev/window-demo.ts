@@ -121,6 +121,10 @@ function answer(cmd: string, args: Record<string, unknown> = {}): unknown {
       return (args["keys"] as string[]).length > 0
         ? []
         : TAGS.map((name) => ({ keys: [name], name, kind: "tag", count: withTag(name).length }));
+    case "suggest_tags":
+      return TAGS.filter((name) => name.startsWith((args["typed"] as string).toLowerCase())).map(
+        (name) => ({ name, count: withTag(name).length }),
+      );
     case "untagged_count":
       return notes.filter((n) => n.tag === null).length;
     case "list_smart_folders":

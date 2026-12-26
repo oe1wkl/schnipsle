@@ -223,7 +223,7 @@ impl Index {
     /// The display name of every key: the spelling used most often (ties: the
     /// first in sort order); for a key used only as a parent, the matching
     /// part of a child's name.
-    fn tag_names(&self) -> Result<HashMap<String, String>> {
+    pub(crate) fn tag_names(&self) -> Result<HashMap<String, String>> {
         let mut query = self.db().prepare(
             "SELECT t.key, t.name, count(*) AS uses FROM note_tags t
              JOIN notes n ON n.rowid = t.note AND n.state = 'active'

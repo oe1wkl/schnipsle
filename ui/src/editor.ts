@@ -40,6 +40,7 @@ import { type PdfHost, pdfHostOf, pdfPreview, shownPdf } from "./pdf";
 import { byControl } from "./by-control";
 import { createFinder, showsMatch } from "./find";
 import { straightInCode } from "./code-typing";
+import { type TagSource, tagSuggestions } from "./tag-suggestions";
 import { t as strings } from "./strings";
 import { forgetSongSheets, type SongHost, songHost, songPreview } from "./song";
 
@@ -849,6 +850,8 @@ export function createEditor(
     songs?: SongHost;
     /** Draws PDFs shown in the note (format.md §5.5); without it they show as Markdown. */
     pdfs?: PdfHost;
+    /** The tags to suggest while one is typed; without it none are. */
+    suggestTags?: TagSource;
   },
 ): NoteEditor {
   const mode = new Compartment();
@@ -882,6 +885,7 @@ export function createEditor(
         placeholder(events.placeholderText ?? strings.editor.selectNote),
         theme,
         finder.extension,
+        events.suggestTags ? tagSuggestions(events.suggestTags) : [],
         // The system corrects prose (smart quotes); code keeps what was typed.
         straightInCode(),
         EditorView.contentAttributes.of({

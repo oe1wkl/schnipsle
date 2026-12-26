@@ -44,6 +44,7 @@ import type {
   ConflictVersion,
   NoteContent,
   Tag,
+  TagSuggestion,
   Deletion,
   VaultChanges,
   SavedNote,
@@ -169,6 +170,8 @@ const editor = createEditor(ui.editorHost, {
   pdfs,
   openLink: (link) => void openLink(link),
   songs,
+  suggestTags: (typed) =>
+    invoke<TagSuggestion[]>("suggest_tags", { typed, note: current?.path ?? null }),
 });
 
 // The note list is one Tab stop, with the arrow keys inside (ADR-0041 rule 7).
