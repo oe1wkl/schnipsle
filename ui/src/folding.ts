@@ -9,7 +9,6 @@
 
 import {
   codeFolding,
-  ensureSyntaxTree,
   foldedRanges,
   foldEffect,
   syntaxTree,
@@ -34,7 +33,8 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
-import type { SyntaxNode, Tree } from "@lezer/common";
+import type { SyntaxNode } from "@lezer/common";
+import { headingEnd, headingName, headingsOf, isTopLevel, levelOf, wholeTree } from "./headings";
 import { t } from "./strings";
 
 /** What a menu or a key does with the sections of the note. */
@@ -44,16 +44,6 @@ interface Span {
   from: number;
   to: number;
 }
-
-/** Parsing the rest of a long note may take this long (ms), once, when folding. */
-const PARSE_TIME = 1000;
-
-const HEADING_NAME = /^(?:ATX|Setext)Heading([1-6])$/;
-/** The level of a heading, 0 for anything else. */
-const levelOf = (node: SyntaxNode | undefined): number =>
-  Number(HEADING_NAME.exec(node?.name ?? "")?.[1] ?? 0);
-/** Headings in quotes and lists have no section of their own. */
-const isTopLevel = (node: SyntaxNode): boolean => node.parent?.name === "Document";
 
 const ATX = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 const UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/;
@@ -67,12 +57,6 @@ function endsHeading(doc: Text, pos: number): boolean {
     line.number < doc.lines &&
     UNDERLINE.test(doc.line(line.number + 1).text)
   );
-}
-
-/** The end of the heading's text; the line that underlines it is hidden with the section. */
-function headingEnd(doc: Text, heading: SyntaxNode): number {
-  const last = doc.lineAt(heading.to);
-  return heading.name.startsWith("Setext") ? doc.line(last.number - 1).to : last.to;
 }
 
 /** Whether anything follows the heading before the next one of its level or higher. */
@@ -96,19 +80,6 @@ function sectionOf(doc: Text, heading: SyntaxNode): Span | null {
   return to > from ? { from, to } : null;
 }
 
-/** The headings of the note that can have a section, in order. */
-function headingsOf(tree: Tree): SyntaxNode[] {
-  const found: SyntaxNode[] = [];
-  tree.iterate({
-    enter: ({ node }) => {
-      if (levelOf(node) > 0 && isTopLevel(node)) found.push(node);
-      // Past the note itself and its body after the front matter, only blocks follow.
-      return node.parent === null || node.name === "Document" || node.name === "Body";
-    },
-  });
-  return found;
-}
-
 function foldsOf(state: EditorState): Span[] {
   const found: Span[] = [];
   foldedRanges(state).between(0, state.doc.length, (from, to) => {
@@ -116,20 +87,21 @@ function foldsOf(state: EditorState): Span[] {
   });
   return found;
 }
-const foldFrom = (state: EditorState, pos: number): Span | undefined =>
-  foldsOf(state).find(({ from }) => from === pos);
+/** The fold that starts at `pos`, if any. */
+function foldFrom(state: EditorState, pos: number): Span | undefined {
+  let found: Span | undefined;
+  foldedRanges(state).between(pos, pos, (from, to) => {
+    if (from === pos) found = { from, to };
+  });
+  return found;
+}
 
-/** The heading's text, for the screen reader. */
-const nameOf = (doc: Text, end: number): string =>
-  doc
-    .lineAt(end)
-    .text.replace(/^ {0,3}#+[ \t]*/, "")
-    .replace(/[ \t]+#+[ \t]*$/, "")
-    .trim();
-
-/** The complete syntax tree, as a section may end far below what is on screen. */
-const wholeTree = (state: EditorState): Tree | null =>
-  ensureSyntaxTree(state, state.doc.length, PARSE_TIME);
+/** The text of the heading that ends at `end`, for the screen reader. */
+function nameAt(state: EditorState, end: number): string {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(end, -1);
+  while (node && levelOf(node) === 0) node = node.parent;
+  return node ? headingName(state.doc, node) : state.doc.lineAt(end).text.trim();
+}
 
 /** Hides `sections`; a cursor in one of them goes to the end of its heading. */
 function hideSections(view: EditorView, sections: Span[], said: string, scroll: boolean): void {
@@ -153,7 +125,7 @@ function showSections(view: EditorView, sections: Span[], said: string): void {
 /** Folds or unfolds the section whose heading ends at `pos`. */
 function toggle(view: EditorView, pos: number): void {
   const { state } = view;
-  const name = nameOf(state.doc, pos);
+  const name = nameAt(state, pos);
   const fold = foldFrom(state, pos);
   if (fold) {
     showSections(view, [fold], t.fold.unfolded(name));
@@ -182,7 +154,7 @@ function foldAtCursor(view: EditorView): boolean {
   for (const heading of around.reverse()) {
     const section = sectionOf(state.doc, heading);
     if (!section || foldFrom(state, section.from)) continue;
-    hideSections(view, [section], t.fold.folded(nameOf(state.doc, section.from)), true);
+    hideSections(view, [section], t.fold.folded(nameAt(state, section.from)), true);
     return true;
   }
   return false;
@@ -192,7 +164,7 @@ function unfoldAtCursor(view: EditorView): boolean {
   const { doc, selection } = view.state;
   const fold = foldFrom(view.state, doc.lineAt(selection.main.head).to);
   if (!fold) return false;
-  showSections(view, [fold], t.fold.unfolded(nameOf(doc, fold.from)));
+  showSections(view, [fold], t.fold.unfolded(nameAt(view.state, fold.from)));
   return true;
 }
 
@@ -229,6 +201,58 @@ export function runFold(view: EditorView, command: FoldCommand): boolean {
     case "unfold-all":
       return unfoldAll(view);
   }
+}
+
+// --- The outline ---
+
+/** A heading of the note, for the outline. */
+export interface OutlineEntry {
+  name: string;
+  /** 1 for the highest level in the note. */
+  level: number;
+  /** The end of the heading's text. */
+  pos: number;
+  /** The reader is in its section, before the next heading. */
+  current: boolean;
+}
+
+/** The headings of the note, in order. */
+export function outlineOf(view: EditorView): OutlineEntry[] {
+  const { state } = view;
+  const tree = wholeTree(state);
+  const headings = tree ? headingsOf(tree) : [];
+  const highest = Math.min(...headings.map(levelOf));
+  // Where the cursor is if it is in view, or else what is at the top.
+  const { scrollTop, clientHeight } = view.scrollDOM;
+  const cursor = view.lineBlockAt(state.selection.main.head);
+  const seen = cursor.bottom > scrollTop && cursor.top < scrollTop + clientHeight;
+  const place = seen ? cursor.from : view.lineBlockAtHeight(scrollTop + TOP_MARGIN * 2).from;
+  const at = headings.filter(({ from }) => from <= place).length - 1;
+  return headings.map((heading, index) => ({
+    name: headingName(state.doc, heading),
+    level: levelOf(heading) - highest + 1,
+    pos: headingEnd(state.doc, heading),
+    current: index === at,
+  }));
+}
+
+/** Room above a heading that the outline went to (px). */
+const TOP_MARGIN = 8;
+
+/** Goes to the heading that ends at `pos`, at the top of the view, and opens its section. */
+export function goToHeading(view: EditorView, pos: number): void {
+  const fold = foldFrom(view.state, pos);
+  view.dispatch({
+    selection: { anchor: pos },
+    effects: [
+      ...(fold ? [unfoldEffect.of(fold)] : []),
+      EditorView.scrollIntoView(view.state.doc.lineAt(pos).from, {
+        y: "start",
+        yMargin: TOP_MARGIN,
+      }),
+    ],
+    userEvent: "select",
+  });
 }
 
 // --- What opens a section again ---
@@ -372,7 +396,7 @@ function openArrows(view: EditorView): DecorationSet {
         const end = headingEnd(state.doc, node);
         if (end >= from && end <= to && isTopLevel(node) && hasSection(node)) {
           if (!foldFrom(state, end)) {
-            const widget = new OpenArrow(nameOf(state.doc, end));
+            const widget = new OpenArrow(nameAt(state, end));
             found.push(Decoration.widget({ widget, side: 1 }).range(end));
           }
         }
@@ -438,7 +462,7 @@ const theme = EditorView.theme({
 export function headingFolding(): Extension {
   return [
     codeFolding({
-      preparePlaceholder: (state, { from }) => nameOf(state.doc, from),
+      preparePlaceholder: (state, { from }) => nameAt(state, from),
       placeholderDOM: (view, _onclick, name) => arrow(view, true, String(name)),
     }),
     EditorView.atomicRanges.of((view) => foldedRanges(view.state)),

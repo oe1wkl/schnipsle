@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW039MQ7CNCPJP1R137
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-26T20:00:00+01:00
+modified: 2026-12-26T22:00:00+01:00
 ---
 
 # Markdown
@@ -62,7 +62,7 @@ A heading
 =========
 ```
 
-In a long note, the arrow after a heading folds its section away: see [Notes and pictures](notes-and-pictures.md).
+In a long note, **Outline** lists the headings to go to one, and the arrow after a heading folds its section away: see [Notes and pictures](notes-and-pictures.md).
 
 A `#` directly followed by a word, without the space, is a tag, not a heading: see [Tags and smart folders](tags-and-smart-folders.md).
 

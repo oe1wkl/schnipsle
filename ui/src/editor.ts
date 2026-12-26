@@ -39,7 +39,14 @@ import { scorePreview } from "./score";
 import { type PdfHost, pdfHostOf, pdfPreview, shownPdf } from "./pdf";
 import { byControl } from "./by-control";
 import { createFinder, showsMatch } from "./find";
-import { type FoldCommand, headingFolding, runFold } from "./folding";
+import {
+  type FoldCommand,
+  goToHeading,
+  headingFolding,
+  type OutlineEntry,
+  outlineOf,
+  runFold,
+} from "./folding";
 import { straightInCode } from "./code-typing";
 import { type TagSource, tagSuggestions } from "./tag-suggestions";
 import { t as strings } from "./strings";
@@ -72,6 +79,10 @@ export interface NoteEditor {
   findStep(forward: boolean): void;
   /** Folds or unfolds sections of the note; `false` if there was nothing to do. */
   fold(command: FoldCommand): boolean;
+  /** The headings of the note. */
+  outline(): OutlineEntry[];
+  /** Goes to the heading the outline gave with `pos`; the editor takes the focus if `focus`. */
+  goToHeading(pos: number, focus: boolean): void;
   /** Whether text is being typed into the find bar, so that Undo belongs to its field. */
   typingInFind(): boolean;
   /**
@@ -974,6 +985,11 @@ export function createEditor(
       finder.step(view, forward);
     },
     fold: (command) => runFold(view, command),
+    outline: () => outlineOf(view),
+    goToHeading(pos, focus) {
+      goToHeading(view, pos);
+      if (focus) view.focus();
+    },
     typingInFind: () => finder.isTyping(),
     cursorToEnd() {
       view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });

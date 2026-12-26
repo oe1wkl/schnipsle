@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-12-26T20:00:00+01:00
+modified: 2026-12-26T22:00:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -30,6 +30,7 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 - **⌘Z** undoes, **⇧⌘Z** redoes, as do **Edit › Undo** and **Edit › Redo**. This includes what a button changed in the note: a picture inserted, a task ticked, a tag removed.
 - While a tag is typed and the [list of tags](tags-and-smart-folders.md) is open, **↓** and **↑** choose a tag, **Return** takes the chosen one and **Tab** the first. **Esc** closes the list, and **Tab** then leaves the editor again.
 - **⌥⌘←** [folds the section](notes-and-pictures.md) the cursor is in, and pressed again the one around it; **⌥⌘→** with the cursor on a folded heading unfolds it. With **⇧** they fold or unfold all sections. The keys also work with a keyboard on an iPad.
+- **⇧⌘O** shows the outline of the note: **↓** and **↑** go through its headings, **Return** goes to one, and **Esc** closes it.
 
 ## In the find bar
 
@@ -54,6 +55,7 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 | ⌥⌘1  | Go to Sidebar           |
 | ⌥⌘2  | Go to Note List         |
 | ⌥⌘3  | Go to Note              |
+| ⇧⌘O  | Outline                 |
 | ⌥⌘←  | Fold Section            |
 | ⌥⌘→  | Unfold Section          |
 | ⇧⌥⌘← | Fold All Sections       |

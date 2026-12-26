@@ -22,6 +22,8 @@ pub struct MenuText {
     pub go_to_sidebar: &'static str,
     pub go_to_list: &'static str,
     pub go_to_note: &'static str,
+    /// View › Outline: the headings of the open note.
+    pub outline: &'static str,
     /// View: folding the sections of the open note.
     pub fold: &'static str,
     pub unfold: &'static str,
@@ -74,6 +76,7 @@ const EN: MenuText = MenuText {
     go_to_sidebar: "Go to Sidebar",
     go_to_list: "Go to Note List",
     go_to_note: "Go to Note",
+    outline: "Outline",
     fold: "Fold Section",
     unfold: "Unfold Section",
     fold_all: "Fold All Sections",
