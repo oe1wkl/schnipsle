@@ -33,7 +33,7 @@ use schnipsle_core::layout::VAULT_FILE;
 use schnipsle_core::{
     AddedAttachment, Comparison, Coordinator, Folder, FolderSort, LinkTarget, MovedNotes, NewNote,
     NoteContent, NoteEntry, OtherUsed, SavedNote, SearchHit, SortOrder, StrayNotes, Tag, TagFolder,
-    TrashedNote, Vault, VaultError, Version,
+    TagSuggestion, TrashedNote, Vault, VaultError, Version,
 };
 use serde::Serialize;
 use tauri::State;
@@ -734,6 +734,22 @@ async fn tag_folders(state: State<'_, AppState>, keys: Vec<String>) -> CmdResult
     })
 }
 
+/// Tags listed at most while one is typed.
+const SUGGESTED_TAGS: usize = 50;
+
+/// The vault's tags matching `typed` (without `#`), the best match first, for
+/// the list shown while a tag is typed in `note`.
+#[tauri::command]
+async fn suggest_tags(
+    state: State<'_, AppState>,
+    typed: String,
+    note: Option<String>,
+) -> CmdResult<Vec<TagSuggestion>> {
+    with_index(&state, |i| {
+        i.suggest_tags(&typed, note.as_deref(), SUGGESTED_TAGS)
+    })
+}
+
 /// Full-text search (F-09) in the query language of
 /// `docs/manual/notes/schnipsle-manual/query-language.md`; best matches first, with snippets.
 /// `utc_offset_minutes` (local time minus UTC) makes `created:2026-10-23`
@@ -1422,6 +1438,7 @@ pub fn run() {
             manual::manual_update_due,
             list_notes,
             tag_folders,
+            suggest_tags,
             search_notes,
             untagged_count,
             notes_in_tags,

@@ -126,6 +126,14 @@ export interface Tag {
   name: string;
   key: string;
 }
+
+/** A tag suggested while one is typed. */
+export interface TagSuggestion {
+  /** As shown, without `#`. */
+  name: string;
+  /** Notes with it. */
+  count: number;
+}
 /** Payload of the `vault-changed` event (schnipsle-core `VaultChanges`). */
 export interface VaultChanges {
   paths: string[];

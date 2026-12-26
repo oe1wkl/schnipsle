@@ -214,6 +214,17 @@ function el(id: string): HTMLElement {
   return found;
 }
 
+const DEMO_TAGS = [
+  ["radio", 48],
+  ["Österreich", 21],
+  ["projects", 17],
+  ["projects/tuner", 9],
+  ["projects/garden-shed-with-a-very-long-name-that-does-not-fit", 5],
+  ["recipes", 4],
+  ["reading", 3],
+  ["rowing", 1],
+].map(([name, count]) => ({ name: String(name), count: Number(count) }));
+
 const status = el("status");
 const editor = createEditor(el("editor-host"), {
   onChange: () => {
@@ -241,6 +252,11 @@ const editor = createEditor(el("editor-host"), {
   },
   songs,
   pdfs,
+  // The core matches and sorts them; here the start of the tag will do.
+  suggestTags: (typed) =>
+    Promise.resolve(
+      DEMO_TAGS.filter(({ name }) => name.toLowerCase().startsWith(typed.toLowerCase())),
+    ),
 });
 editor.load(SAMPLE);
 editor.setEnabled(true);

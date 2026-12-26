@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-22T12:00:00+01:00
+modified: 2026-12-25T20:00:00+01:00
 ---
 
 # Tags and smart folders
@@ -16,6 +16,14 @@ A tag is a `#` followed directly by a word: `#recipes`, `#travel`, `#Österreich
 - `/` puts a tag inside another: `#travel/italy` is a tag of its own, and the note is also found under `#travel`. Tags can go as deep as you like: `#projects/house/garden`.
 - Capitals do not matter: `#Recipes` and `#recipes` are the same tag. Schnipsle shows it in the spelling used most often.
 - A tag ends at a space or a sign such as `,` or `.`: in `Notes on #radio, #antennas.` the tags are `#radio` and `#antennas`.
+
+While you type a tag, a list shows the tags of the vault that match, each with the number of its notes:
+
+- Tap or click a tag to take it; or go to it with **↓** and press **Return**. **Tab** takes the first one.
+- **Return** without choosing a tag starts a new line as always, so a new tag stays as you typed it. **Esc** closes the list.
+- Capitals and accents do not matter: `#oster` finds `Österreich`. Words inside a tag are found too: `#italy` finds `travel/italy`.
+- If the list goes away while you type, no tag of the vault matches: the tag is a new one, or has a typing mistake.
+- A `#` in the middle of a line lists the tags used most. At the start of a line the list waits for the first letter, as `#` and a space make a heading.
 
 Some things look like tags but are not:
 

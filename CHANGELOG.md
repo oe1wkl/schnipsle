@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - **Find and replace in a note**: **Edit › Find › Find in Note…** (⌘F) on the Mac, or **Find** under the note on the iPhone and iPad, opens a bar above the note that marks every match, says how many there are and goes from one to the next (⌘G and ⇧⌘G), also in tables, scores and the addresses of links. **Replace…** (⌥⌘F) changes one match or all in the note; ⌘Z, or **Undo** under the note, takes all of **Replace All** back in one step. Upper and lower case and whole words can be asked for. The lines between `---` at the start of a note, with its `id` and dates, are never changed.
+- **Tag suggestions while typing**: after `#` and the first letters, a list shows the matching tags of the vault with the number of their notes. Tap or click one, or choose it with the arrow keys and Return; Tab takes the first. Return without choosing keeps the tag as typed, so nothing is changed unless you pick a tag. Capitals and accents do not matter, and `#italy` finds `travel/italy` too.
 
 ## [0.9.6] - 2026-12-23
 
