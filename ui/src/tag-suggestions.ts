@@ -150,7 +150,12 @@ const closeList: Command = (view) => {
 /** Room kept between the list and the sides of the window, in pixels. */
 const EDGE = 8;
 
-/** The part of the window that the on-screen keyboard leaves free. */
+/**
+ * The part of the window that the on-screen keyboard leaves free, in the
+ * coordinates of `getBoundingClientRect`. With the keyboard open iOS moves the
+ * page up, and in the app those coordinates move with it, so
+ * `visualViewport.offsetTop` alone would count the move twice.
+ */
 function visibleSpace(view: EditorView): {
   top: number;
   left: number;
@@ -159,7 +164,7 @@ function visibleSpace(view: EditorView): {
 } {
   const page = view.dom.ownerDocument.documentElement;
   const seen = window.visualViewport;
-  const top = seen?.offsetTop ?? 0;
+  const top = Math.max(0, (seen?.pageTop ?? 0) + page.getBoundingClientRect().top);
   return {
     top,
     left: EDGE,

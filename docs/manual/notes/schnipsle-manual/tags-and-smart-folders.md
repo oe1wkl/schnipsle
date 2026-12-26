@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03VZTVJVN7359P9RX
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-25T20:00:00+01:00
+modified: 2026-12-26T11:30:00+01:00
 ---
 
 # Tags and smart folders
@@ -24,6 +24,7 @@ While you type a tag, a list shows the tags of the vault that match, each with t
 - Capitals and accents do not matter: `#oster` finds `Österreich`. Words inside a tag are found too: `#italy` finds `travel/italy`.
 - If the list goes away while you type, no tag of the vault matches: the tag is a new one, or has a typing mistake.
 - A `#` in the middle of a line lists the tags used most. At the start of a line the list waits for the first letter, as `#` and a space make a heading.
+- On an iPhone held sideways, a tall on-screen keyboard can leave no room for the list. It then stays hidden, and you type the tag in full.
 
 Some things look like tags but are not:
 
