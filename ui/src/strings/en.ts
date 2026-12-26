@@ -298,6 +298,22 @@ export const en = {
     foundOnPages: (pages: number) => ` · found on ${String(pages)} pages`,
   },
 
+  /** Folding the sections of the open note. */
+  fold: {
+    fold: "Fold this section",
+    unfold: "Unfold this section",
+    /** Read out by the screen reader, with whether it is open; `name` is the heading. */
+    section: (name: string) => `Section ${q(name)}`,
+    folded: (name: string) => `Folded ${q(name)}`,
+    unfolded: (name: string) => `Unfolded ${q(name)}`,
+    allFolded: "All sections folded",
+    allUnfolded: "All sections unfolded",
+    nothingToFold: "There is no section to fold at the cursor.",
+    nothingToUnfold: "There is no folded section at the cursor.",
+    noSections: "This note has no section to fold.",
+    noneFolded: "No section of this note is folded.",
+  },
+
   /** The bar to find and replace text in the open note. */
   find: {
     label: "Find in note",

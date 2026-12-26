@@ -1137,6 +1137,12 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &command("go-sidebar", text.go_to_sidebar, "Alt+CmdOrCtrl+1")?,
             &command("go-list", text.go_to_list, "Alt+CmdOrCtrl+2")?,
             &command("go-note", text.go_to_note, "Alt+CmdOrCtrl+3")?,
+            &separator()?,
+            // In the open note (`ui/src/folding.ts`).
+            &command("fold", text.fold, "Alt+CmdOrCtrl+Left")?,
+            &command("unfold", text.unfold, "Alt+CmdOrCtrl+Right")?,
+            &command("fold-all", text.fold_all, "Alt+Shift+CmdOrCtrl+Left")?,
+            &command("unfold-all", text.unfold_all, "Alt+Shift+CmdOrCtrl+Right")?,
         ],
     )?;
     let window = Submenu::with_items(
@@ -1247,6 +1253,10 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
             | "go-sidebar"
             | "go-list"
             | "go-note"
+            | "fold"
+            | "unfold"
+            | "fold-all"
+            | "unfold-all"
     ) {
         let _ = app.emit("menu", id);
     } else if matches!(id, "undo" | "redo") {
