@@ -49,6 +49,7 @@ import {
 } from "./folding";
 import { straightInCode } from "./code-typing";
 import { type TagSource, tagSuggestions } from "./tag-suggestions";
+import { type WordCounter, wordCounting } from "./word-count";
 import { t as strings } from "./strings";
 import { forgetSongSheets, type SongHost, songHost, songPreview } from "./song";
 
@@ -866,6 +867,8 @@ export function createEditor(
     pdfs?: PdfHost;
     /** The tags to suggest while one is typed; without it none are. */
     suggestTags?: TagSource;
+    /** Counts the words, and shows how many there are; without it none are counted. */
+    words?: WordCounter;
   },
 ): NoteEditor {
   const mode = new Compartment();
@@ -901,6 +904,7 @@ export function createEditor(
         finder.extension,
         headingFolding(),
         events.suggestTags ? tagSuggestions(events.suggestTags) : [],
+        events.words ? wordCounting(events.words) : [],
         // The system corrects prose (smart quotes); code keeps what was typed.
         straightInCode(),
         EditorView.contentAttributes.of({

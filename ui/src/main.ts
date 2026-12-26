@@ -58,6 +58,7 @@ import type {
   SortOrder,
   SongSheet,
   Notation,
+  WordCount,
 } from "./types";
 
 const AUTOSAVE_MS = 1000;
@@ -173,6 +174,13 @@ const editor = createEditor(ui.editorHost, {
   songs,
   suggestTags: (typed) =>
     invoke<TagSuggestion[]>("suggest_tags", { typed, note: current?.path ?? null }),
+  words: {
+    count: (text, selected) => invoke<WordCount>("count_words", { text, selected }),
+    show: (count, selected) => {
+      ui.wordCount.textContent =
+        count === null ? "" : t.note.wordCount(count.words, count.minutes, selected);
+    },
+  },
 });
 
 // The note list is one Tab stop, with the arrow keys inside (ADR-0041 rule 7).
