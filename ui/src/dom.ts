@@ -80,6 +80,7 @@ export const ui = {
   undoDelete: el("undo-delete") as HTMLButtonElement,
   undoEdit: el("undo-edit") as HTMLButtonElement,
   status: el("status"),
+  wordCount: el("word-count"),
   tags: el("tags"),
   conflict: el("conflict"),
   useTheirs: el("use-theirs") as HTMLButtonElement,

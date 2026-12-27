@@ -23,6 +23,7 @@ import { createSettings } from "./settings";
 import { createQuickSheet, type QuickSheet } from "./quick-sheet";
 import { createRetag } from "./retag";
 import { createColumns, listAndNote } from "./columns";
+import { createCountLabel } from "./count-label";
 import { createSidebar, type ListFilter } from "./sidebar";
 import { SORT_LABELS, type FolderSort } from "./smart-folders";
 import { roving } from "./keys";
@@ -58,6 +59,7 @@ import type {
   SortOrder,
   SongSheet,
   Notation,
+  WordCount,
 } from "./types";
 
 const AUTOSAVE_MS = 1000;
@@ -149,6 +151,7 @@ const songs: SongHost = {
  */
 const touchUndo = matchMedia("(pointer: coarse)");
 
+const countLabel = createCountLabel(ui.wordCount, ui.editorHost);
 const editor = createEditor(ui.editorHost, {
   onChange: (control) => {
     ui.undoEdit.hidden = !(control && touchUndo.matches);
@@ -173,6 +176,14 @@ const editor = createEditor(ui.editorHost, {
   songs,
   suggestTags: (typed) =>
     invoke<TagSuggestion[]>("suggest_tags", { typed, note: current?.path ?? null }),
+  words: {
+    count: (text, selected) => invoke<WordCount>("count_words", { text, selected }),
+    show: (count, selected) => {
+      const text = count === null ? "" : t.note.wordCount(count.words, count.minutes, selected);
+      ui.wordCount.textContent = text;
+      countLabel.show(selected && text !== "" ? text : null);
+    },
+  },
 });
 
 // The note list is one Tab stop, with the arrow keys inside (ADR-0041 rule 7).

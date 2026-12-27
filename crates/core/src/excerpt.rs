@@ -3,7 +3,7 @@
 //! (ADR-0068 rule 3).
 
 use comrak::nodes::{AstNode, NodeValue};
-use comrak::{Arena, parse_document};
+use comrak::{Arena, Options, parse_document};
 
 use crate::abc;
 use crate::chordpro::Song;
@@ -28,13 +28,49 @@ pub fn excerpt_of(text: &str) -> String {
     while !rest.is_char_boundary(end) {
         end -= 1;
     }
-    let mut options = parse_options();
-    // A line `---` below the title is a rule here, not front matter.
-    options.extension.front_matter_delimiter = None;
+    let first_words = Wanted {
+        // Spaces and line breaks are joined later, so a little more is collected.
+        enough: EXCERPT_CHARS * 8,
+        lines_of_tags: false,
+    };
+    shorten(&visible(&rest[..end], &first_words))
+}
+
+/// All visible text of `body`, Markdown without front matter: what
+/// [`excerpt_of`] shows the start of, with the title and lines of tags.
+pub(crate) fn visible_text(body: &str) -> String {
+    let all = Wanted {
+        enough: usize::MAX,
+        lines_of_tags: true,
+    };
+    visible(body, &all)
+}
+
+/// Which part of a text's visible text is collected.
+struct Wanted {
+    /// Stop after about this many bytes.
+    enough: usize,
+    /// Whether paragraphs of nothing but tags belong to it.
+    lines_of_tags: bool,
+}
+
+fn visible(body: &str, wanted: &Wanted) -> String {
     let arena = Arena::new();
     let mut found = String::new();
-    collect(parse_document(&arena, &rest[..end], &options), &mut found);
-    shorten(&found)
+    collect(
+        parse_document(&arena, body, &body_options()),
+        wanted,
+        &mut found,
+    );
+    found
+}
+
+/// How a text without its front matter is parsed: a line `---` at its start
+/// is a rule there.
+pub(crate) fn body_options() -> Options<'static> {
+    let mut options = parse_options();
+    options.extension.front_matter_delimiter = None;
+    options
 }
 
 /// What follows the title: the text after the first line that is not empty,
@@ -59,9 +95,8 @@ fn after_title(body: &str) -> &str {
 }
 
 /// Appends the visible text below `node`, until there is enough of it.
-fn collect<'a>(node: &'a AstNode<'a>, out: &mut String) {
-    // Spaces and line breaks are joined later, so a little more is collected.
-    if out.len() > EXCERPT_CHARS * 8 {
+fn collect<'a>(node: &'a AstNode<'a>, wanted: &Wanted, out: &mut String) {
+    if out.len() > wanted.enough {
         return;
     }
     let value = &node.data.borrow().value;
@@ -89,9 +124,12 @@ fn collect<'a>(node: &'a AstNode<'a>, out: &mut String) {
         _ => {
             let start = out.len();
             for child in node.children() {
-                collect(child, out);
+                collect(child, wanted, out);
             }
-            if matches!(value, NodeValue::Paragraph) && only_tags(&out[start..]) {
+            if !wanted.lines_of_tags
+                && matches!(value, NodeValue::Paragraph)
+                && only_tags(&out[start..])
+            {
                 out.truncate(start);
             }
             if value.block() {
@@ -102,7 +140,7 @@ fn collect<'a>(node: &'a AstNode<'a>, out: &mut String) {
 }
 
 /// `true` for one or more tags and nothing else.
-fn only_tags(text: &str) -> bool {
+pub(crate) fn only_tags(text: &str) -> bool {
     let mut words = text.split_whitespace().peekable();
     words.peek().is_some() && words.all(|w| w.strip_prefix('#').is_some_and(is_tag_name))
 }

@@ -47,6 +47,7 @@ pub mod tags;
 pub mod trash;
 pub mod vault;
 pub mod watch;
+pub mod word_count;
 
 pub use archive::{Chosen, Manifest, ManifestError};
 pub use attachments::{AddedAttachment, LinkTarget};
@@ -81,3 +82,4 @@ pub use tags::{Tag, extract_tags};
 pub use trash::TrashedNote;
 pub use vault::{NoteContent, NoteEntry, PathKind, SavedNote, SortOrder, Vault, VaultError};
 pub use watch::{Hint, VaultChanges};
+pub use word_count::{WordCount, count_words};

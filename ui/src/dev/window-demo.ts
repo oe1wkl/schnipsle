@@ -182,6 +182,13 @@ function answer(cmd: string, args: Record<string, unknown> = {}): unknown {
       return args["path"];
     case "save_note":
       return { text: args["text"], hash: "h" };
+    case "count_words": {
+      // Roughly as the core does it (word_count.rs).
+      const [from, to] = (args["selected"] as [number, number] | null) ?? [0, undefined];
+      const text = (args["text"] as string).slice(from, to).replace(/\n#\w+\n$/, "");
+      const words = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+      return { words, minutes: words === 0 ? 0 : Math.max(1, Math.round(words / 200)) };
+    }
     case "extract_tags":
       return [...(args["markdown"] as string).matchAll(/#(\w+)/g)].map((m) => ({
         name: m[1],

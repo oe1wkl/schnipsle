@@ -412,6 +412,14 @@ export const en = {
   },
 
   note: {
+    // Under the note: its words, or those of the selected text (word_count.rs).
+    wordCount: (words: number, minutes: number, selected: boolean) =>
+      `${selected ? "Selected: " : ""}${words.toLocaleString("en")} ` +
+      forms(words, "word", "words") +
+      (minutes > 0 ? ` · ${minutes.toLocaleString("en")} min read` : ""),
+    wordCountHint:
+      "The words of the note, or of the selected text, and the time to read them. " +
+      "The lines between --- at the top and the last line of tags are not counted.",
     pin: "Pin",
     unpin: "Unpin",
     // The open note's tags under it, each with its own remove control (ADR-0065 rule 6).
