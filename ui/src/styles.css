@@ -362,6 +362,26 @@ button.small {
 #word-count {
   font-variant-numeric: tabular-nums;
 }
+/* The count of selected text while the on-screen keyboard covers the bar
+   (count-label.ts, which places it). It takes no taps from the note. */
+.count-label {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: 90vw;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+.count-label[hidden] {
+  display: none;
+}
 .tags {
   display: flex;
   flex-wrap: wrap;

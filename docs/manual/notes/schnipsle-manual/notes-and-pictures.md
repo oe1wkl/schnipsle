@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW03EE3QFV9HZ0DKC6T
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-26T23:15:00+01:00
+modified: 2026-12-27T08:40:00+01:00
 ---
 
 # Notes and pictures
@@ -77,7 +77,7 @@ On the iPhone and iPad, **Undo** shows in the bar after a button changed the not
 
 ## Counting words
 
-The bar under a note shows its number of words and the time to read them, at 200 words a minute. Select some text, and it counts only that. A word is anything between two spaces with a letter or a digit in it.
+The bar under a note shows its number of words and the time to read them, at 200 words a minute. Select some text, and it counts only that; on the iPhone and iPad this count shows above the keyboard while the keyboard covers the bar. A word is anything between two spaces with a letter or a digit in it.
 
 | Part of the note                                                          | What counts                                                                                                    |
 | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |

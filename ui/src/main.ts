@@ -23,6 +23,7 @@ import { createSettings } from "./settings";
 import { createQuickSheet, type QuickSheet } from "./quick-sheet";
 import { createRetag } from "./retag";
 import { createColumns, listAndNote } from "./columns";
+import { createCountLabel } from "./count-label";
 import { createSidebar, type ListFilter } from "./sidebar";
 import { SORT_LABELS, type FolderSort } from "./smart-folders";
 import { roving } from "./keys";
@@ -150,6 +151,7 @@ const songs: SongHost = {
  */
 const touchUndo = matchMedia("(pointer: coarse)");
 
+const countLabel = createCountLabel(ui.wordCount, ui.editorHost);
 const editor = createEditor(ui.editorHost, {
   onChange: (control) => {
     ui.undoEdit.hidden = !(control && touchUndo.matches);
@@ -177,8 +179,9 @@ const editor = createEditor(ui.editorHost, {
   words: {
     count: (text, selected) => invoke<WordCount>("count_words", { text, selected }),
     show: (count, selected) => {
-      ui.wordCount.textContent =
-        count === null ? "" : t.note.wordCount(count.words, count.minutes, selected);
+      const text = count === null ? "" : t.note.wordCount(count.words, count.minutes, selected);
+      ui.wordCount.textContent = text;
+      countLabel.show(selected && text !== "" ? text : null);
     },
   },
 });
