@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-27
+
+Long notes are easier to work in: find and replace, folding headings, an outline and a word count. Tags are suggested as you type.
+
 ### Added
 
 - **Find and replace in a note**: **Edit › Find › Find in Note…** (⌘F) on the Mac, or **Find** under the note on the iPhone and iPad, opens a bar above the note that marks every match, says how many there are and goes from one to the next (⌘G and ⇧⌘G), also in tables, scores and the addresses of links. **Replace…** (⌥⌘F) changes one match or all in the note; ⌘Z, or **Undo** under the note, takes all of **Replace All** back in one step. Upper and lower case and whole words can be asked for. The lines between `---` at the start of a note, with its `id` and dates, are never changed.

@@ -73,7 +73,7 @@ NOTHING GETS LOST
 Every note keeps its earlier versions. Compare them and bring one back. Deleted notes stay in the trash, where you can still search them. Schnipsle never overwrites a note that was changed on another device in the meantime.
 
 WRITE IN MARKDOWN
-Headings, lists, checklists, tables, links and pictures, with formatting shown as you type.
+Headings, lists, checklists, tables, links and pictures, with formatting shown as you type. Find and replace, fold sections, and go to any heading from the outline.
 
 MUSIC
 Write scores in ABC notation and song sheets with chords. Schnipsle shows them as music, plays them, and transposes chords.
