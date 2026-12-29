@@ -81,7 +81,7 @@ fn bytes_of(text: &str, units: &Range<usize>) -> Range<usize> {
 
 /// Where in `body` the final line of tags is: a last paragraph of nothing but
 /// tags. Footnotes are at the end of the tree, wherever they are written.
-fn final_tag_line(body: &str) -> Option<Range<usize>> {
+pub(crate) fn final_tag_line(body: &str) -> Option<Range<usize>> {
     let arena = Arena::new();
     let root = parse_document(&arena, body, &body_options());
     let last = root

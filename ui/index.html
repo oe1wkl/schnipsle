@@ -223,6 +223,14 @@
               data-text="common.export"
               hidden
             ></button>
+            <button
+              id="make-book"
+              type="button"
+              class="small"
+              data-text="book.button"
+              data-title="book.buttonTitle"
+              disabled
+            ></button>
           </div>
           <p id="list-filter" class="list-filter" hidden>
             <span id="list-filter-text"></span>
@@ -352,6 +360,14 @@
             data-text="outline.outline"
             data-title="outline.openTitle"
             disabled
+          ></button>
+          <button
+            id="arrange-note"
+            type="button"
+            class="small"
+            data-text="arrange.button"
+            data-title="arrange.buttonTitle"
+            hidden
           ></button>
           <button
             id="add-image"
@@ -485,6 +501,51 @@
       </form>
     </dialog>
 
+    <dialog id="book-dialog" aria-labelledby="book-heading">
+      <form id="book-form" class="folder-form book-form" novalidate>
+        <h2 id="book-heading" data-text="book.heading"></h2>
+        <p id="book-about" class="muted"></p>
+        <fieldset data-label="book.where">
+          <label>
+            <input id="book-what-new" type="radio" name="book-what" value="new" />
+            <span data-text="book.newBook"></span>
+          </label>
+          <label>
+            <input id="book-what-add" type="radio" name="book-what" value="add" />
+            <span data-text="book.addTo"></span>
+          </label>
+        </fieldset>
+        <label id="book-title-row">
+          <span data-text="book.title"></span>
+          <input id="book-title" type="text" autocomplete="off" />
+        </label>
+        <label id="book-book-row" hidden>
+          <span data-text="book.book"></span>
+          <select id="book-book"></select>
+        </label>
+        <p id="book-summary" aria-live="polite" hidden></p>
+        <p id="book-error" class="folder-error" role="alert" hidden></p>
+        <div class="folder-buttons">
+          <span class="spacer"></span>
+          <button id="book-cancel" type="button" data-text="common.cancel"></button>
+          <button id="book-start" type="submit" data-text="book.make" disabled></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="arrange-dialog" aria-labelledby="arrange-heading" aria-describedby="arrange-about">
+      <form id="arrange-form" class="folder-form arrange-form" novalidate>
+        <h2 id="arrange-heading" data-text="arrange.heading"></h2>
+        <p id="arrange-about" class="muted" data-text="arrange.about"></p>
+        <ol id="arrange-rows" class="arrange-rows" data-label="arrange.list"></ol>
+        <p id="arrange-moved" class="visually-hidden" aria-live="polite"></p>
+        <p id="arrange-error" class="folder-error" role="alert" hidden></p>
+        <div class="folder-buttons">
+          <span class="spacer"></span>
+          <button id="arrange-cancel" type="button" data-text="common.cancel"></button>
+          <button id="arrange-done" type="submit" data-text="arrange.done" disabled></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="retag-dialog" aria-labelledby="retag-title">
       <form id="retag-form" class="folder-form retag-form" novalidate>
         <h2 id="retag-title"></h2>

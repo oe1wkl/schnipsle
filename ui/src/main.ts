@@ -21,6 +21,8 @@ import { openLicences } from "./licences";
 import { checkForUpdates, updatesAfterStart } from "./updates";
 import { createSettings } from "./settings";
 import { createQuickSheet, type QuickSheet } from "./quick-sheet";
+import { createArranger } from "./arrange";
+import { createBookMaker } from "./book";
 import { createRetag } from "./retag";
 import { createColumns, listAndNote } from "./columns";
 import { createCountLabel } from "./count-label";
@@ -160,6 +162,7 @@ const editor = createEditor(ui.editorHost, {
     scheduleSnapshot();
     showPinned();
     void showTags();
+    arranger.noteChanged();
   },
   onBlur: () => void flushSave(),
   onFiles: (files, pos) => void attachFiles(files, pos),
@@ -445,6 +448,8 @@ function vaultOpened(info: VaultInfo): void {
   ui.empty.hidden = false;
   sidebar.reset();
   retag.reset();
+  bookMaker.close();
+  arranger.close();
   sidebar.setEnabled(true);
   void sidebar.refresh();
 }
@@ -723,6 +728,7 @@ async function refreshList(): Promise<void> {
     more(first);
   });
   ui.empty.hidden = entries.length > 0;
+  showMakeBook();
   if (entries.length === 0) {
     ui.empty.textContent =
       filter.kind === "search"
@@ -959,6 +965,7 @@ function setListMode(mode: "notes" | "trash"): void {
   ui.showTrash.setAttribute("aria-pressed", String(mode === "trash"));
   sidebar.setTrash(mode === "trash");
   ui.sort.hidden = mode === "trash";
+  showMakeBook();
   void refreshList();
 }
 
@@ -1024,6 +1031,7 @@ function closeEditor(): void {
   ui.mode.disabled = true;
   ui.findInNote.disabled = true;
   ui.showOutline.disabled = true;
+  arranger.noteClosed();
   hideConflict();
   showSyncConflicts([]);
   ui.tags.replaceChildren();
@@ -1272,6 +1280,7 @@ function load(content: NoteContent): void {
       : t.note.openedNoConflictCheck(content.path, content.conflictsError),
   );
   void showTags();
+  arranger.noteOpened();
   void refreshList();
 }
 
@@ -2163,6 +2172,63 @@ void invoke<boolean>("exports_are_shared").then((shared) => {
 ui.exportNote.addEventListener("click", () => void exporter.open("note"));
 ui.exportList.addEventListener("click", () => void exporter.open("list"));
 
+// Make a Book… (ADR-0070): links to the notes in the list, in a book note.
+const bookMaker = createBookMaker({
+  canWrite: () => vaultIsOpen && readOnly === null,
+  selection: async () => {
+    if (!(await leaveNote())) return null;
+    await refreshList();
+    if (listMode === "trash") return null;
+    const filter = sidebar.filter();
+    return {
+      notes: entries
+        .filter((e) => !hitsInTrash.has(e.path))
+        .map(({ path, title }) => ({ path, title })),
+      // A `#` would give the book the tag it was collected by.
+      name:
+        filter.kind === "tag" || filter.kind === "smart"
+          ? listLabel(filter).replaceAll("#", "").trim()
+          : "",
+    };
+  },
+  made: async (book, title, notes) => {
+    load({ ...book.saved, path: book.path, title, conflicts: [], conflictsError: null });
+    showView("editor");
+    setStatus(t.book.made(title, notes));
+    await refreshList();
+  },
+  added: async (path, title, added) => {
+    await openPath(path, title);
+    setStatus(t.book.added(title, added));
+    await refreshList();
+  },
+});
+ui.makeBook.addEventListener("click", () => void bookMaker.open());
+
+// Arrange… (ADR-0070): the links in the open note's lists, to drag into order.
+const arranger = createArranger(ui.arrange, {
+  text: () => (current === null ? null : editor.text()),
+  canWrite: () => readOnly === null,
+  // The history is in the note's place; the note itself is arranged.
+  beforeOpen: () => {
+    if (ui.editorHost.hidden) noteHistory.close();
+    showView("editor");
+  },
+  apply: (change) => {
+    const mouse = matchMedia("(hover: hover)").matches;
+    editor.edit({ changes: change }, mouse);
+    setStatus(t.arrange.arranged(mouse));
+  },
+  say: setStatus,
+  openFirst: t.note.openFirst,
+});
+
+/** The list's Book… button: for notes, where one can be written. */
+function showMakeBook(): void {
+  ui.makeBook.hidden = listMode === "trash";
+  ui.makeBook.disabled = !vaultIsOpen || readOnly !== null || entries.length === 0;
+}
+
 const settingsView = createSettings({
   vaultState: () => (vaultIsOpen ? { open: true, readOnly } : { open: false }),
   openManual: () => void openManual(),
@@ -2267,6 +2333,8 @@ void listen<string>("menu", (event) => {
   if (event.payload === "open-vault") ui.pick.click();
   else if (event.payload === "new-note" && !ui.newNote.disabled) newNote();
   else if (event.payload === "new-note-from-clipboard") void capture.fromClipboard();
+  else if (event.payload === "make-book") void bookMaker.open();
+  else if (event.payload === "arrange") void arranger.open();
   else if (event.payload === "import") importer.open();
   else if (event.payload === "imports") imports.open();
   else if (event.payload === "export") void exporter.open();

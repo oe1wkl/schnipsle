@@ -7,6 +7,7 @@
 
 mod capturing;
 mod closing;
+mod collecting;
 mod documents;
 mod exporting;
 mod importing;
@@ -1069,6 +1070,8 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
                 Some("CmdOrCtrl+O"),
             )?,
             &separator()?,
+            &MenuItem::with_id(app, "make-book", text.make_book, true, None::<&str>)?,
+            &separator()?,
             &MenuItem::with_id(app, "import", text.import, true, None::<&str>)?,
             &MenuItem::with_id(app, "imports", text.imports, true, None::<&str>)?,
             &MenuItem::with_id(app, "export", text.export, true, None::<&str>)?,
@@ -1123,6 +1126,8 @@ fn install_menu(app: &tauri::App) -> tauri::Result<()> {
             &PredefinedMenuItem::select_all(app, None)?,
             &separator()?,
             &find,
+            &separator()?,
+            &MenuItem::with_id(app, "arrange", text.arrange, true, None::<&str>)?,
         ],
     )?;
     // The page says whether the sidebar is shown (`sidebar_shown`).
@@ -1244,6 +1249,8 @@ fn menu_event(app: &tauri::AppHandle, event: &tauri::menu::MenuEvent) {
         "new-note"
             | "new-note-from-clipboard"
             | "open-vault"
+            | "make-book"
+            | "arrange"
             | "import"
             | "imports"
             | "export"
@@ -1533,6 +1540,12 @@ pub fn run() {
             exporting::export_archive,
             exporting::export_scores,
             exporting::book_of,
+            collecting::make_book,
+            collecting::missing_in_book,
+            collecting::add_to_book,
+            collecting::count_book_entries,
+            collecting::book_entries,
+            collecting::arrange_book_entries,
             exporting::reveal_export,
             exporting::share_export,
             exporting::print_export,

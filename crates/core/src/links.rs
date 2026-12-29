@@ -176,6 +176,17 @@ fn relative(dir: &[String], target: &[String]) -> String {
     parts.join("/")
 }
 
+/// The destination of a link from the note at `from` to the note at `to`, both
+/// relative to `notes/`; `None` if no relative link leads there, as for a name
+/// with a colon.
+pub(crate) fn link_to_note(from: &str, to: &str) -> Option<String> {
+    let mut dir: VaultPath = from.split('/').map(str::to_owned).collect();
+    dir.pop();
+    let target: VaultPath = to.split('/').map(str::to_owned).collect();
+    let link = relative(&dir, &target);
+    (resolve_from(&dir, &link)? == target).then(|| encode(&link))
+}
+
 /// Percent-encodes what a plain link destination cannot hold.
 fn encode(path: &str) -> String {
     let mut out = String::with_capacity(path.len());

@@ -48,6 +48,36 @@ const notes: Made[] = Array.from({ length: Number(params.get("notes") ?? "300") 
     text: `# ${title}\n\n${excerpt}\n\n${n === 1 ? `${LONG}\n\n` : ""}${tag === null ? "" : `#${tag}`}\n`,
   };
 });
+/** Book notes, as Make a Book… writes them (ADR-0070). */
+const bookNote = (path: string, title: string, text: string): Made => ({
+  path,
+  title,
+  modifiedMs: Date.now(),
+  createdMs: Date.now(),
+  available: true,
+  pinned: false,
+  excerpt: "",
+  tag: "book",
+  text,
+});
+if (!params.has("nobooks"))
+  notes.push(
+    bookNote(
+      "songbook.md",
+      "Songbook",
+      `# Songbook\n\n${Array.from(
+        { length: 30 },
+        (_, i) =>
+          `${i % 12 === 9 ? `\n## Part ${String((i - 9) / 12 + 1)}\n\n` : ""}- [${i === 4 ? "A song with a title much longer than its row, to see where it is cut off" : `Note ${String(i)}`}](note-${String(i)}.md)\n`,
+      ).join("")}\n#book\n`,
+    ),
+  );
+const lacks = (args: Record<string, unknown>): NoteEntry[] => {
+  const book = notes.find((n) => n.path === args["path"]);
+  return (args["notes"] as NoteEntry[]).filter(
+    (n) => n.path !== book?.path && book?.text.includes(`(${n.path})`) !== true,
+  );
+};
 const folders = Array.from({ length: 6 }, (_, n) => ({
   id: `f${String(n)}`,
   name: `Smart folder ${String(n + 1)}`,
@@ -111,6 +141,20 @@ const hit = (note: Made, word: string): SearchHit => ({
 });
 const withTag = (tag: string): Made[] => notes.filter((n) => n.tag === tag);
 
+const ENTRY = /^- \[(.*)\]\(.*\)$/;
+/** The entries and headings of a note, as `arrange::rows` gives them. */
+function rowsOf(
+  text: string,
+): { kind: string; id?: number; level?: number; text: string; nested?: number }[] {
+  let id = 0;
+  return text.split("\n").flatMap((line): ReturnType<typeof rowsOf> => {
+    const entry = ENTRY.exec(line);
+    if (entry)
+      return [{ kind: "entry", id: id++, text: entry[1] ?? "", nested: id % 7 === 0 ? 2 : 0 }];
+    return line.startsWith("## ") ? [{ kind: "heading", level: 2, text: line.slice(3) }] : [];
+  });
+}
+
 function answer(cmd: string, args: Record<string, unknown> = {}): unknown {
   switch (cmd) {
     case "exports_are_shared":
@@ -150,6 +194,39 @@ function answer(cmd: string, args: Record<string, unknown> = {}): unknown {
       if (folder.id === "f5") throw new Error("the file is read-only");
       folder.sort = args["sort"] as string;
       return null;
+    }
+    case "make_book": {
+      const { title, notes: chosen } = args as { title: string; notes: NoteEntry[] };
+      const links = chosen.map((n) => `- [${n.title}](${n.path})\n`).join("");
+      const text = `# ${title}\n\n${links}\n#book\n`;
+      notes.unshift(bookNote(`book-${String(notes.length)}.md`, title, text));
+      return { path: notes[0]?.path, saved: { text, hash: "h" } };
+    }
+    case "missing_in_book":
+      return lacks(args).length;
+    case "add_to_book": {
+      const book = notes.find((n) => n.path === args["path"]);
+      const missing = lacks(args);
+      const links = missing.map((n) => `- [${n.title}](${n.path})\n`).join("");
+      if (book) book.text = book.text.replace("\n#book", `${links}\n#book`);
+      return missing.length;
+    }
+    // Arrange…, for notes with simple lists: one line for each entry.
+    case "count_book_entries":
+      return rowsOf(args["text"] as string).filter((r) => r.kind === "entry").length;
+    case "book_entries":
+      return rowsOf(args["text"] as string);
+    case "arrange_book_entries": {
+      const { text, sections } = args as { text: string; sections: number[][] };
+      const lines = text.split("\n").filter((l) => ENTRY.test(l));
+      let section = 0;
+      const put = (): string[] => (sections[section++] ?? []).map((id) => lines[id] ?? "");
+      const [title = "", ...rest] = text.replace(/^- \[.*\n/gm, "").split(/^(?=## |#book)/m);
+      return [title, ...rest]
+        .map((part) =>
+          part.startsWith("#book") ? part : `${part.trim()}\n\n${put().join("\n")}\n\n`,
+        )
+        .join("");
     }
     case "search_notes": {
       const word = args["query"] as string;

@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Make a Book…**, in the File menu on the Mac and as **Book…** above the list on every device, collects the notes the list shows, such as a tag folder or a smart folder, into a book note: a new one with a link to each note and the tag `#book`, or one there is, which gets the notes it does not link to yet and keeps its order. Export the book note as a book to get a title page, a table of contents and all its notes in one document.
+- **Arrange…**, under a note on every device and in the Edit menu on the Mac, shows the links in a note's lists as a list to drag into order by ≡, or to move with the arrow keys, with the note's headings between them to make parts of a book. One Undo takes it back. It is there for every note with at least two links to notes in lists.
+
 ## [0.9.7] - 2026-12-27
 
 Long notes are easier to work in: find and replace, folding headings, an outline and a word count. Tags are suggested as you type.

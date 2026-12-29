@@ -988,6 +988,130 @@ button.danger {
   color: #c4271b;
 }
 
+/* Make a Book… (ADR-0070). */
+#book-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+.book-form [hidden] {
+  display: none;
+}
+.book-form p {
+  margin: 0;
+  font-size: 13px;
+}
+.book-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.book-form fieldset label {
+  flex-direction: row;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 15px;
+  color: var(--fg);
+}
+.book-form fieldset label:has(:disabled) {
+  color: var(--muted);
+}
+
+/* Arrange… (ADR-0070): the list scrolls, the buttons stay in view. */
+#arrange-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+}
+#arrange-dialog[open] {
+  display: flex;
+}
+.arrange-form {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.arrange-form p {
+  margin: 0;
+  font-size: 13px;
+}
+.arrange-form [hidden] {
+  display: none;
+}
+.arrange-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+}
+.arrange-rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 0 0 12px;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+}
+.arrange-rows .arrange-heading {
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.arrange-rows .dragging {
+  opacity: 0.4;
+}
+.arrange-rows .drop-before {
+  border-top-color: var(--accent);
+}
+.arrange-rows .drop-after {
+  border-bottom-color: var(--accent);
+}
+.arrange-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arrange-nested {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.arrange-rows .drag-handle {
+  flex: none;
+  min-width: 44px;
+  min-height: 34px;
+  padding: 0;
+  border: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none; /* a drag on the handle moves the entry, not the list */
+  font-size: 18px;
+}
+@media (pointer: coarse) {
+  .arrange-rows .drag-handle {
+    min-height: 44px;
+  }
+}
+/* Read by a screen reader only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Renaming a tag (ADR-0040): the report scrolls, the buttons stay in view. */
 #retag-dialog {
   width: min(480px, calc(100vw - 32px));
