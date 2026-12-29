@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0FS7B1XFW7FJ49SQ5
 created: 2026-11-27T12:00:00+01:00
-modified: 2026-12-26T22:00:00+01:00
+modified: 2026-12-29T10:30:00+01:00
 ---
 
 # Keyboard and VoiceOver
@@ -20,12 +20,13 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 - On the line between two parts of the window, **←** and **→** change their widths.
 - In the tag tree and the smart folders, **→** opens a folder or goes to its first subfolder, and **←** closes it or goes to the folder above.
 - The buttons of a row, such as ✎ to rename a tag or ≡ to move a smart folder, come next with **Tab**.
-- On the ≡ of a smart folder, the arrow keys move the folder: **↑** and **↓** within its level, **→** into the folder above it, **←** out of its folder.
+- On the ≡ of a smart folder, the arrow keys move the folder: **↑** and **↓** within its level, **→** into the folder above it, **←** out of its folder. On the ≡ of a link in **Arrange…**, **↑** and **↓** move the link, also past a heading.
 - **Esc** closes a dialog or the Music menu; you are back where you were before it opened. In the search field, **Esc** clears the search.
 
 ## In the editor
 
 - **Tab** leaves the editor for the next control, so the keyboard never gets stuck in it. **⌘]** indents a line or list item, **⌘[** outdents it.
+- **⌥↑** and **⌥↓** move the line with the cursor, or the selected lines, up or down, for example the entries of a [book](export.md).
 - **⌘-click** (Ctrl-click elsewhere) on a link opens it. On the iPhone, a tap does.
 - **⌘Z** undoes, **⇧⌘Z** redoes, as do **Edit › Undo** and **Edit › Redo**. This includes what a button changed in the note: a picture inserted, a task ticked, a tag removed.
 - While a tag is typed and the [list of tags](tags-and-smart-folders.md) is open, **↓** and **↑** choose a tag, **Return** takes the chosen one and **Tab** the first. **Esc** closes the list, and **Tab** then leaves the editor again.
@@ -63,7 +64,7 @@ Everything in Schnipsle can be done without a mouse on the Mac, and with VoiceOv
 | ⌘W   | Close Window            |
 | ⌘Q   | Quit Schnipsle          |
 
-Quick Entry…, Import…, Imports… and Export… are in the File menu.
+Quick Entry…, Make a Book…, Import…, Imports… and Export… are in the File menu.
 
 ## In the quick entry panel
 

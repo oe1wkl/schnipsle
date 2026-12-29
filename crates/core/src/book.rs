@@ -87,15 +87,20 @@ impl Vault {
     /// reading the book note.
     pub fn book(&self, path: &str) -> Result<Book> {
         let note = self.read_note_text(path)?;
-        let links = links_of(&note.text);
+        self.book_in(&note.path, &note.text)
+    }
+
+    /// The book of the note at `path` with the content `text`.
+    pub(crate) fn book_in(&self, path: &str, text: &str) -> Result<Book> {
+        let links = links_of(text);
         let mut titles: Option<Titles> = None;
         let mut book = Book::default();
-        let mut seen = HashSet::from([note.path.clone()]);
+        let mut seen = HashSet::from([path.to_owned()]);
         let mut reported = HashSet::new();
         for link in links {
             let (target, found) = match link {
                 NoteLink::Destination(url) => {
-                    let found = self.note_at(&note.path, &url);
+                    let found = self.note_at(path, &url);
                     (url, found)
                 }
                 NoteLink::Title(title) => {
@@ -213,7 +218,7 @@ fn is_note_name(path: &str) -> bool {
 }
 
 /// Whether the destination `url` names a note file.
-fn is_note_link(url: &str) -> bool {
+pub(crate) fn is_note_link(url: &str) -> bool {
     let path = url.trim().trim_start_matches('<').trim_end_matches('>');
     is_note_name(path.split(['#', '?']).next().unwrap_or_default())
 }

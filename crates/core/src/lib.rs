@@ -6,10 +6,12 @@
 
 pub mod abc;
 pub mod archive;
+pub mod arrange;
 pub mod attachments;
 pub mod book;
 pub mod capture;
 pub mod chordpro;
+pub mod collect;
 pub mod conflicts;
 pub mod coordination;
 pub mod dates;

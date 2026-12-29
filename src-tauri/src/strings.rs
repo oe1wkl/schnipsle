@@ -15,6 +15,8 @@ pub struct MenuText {
     pub find_replace: &'static str,
     pub find_next: &'static str,
     pub find_previous: &'static str,
+    /// Edit › Arrange… (ADR-0070 rule 10).
+    pub arrange: &'static str,
     /// The View menu: the sidebar and the columns (ADR-0068).
     pub view: &'static str,
     pub hide_sidebar: &'static str,
@@ -44,6 +46,8 @@ pub struct MenuText {
     /// The title of the quick entry panel's window.
     pub quick_entry_window: &'static str,
     pub open_vault: &'static str,
+    /// File › Make a Book… (ADR-0070 rule 6).
+    pub make_book: &'static str,
     pub import: &'static str,
     pub imports: &'static str,
     pub export: &'static str,
@@ -70,6 +74,7 @@ const EN: MenuText = MenuText {
     find_replace: "Find and Replace…",
     find_next: "Find Next",
     find_previous: "Find Previous",
+    arrange: "Arrange…",
     view: "View",
     hide_sidebar: "Hide Sidebar",
     show_sidebar: "Show Sidebar",
@@ -92,6 +97,7 @@ const EN: MenuText = MenuText {
     quick_entry: "Quick Entry…",
     quick_entry_window: "Quick Entry",
     open_vault: "Open Vault…",
+    make_book: "Make a Book…",
     import: "Import…",
     imports: "Imports…",
     export: "Export…",

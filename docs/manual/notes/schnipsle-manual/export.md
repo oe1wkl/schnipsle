@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-08T18:00:00+01:00
+modified: 2026-12-29T10:30:00+01:00
 ---
 
 # Export
@@ -28,6 +28,25 @@ A note that links to other notes can be exported as a book: the note is the titl
 - **Left out** are links to notes in the trash, to notes that are not there, and to a title that several notes have. The report names them.
 
 Any note can be a book; nothing marks it as one. A tag such as `#book` keeps your book notes together in a tag folder, as this manual's title page shows.
+
+### Collecting the notes
+
+You need not type the links. Let the list show the notes for the book: a tag folder, a smart folder or a search, sorted as you like. Then choose **File › Make a Book…** on the Mac, or **Book…** above the list on every device.
+
+- **A new book** is a note with the title you give it, a link to every note in the list, in the list's order, and the tag `#book`. It does not get the tag of the notes it links to, so it does not turn up among them.
+- **Add to a book** adds the notes a book does not link to yet, after the last one in its list. The dialog says how many that are. What the book has already stays as it is, in your order. Use it again when more notes get the tag: a book does not do that by itself. It offers the notes with the tag `#book`.
+
+The notes themselves are not changed. The links lead to their files, so they keep working when a note gets another title; the book's text shows the title from the day of collecting, and the export the title the note has now.
+
+### Arranging the book
+
+To put the notes in order, open the book note and choose **Arrange…** under it, or **Edit › Arrange…** on the Mac. The links are shown as a list: drag one by its ≡ to where it belongs, and choose **Done**. **Undo** takes all of it back in one step, and **Cancel** changes nothing.
+
+- **Parts:** write headings into the book note, such as `## Part 1`. They show up in the list, and you can drag links under them, also under a heading that has none yet. The headings themselves stay where they are.
+- **What moves** are list items that hold nothing but links to notes, with everything nested under them. Other text stays where it is.
+- **With the keyboard,** go to a ≡ with **Tab** and move the link with **↑** and **↓**.
+
+**Arrange…** is there for every note with at least two such links, not only for books. For a single line you do not need it: on the Mac, or with a keyboard on an iPad, **⌥↑** and **⌥↓** move the line with the cursor.
 
 ## Formats
 

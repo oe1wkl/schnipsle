@@ -917,6 +917,65 @@ export const en = {
     undoing: "Undoing the import…",
   },
 
+  /** Make a Book… (ADR-0070): links to the notes in the list, in a book note. */
+  book: {
+    button: "Book…",
+    buttonTitle: "Make a book of the notes in the list",
+    heading: "Make a book",
+    about: (n: number) =>
+      `A book is a note with links to other notes, in the order they are exported in. ` +
+      (n === 1
+        ? "A link to the one note in the list goes into it; the note itself is not changed."
+        : `Links to the ${String(n)} notes in the list go into it; the notes are not changed.`),
+    where: "Where the links go",
+    newBook: "A new book",
+    addTo: "Add to a book (a note with the tag #book)",
+    title: "Title",
+    book: "Book",
+    make: "Make Book",
+    add: "Add",
+    counting: "Looking at what the book has…",
+    adds: (missing: number, all: number) =>
+      all === 0
+        ? "The list shows no note but the book itself."
+        : missing === 0
+          ? `The book has ${all === 1 ? "this note" : `all ${String(all)} notes`} already.`
+          : missing === all
+            ? `Adds ${count(missing, "note", "notes")} at the end of the book’s list.`
+            : `Adds ${count(missing, "note", "notes")} at the end of the book’s list; it has ` +
+              `${String(all - missing)} already.`,
+    made: (title: string, n: number) =>
+      `Made the book ${q(title)} with ${count(n, "note", "notes")}.`,
+    added: (title: string, n: number) =>
+      `Added ${count(n, "note", "notes")} to the book ${q(title)}.`,
+  },
+
+  /** Putting the entries of a book note in order (ADR-0070). */
+  arrange: {
+    button: "Arrange…",
+    buttonTitle: "Put the links in this note’s lists in another order",
+    heading: "Arrange",
+    about: "Drag the links by ≡ into the order you want, also under another heading.",
+    list: "Links in this note",
+    done: "Done",
+    move: (name: string) => `Move ${name}: drag, or use the up and down arrow keys`,
+    unnamedHeading: "(empty heading)",
+    /** What is nested under an entry. */
+    nested: (n: number) => `with ${String(n)} nested`,
+    /** Said after a move by key. */
+    moved: (place: number, all: number, heading: string | null) =>
+      `${String(place)} of ${String(all)}` + (heading === null ? "" : `, under ${heading}`),
+    arranged: (key: boolean) =>
+      key ? "Arranged. ⌘Z takes it back." : "Arranged. Undo takes it back.",
+    changed: "The note was changed meanwhile, so nothing was moved. This is its list now.",
+    nothingLeft: "The note was changed meanwhile: it has no links to arrange any more.",
+    impossible:
+      "The links cannot be put in this order, so nothing was changed. " +
+      "Is a code block left open in the note?",
+    tooFew: "Arrange needs a note with at least two links to notes in a list.",
+    readOnly: "This note cannot be changed here.",
+  },
+
   export: {
     title: "Export notes",
     notes: "Notes",

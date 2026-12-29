@@ -65,7 +65,9 @@ export const ui = {
   /** Find, on iOS, which has no Edit menu. */
   findInNote: el("find-in-note") as HTMLButtonElement,
   showOutline: el("show-outline") as HTMLButtonElement,
+  arrange: el("arrange-note") as HTMLButtonElement,
   exportList: el("export-list") as HTMLButtonElement,
+  makeBook: el("make-book") as HTMLButtonElement,
   history: el("history"),
   historyHint: el("history-hint"),
   historyRestore: el("history-restore") as HTMLButtonElement,
