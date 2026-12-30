@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-30
+
+Make a book of your notes: collect the notes of a tag or smart folder with their links in one note, and drag them into order.
+
 ### Added
 
 - **Make a Book…**, in the File menu on the Mac and as **Book…** above the list on every device, collects the notes the list shows, such as a tag folder or a smart folder, into a book note: a new one with a link to each note and the tag `#book`, or one there is, which gets the notes it does not link to yet and keeps its order. Export the book note as a book to get a title page, a table of contents and all its notes in one document.
