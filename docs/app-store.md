@@ -79,7 +79,7 @@ MUSIC
 Write scores in ABC notation and song sheets with chords. Schnipsle shows them as music, plays them, and transposes chords.
 
 EXPORT
-Export a note, or all notes of a tag, to PDF, HTML or OpenDocument, as separate files or as one book with a table of contents. Then share them or save them to Files.
+Export a note, or all notes of a tag, to PDF, HTML or OpenDocument, as separate files or as one book with a table of contents. Collect notes for a book and drag them into order. Then share them or save them to Files.
 
 PRIVATE
 No account, no ads, no tracking. The app collects no data and makes no connection to the internet. The manual comes with the app, as notes you can try things on.
