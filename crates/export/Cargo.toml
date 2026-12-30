@@ -15,7 +15,7 @@ comrak.workspace = true
 imagesize = "0.15"
 percent-encoding.workspace = true
 # Engraved scores are cleaned before they go into a document (ADR-0033).
-quick-xml = "0.42"
+quick-xml = "0.43"
 schnipsle-core.workspace = true
 serde.workspace = true
 unicode-normalization.workspace = true
