@@ -16,20 +16,22 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use schnipsle_core::book::Book;
-use schnipsle_core::vault::Vault;
+use schnipsle_core::vault::{Vault, not_downloaded};
 use schnipsle_export::{
     ArchiveInput, ArchivePlan, ArchiveReport, Format, HtmlExporter, Input, Layout, OdtExporter,
-    Options, PandocExporter, Report, ScoreBlock, export_to, plan_archive, write_archive,
+    Options, PandocExporter, Report, ScoreBlock, export_to, pdfs_to_download, plan_archive,
+    write_archive,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter as _, State};
 
 use crate::{AppState, CmdResult, CommandError, with_vault};
 
-/// How long an archive waits for iCloud while no file arrives (ADR-0061 rule 5).
+/// How long an export waits for iCloud while no file arrives (ADR-0061 rule 5,
+/// ADR-0071 rule 9).
 const DOWNLOAD_STALLS_AFTER: Duration = Duration::from_mins(1);
 
-/// How often an archive looks whether its files arrived from iCloud.
+/// How often an export looks whether its files arrived from iCloud.
 const DOWNLOAD_CHECK_EVERY: Duration = Duration::from_secs(1);
 
 /// The most files only in iCloud an error names.
@@ -46,6 +48,13 @@ enum ArchiveProgress {
     Downloading { left: usize },
     /// Written `done` of `total` bytes.
     Writing { done: u64, total: u64 },
+}
+
+/// How many PDFs an export still waits for from iCloud, sent as
+/// `export-downloading` events; 0 once it goes on.
+#[derive(Clone, Serialize)]
+struct Downloading {
+    left: usize,
 }
 
 /// What the dialog can offer on this computer.
@@ -288,7 +297,43 @@ pub async fn export_scores(state: State<'_, AppState>, input: Input) -> CmdResul
     })
 }
 
-/// Exports `input` to `to`, a file or a folder as `options` say.
+/// Whether the notes of `input` show a PDF, so the dialog offers to add its
+/// pages (ADR-0071 rule 3).
+#[tauri::command]
+pub async fn export_shows_pdfs(state: State<'_, AppState>, input: Input) -> CmdResult<bool> {
+    let vault = with_vault(&state, |vault| Ok(vault.clone()))?;
+    // Reads every note until one does: not on the runtime's own threads.
+    tauri::async_runtime::spawn_blocking(move || schnipsle_export::shows_pdfs(&vault, &input))
+        .await
+        .map_err(CommandError::other)
+}
+
+/// Asks iCloud for the PDFs the notes of `input` show that are not on this
+/// device, and waits for them, sending `export-downloading` events. Goes on
+/// without those that do not arrive, which the report names (ADR-0071 rule 9).
+fn download_shown_pdfs(app: &AppHandle, vault: &Vault, input: &Input) {
+    let mut missing = pdfs_to_download(vault, input);
+    if missing.is_empty() {
+        return;
+    }
+    for file in &missing {
+        crate::request_download(app, file);
+    }
+    let mut since = Instant::now();
+    while !missing.is_empty() && since.elapsed() < DOWNLOAD_STALLS_AFTER {
+        let left = missing.len();
+        let _ = app.emit("export-downloading", Downloading { left });
+        std::thread::sleep(DOWNLOAD_CHECK_EVERY);
+        missing.retain(|file| not_downloaded(file));
+        if missing.len() < left {
+            since = Instant::now(); // one arrived
+        }
+    }
+    let _ = app.emit("export-downloading", Downloading { left: 0 });
+}
+
+/// Exports `input` to `to`, a file or a folder as `options` say. PDFs the notes
+/// show are downloaded from iCloud first.
 #[tauri::command]
 pub async fn export_notes(
     app: AppHandle,
@@ -298,12 +343,19 @@ pub async fn export_notes(
     options: Options,
     to: String,
 ) -> CmdResult<Report> {
-    with_vault(&state, |vault| {
-        let to = Path::new(&to);
+    let to = Path::new(&to);
+    let vault = with_vault(&state, |vault| {
         schnipsle_export::check_target(vault, to).map_err(|e| crate::CommandError {
             kind: "insideVault",
             ..crate::CommandError::other(e)
         })?;
+        Ok(vault.clone())
+    })?;
+    let (handle, notes) = (app.clone(), input.clone());
+    tauri::async_runtime::spawn_blocking(move || download_shown_pdfs(&handle, &vault, &notes))
+        .await
+        .map_err(CommandError::other)?;
+    with_vault(&state, |vault| {
         let start = std::time::Instant::now();
         let report = match format {
             Format::Html => export_to(&HtmlExporter, vault, &input, &options, to)?,
@@ -397,7 +449,7 @@ fn downloaded(app: &AppHandle, vault: &Vault, input: &ArchiveInput) -> CmdResult
             since = Instant::now(); // one arrived
         }
         if since.elapsed() >= DOWNLOAD_STALLS_AFTER {
-            return Err(not_downloaded(&missing));
+            return Err(archive_not_downloaded(&missing));
         }
         for path in &missing {
             if requested.insert(path.clone()) {
@@ -417,7 +469,7 @@ fn downloaded(app: &AppHandle, vault: &Vault, input: &ArchiveInput) -> CmdResult
 
 /// The error for files iCloud did not download: their paths below the vault,
 /// one per line in `value`, the first [`NOT_DOWNLOADED_NAMED`] of them.
-fn not_downloaded(missing: &BTreeSet<String>) -> CommandError {
+fn archive_not_downloaded(missing: &BTreeSet<String>) -> CommandError {
     let named: Vec<&str> = missing
         .iter()
         .take(NOT_DOWNLOADED_NAMED)

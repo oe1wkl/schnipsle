@@ -14,6 +14,7 @@
 
 mod anchors;
 mod archive;
+mod attached;
 mod document;
 mod docx_package;
 mod docx_reference;
@@ -25,15 +26,19 @@ mod output;
 mod pandoc;
 mod pdf;
 mod pdf_dates;
+mod pdf_drawn;
+mod pdf_insert;
 mod pdf_links;
 mod pdf_pages;
 mod raw_html;
 mod songs;
 mod zipped;
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
-use schnipsle_core::vault::{Result, Vault};
+use schnipsle_core::documents::shown_documents;
+use schnipsle_core::vault::{Result, Vault, not_downloaded};
 use serde::{Deserialize, Serialize};
 
 pub use anchors::{Anchor, AnchorKind, Line, Place};
@@ -114,6 +119,46 @@ pub fn score_blocks(vault: &Vault, input: &Input) -> Vec<ScoreBlock> {
     blocks
 }
 
+/// Whether a note of `input` shows a PDF, whose pages an export can add
+/// (ADR-0071 rule 3).
+#[must_use]
+pub fn shows_pdfs(vault: &Vault, input: &Input) -> bool {
+    document::paths_of(vault, input)
+        .0
+        .iter()
+        .any(|path| !pdfs_of(vault, path).is_empty())
+}
+
+/// The PDFs the notes of `input` show that are only in iCloud, for the app to
+/// download before it exports (ADR-0071 rule 9).
+#[must_use]
+pub fn pdfs_to_download(vault: &Vault, input: &Input) -> BTreeSet<PathBuf> {
+    document::paths_of(vault, input)
+        .0
+        .iter()
+        .flat_map(|path| {
+            pdfs_of(vault, path)
+                .into_iter()
+                .filter_map(|link| vault.linked_file(path, &link).ok())
+        })
+        .filter(|file| not_downloaded(file))
+        .collect()
+}
+
+/// The links of the PDFs the note at `path` shows; none if it cannot be read,
+/// which the export reports.
+fn pdfs_of(vault: &Vault, path: &str) -> Vec<String> {
+    let Ok(note) = vault.read_note_text(path) else {
+        return Vec::new();
+    };
+    // Most notes name no PDF, and need no parsing.
+    if note.text.to_ascii_lowercase().contains(".pdf") {
+        shown_documents(&note.text)
+    } else {
+        Vec::new()
+    }
+}
+
 /// Where the notes go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -165,6 +210,15 @@ pub struct Options {
     /// Number the pages of PDF, ODT and DOCX; always with a table of contents (ADR-0029).
     #[serde(default)]
     pub page_numbers: bool,
+    /// Add the pages of the PDFs a note shows after it, in PDF as they are, in
+    /// EPUB as pictures (ADR-0071). Without it, and in the other formats, the
+    /// first page is a picture where the note shows the PDF.
+    #[serde(default)]
+    pub attached_pages: bool,
+    /// The PDF goes to the print panel, so an attached PDF gives its pages if it
+    /// allows printing, not if it allows copying (ADR-0071 rule 8).
+    #[serde(default)]
+    pub for_print: bool,
 }
 
 /// What an export did (ADR-0021 rule 12). Serialized with camelCase names.
@@ -214,6 +268,21 @@ pub enum Warning {
         /// Why, in the words of the PDF library.
         error: String,
     },
+    /// The end of a note was not found on its printed pages, so the pages of
+    /// some attached PDFs are at the end of the document (ADR-0071 rule 10).
+    AttachedPagesAtEnd {
+        /// The document's title.
+        title: String,
+        /// How many PDFs.
+        count: usize,
+    },
+    /// The pages of the attached PDFs could not be added (ADR-0071 rule 10).
+    AttachedPagesFailed {
+        /// The document's title.
+        title: String,
+        /// Why, in the words of the PDF library.
+        error: String,
+    },
     /// An SVG drawing is in a DOCX as SVG only, as `rsvg-convert` is missing (ADR-0033).
     SvgOnly {
         /// The document's title.
@@ -243,6 +312,18 @@ impl std::fmt::Display for Warning {
             Self::PageNumbersFailed { title, error } => {
                 write!(f, "{title}: page numbers could not be added: {error}")
             }
+            Self::AttachedPagesAtEnd { title, count } => {
+                let pdfs = if *count == 1 { "PDF" } else { "PDFs" };
+                write!(
+                    f,
+                    "{title}: the pages of {count} attached {pdfs} are at the end of the \
+                     document, as the end of the note was not found"
+                )
+            }
+            Self::AttachedPagesFailed { title, error } => write!(
+                f,
+                "{title}: the pages of the attached PDFs could not be added: {error}"
+            ),
             Self::SvgOnly { title, description } => {
                 let picture = match description {
                     None => "An SVG drawing".to_owned(),
@@ -289,6 +370,19 @@ pub enum ProblemKind {
     PictureNotConverted,
     /// The attachment is not in this export; the text of its link stays.
     AttachmentNotIncluded,
+    /// Only the first page of a PDF the note shows is in this export (ADR-0071 rule 6).
+    PdfFirstPageOnly,
+    /// A PDF the note shows is only in iCloud and did not arrive (ADR-0071 rule 9).
+    PdfNotDownloaded,
+    /// A PDF the note shows needs a password, so its pages are missing
+    /// (ADR-0071 rule 8, as the three after it).
+    PdfNeedsPassword,
+    /// The PDF forbids copying or assembling its pages.
+    PdfProtected,
+    /// The PDF cannot be read.
+    PdfDamaged,
+    /// The attached PDFs of the document are too large together.
+    PdfTooLarge,
     /// The note linked to is not in this export; the text of its link stays.
     NoteNotExported,
     /// The note linked to is in another file of this export, which a PDF or an

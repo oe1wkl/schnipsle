@@ -77,6 +77,25 @@ pub(crate) fn contents_entry(title: &str, href: &str) -> Anchor {
     }
 }
 
+/// The links of a line of `links`, each its text and address, after `before`,
+/// with `, ` between them.
+pub(crate) fn of_line<'l>(
+    before: &str,
+    links: impl Iterator<Item = (&'l str, String)>,
+) -> Vec<Anchor> {
+    let mut walk = Walk {
+        block: before.to_owned(),
+        ..Walk::default()
+    };
+    for (index, (text, href)) in links.enumerate() {
+        if index > 0 {
+            walk.block.push(',');
+        }
+        walk.link(href, None, text);
+    }
+    walk.anchors
+}
+
 /// The anchors of a `<section>` with `id` and the HTML of `root`.
 pub(crate) fn of_section<'a>(root: &'a AstNode<'a>, id: &str) -> Vec<Anchor> {
     let mut walk = Walk::default();

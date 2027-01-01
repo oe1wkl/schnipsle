@@ -431,6 +431,12 @@ export type ExportProblemKind =
   | "webPictureAsLink"
   | "pictureNotConverted"
   | "attachmentNotIncluded"
+  | "pdfFirstPageOnly"
+  | "pdfNotDownloaded"
+  | "pdfNeedsPassword"
+  | "pdfProtected"
+  | "pdfDamaged"
+  | "pdfTooLarge"
   | "noteNotExported"
   | "noteInOtherFile"
   | "scoreNotEngraved"
@@ -464,6 +470,8 @@ export type ExportWarning =
   | { kind: "linksMissed"; title: string; count: number }
   | { kind: "linksFailed"; title: string; error: string }
   | { kind: "pageNumbersFailed"; title: string; error: string }
+  | { kind: "attachedPagesAtEnd"; title: string; count: number }
+  | { kind: "attachedPagesFailed"; title: string; error: string }
   | { kind: "svgOnly"; title: string; description: string | null }
   | { kind: "converter"; title: string; message: string };
 

@@ -3,7 +3,8 @@
 //! (ADR-0010, ADR-0022). The printing happens behind [`Printer`], as it depends
 //! on the platform and its main thread; on macOS and iOS the app shell runs it
 //! with `schnipsle_apple::print_pdf`. The print path of iOS loses the links,
-//! which are put back afterwards (ADR-0037, [`crate::pdf_links`]).
+//! which are put back afterwards (ADR-0037, [`crate::pdf_links`]). The pages of
+//! the PDFs a note shows are added last (ADR-0071, [`crate::pdf_insert`]).
 
 use std::collections::HashMap;
 use std::fs;
@@ -13,13 +14,15 @@ use std::path::Path;
 use schnipsle_core::vault::{Result, Vault};
 
 use crate::anchors::{Anchor, Place};
+use crate::attached::{Attached, Documents};
 use crate::document::{self, Collected, Rules, Source};
 use crate::html;
 use crate::music::{Music, Output};
 use crate::output::{self, Names};
 use crate::pdf_dates;
+use crate::pdf_insert::{self, Assembled, Insertion, Use};
 use crate::pdf_links;
-use crate::pdf_pages::{self, Numbering};
+use crate::pdf_pages::{self, Added, Numbering};
 use crate::{Exporter, Format, Input, Layout, Options, Paper, Report, Warning};
 
 /// Points per millimetre.
@@ -91,7 +94,7 @@ impl<P: Printer> PdfExporter<P> {
         paper: Paper,
         (footer, contents, title_page): (bool, bool, bool),
         collected: &mut Collected,
-    ) -> io::Result<Vec<u8>> {
+    ) -> io::Result<Finished> {
         let (width, height) = match paper {
             Paper::A4 => (210.0 * MM, 297.0 * MM),
             Paper::Letter => (612.0, 792.0),
@@ -122,9 +125,6 @@ impl<P: Printer> PdfExporter<P> {
                 }),
             }
         }
-        if !footer && !contents {
-            return Ok(pdf);
-        }
         let numbering = Numbering {
             #[allow(clippy::cast_possible_truncation)] // 20 mm in points
             margin: MARGIN as f32,
@@ -132,16 +132,29 @@ impl<P: Printer> PdfExporter<P> {
             contents,
             title_page,
         };
-        match pdf_pages::number_pages(&pdf, numbering) {
-            Ok(numbered) => Ok(numbered),
-            Err(error) => {
-                collected.warnings.push(Warning::PageNumbersFailed {
+        let attached = std::mem::take(&mut collected.attached);
+        if !attached.numbers.is_empty() {
+            match with_attached(&pdf, attached, numbering, title, collected) {
+                Ok(assembled) => return Ok(Finished::Assembled(Box::new(assembled))),
+                Err(error) => collected.warnings.push(Warning::AttachedPagesFailed {
                     title: title.to_owned(),
                     error: error.to_string(),
-                });
-                Ok(pdf)
+                }),
+            }
+            // The links to the pages lead nowhere now.
+            if let Ok(plain) = Assembled::new(pdf.clone(), Vec::new(), &[]) {
+                let mut out = Vec::with_capacity(pdf.len() + 4096);
+                plain.write(&mut out)?;
+                pdf = out;
             }
         }
+        Ok(Finished::Printed(numbered(
+            pdf,
+            numbering,
+            &Added::new(),
+            title,
+            collected,
+        )))
     }
 
     /// One PDF of all `notes`, and its file name. Attachments never come along
@@ -155,7 +168,10 @@ impl<P: Printer> PdfExporter<P> {
         to: &Path,
         collected: &mut Collected,
     ) -> Result<Option<String>> {
-        let one = html::one_page(vault, notes, input, options, false, false, collected)?;
+        let documents = Documents::of(options.attached_pages, Documents::Pages(use_of(options)));
+        let one = html::one_page(
+            vault, notes, input, options, false, false, documents, collected,
+        )?;
         let numbers = (
             document::numbers_pages(options, notes),
             document::has_contents(options, notes),
@@ -171,14 +187,14 @@ impl<P: Printer> PdfExporter<P> {
             collected,
         )?;
         if options.layout == Layout::SingleFile {
-            output::replace_file(to, &pdf)?;
+            output::replace_file_with(to, |out| pdf.write(out))?;
             return Ok(to.file_name().map(|n| n.to_string_lossy().into_owned()));
         }
         fs::create_dir_all(to)?;
         let mut names = Names::new(to);
         let name = names.free(&one.title, "pdf");
         collected.numbered.append(&mut names.numbered);
-        output::write_new(&to.join(&name), &pdf)?;
+        output::write_new_with(&to.join(&name), |out| pdf.write(out))?;
         Ok(Some(name))
     }
 
@@ -206,6 +222,7 @@ impl<P: Printer> PdfExporter<P> {
             keep_tag_line: options.keep_tag_line,
             sections: false,
             upright_pictures: false,
+            documents: Documents::of(options.attached_pages, Documents::Pages(use_of(options))),
             music: Music::of(&input.scores, Output::Html, options.abc_source),
         };
         let mut names = Names::new(to);
@@ -222,12 +239,96 @@ impl<P: Printer> PdfExporter<P> {
                 collected,
             )?;
             let name = names.free(&file_title, "pdf");
-            output::write_new(&to.join(&name), &pdf)?;
+            output::write_new_with(&to.join(&name), |out| pdf.write(out))?;
             report.files.push(name);
         }
         collected.numbered.append(&mut names.numbered);
         Ok(())
     }
+}
+
+/// A finished PDF.
+enum Finished {
+    /// As printed, with its links and page numbers.
+    Printed(Vec<u8>),
+    /// With the pages of attached PDFs, which are written straight to the file.
+    Assembled(Box<Assembled>),
+}
+
+impl Finished {
+    fn write(self, out: &mut dyn io::Write) -> io::Result<()> {
+        match self {
+            Self::Printed(pdf) => out.write_all(&pdf),
+            Self::Assembled(pdf) => pdf.write(out),
+        }
+    }
+}
+
+/// `pdf` with its pages numbered as `numbering` asks, or as it is, with a
+/// warning, if that fails.
+fn numbered(
+    pdf: Vec<u8>,
+    numbering: Numbering,
+    added: &Added,
+    title: &str,
+    collected: &mut Collected,
+) -> Vec<u8> {
+    if !numbering.footer && !numbering.contents {
+        return pdf;
+    }
+    match pdf_pages::number_pages(&pdf, numbering, added) {
+        Ok(numbered) => numbered,
+        Err(error) => {
+            collected.warnings.push(Warning::PageNumbersFailed {
+                title: title.to_owned(),
+                error: error.to_string(),
+            });
+            pdf
+        }
+    }
+}
+
+/// `pdf` numbered, and with the pages of `attached` after their notes. They
+/// come after the numbers, which so are not drawn on them but count them.
+fn with_attached(
+    pdf: &[u8],
+    attached: Attached,
+    numbering: Numbering,
+    title: &str,
+    collected: &mut Collected,
+) -> io::Result<Assembled> {
+    let (ends, last) = pdf_insert::ends(pdf)?;
+    let mut missed = 0;
+    let insertions: Vec<Insertion> = attached
+        .numbers
+        .iter()
+        .enumerate()
+        .map(|(number, &pdf)| Insertion {
+            number,
+            pdf,
+            after: ends.get(&number).copied().unwrap_or_else(|| {
+                missed += 1;
+                last
+            }),
+        })
+        .collect();
+    let mut added = Added::new();
+    for insertion in &insertions {
+        let pages = attached.pdfs[insertion.pdf].page_count();
+        *added.entry(insertion.after).or_default() +=
+            u32::try_from(pages).map_err(io::Error::other)?;
+    }
+    let mut warnings = Collected::default();
+    let numbered = numbered(pdf.to_vec(), numbering, &added, title, &mut warnings);
+    let assembled = Assembled::new(numbered, attached.pdfs, &insertions)?;
+    collected.warnings.append(&mut warnings.warnings);
+    if missed > 0 {
+        collected.warnings.push(Warning::AttachedPagesAtEnd {
+            title: title.to_owned(),
+            count: missed,
+        });
+    }
+    Ok(assembled)
 }
 
 /// The page with the arrow of a footnote's link back in its text form, as iOS
@@ -270,5 +371,14 @@ impl<P: Printer> Exporter for PdfExporter<P> {
         report.numbered.append(&mut collected.numbered);
         report.warnings.append(&mut collected.warnings);
         Ok(report)
+    }
+}
+
+/// What the pages of attached PDFs are for.
+fn use_of(options: Options) -> Use {
+    if options.for_print {
+        Use::Print
+    } else {
+        Use::Copy
     }
 }

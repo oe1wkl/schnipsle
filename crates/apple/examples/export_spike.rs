@@ -87,6 +87,8 @@ mod spike {
             paper: Paper::A4,
             contents: false,
             page_numbers: false,
+            attached_pages: true,
+            for_print: false,
         };
         let mut exporters: Vec<Box<dyn Exporter>> = vec![
             Box::new(HtmlExporter),

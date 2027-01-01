@@ -10,6 +10,7 @@ What is built but still has to be tried on real devices, as of 0.9.7 (2026-12-28
 - [ ] **A PDF that is only in iCloud** (F-21). In Files, touch and hold a PDF in the vault's `attachments` folder and choose **Remove Download** (if the vault is set to **Keep Downloaded**, turn that off first), then open its note. Expected: its name with **Download**, and the pages once it has arrived.
 - [ ] **Search in PDFs** (F-21). Search for a word that is only in a PDF. Expected: the note is found, and the list names the PDF, the page and the words around the hit.
 - [ ] **A new PDF** (F-21). Add a PDF with **Insert**, wait a moment, and search for a word in it. Expected: the note is found, on the Mac too after iCloud has synced.
+- [ ] **PDFs in an export** (F-21, ADR-0071). Export a note that shows a PDF as **PDF**, then print it. Expected: the pages of the PDF follow the note, and the links to them work. Then the same with PDFs of 100 to 200 MB together, such as long scans. Expected: the export finishes; if the app closes instead, note the size, as the limit is then too high.
 - [ ] **Archive of a few notes** (F-20). Export a tag folder as **Schnipsle archive** and save it to Files. On the Mac, import it into an empty test vault with **File › Import…**. Expected: all notes are there with their pictures.
 - [ ] **Archive of the whole vault** (F-20). The same with **the whole vault**. With a large vault, make sure there is room, and note how long it takes.
 

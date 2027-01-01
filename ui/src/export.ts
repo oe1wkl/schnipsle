@@ -49,6 +49,9 @@ const ARCHIVE = "archive";
 /** A format of the dialog: one the exporters write, or the archive. */
 type Choice = ExportFormat | typeof ARCHIVE;
 
+/** Formats that can hold all pages of the PDFs a note shows (ADR-0071). */
+const WITH_ATTACHED: readonly Choice[] = ["pdf", "epub"];
+
 /** Formats whose documents have pages of a chosen size. */
 const WITH_PAGES: readonly Choice[] = ["pdf", "odt", "docx"];
 
@@ -101,6 +104,8 @@ const contentsBox = el("export-contents") as HTMLInputElement;
 const contentsLabel = el("export-contents-label");
 const pageNumbersRow = el("export-page-numbers-row");
 const pageNumbersBox = el("export-page-numbers") as HTMLInputElement;
+const attachedRow = el("export-attached-row");
+const attachedBox = el("export-attached") as HTMLInputElement;
 const unsavedText = el("export-unsaved");
 const progressBox = el("export-progress");
 const progressBar = progressBox.querySelector("progress") as HTMLProgressElement;
@@ -155,6 +160,7 @@ interface Settings {
   abcSource?: boolean;
   contents?: boolean;
   pageNumbers?: boolean;
+  attachedPages?: boolean;
 }
 
 function loadSettings(): Settings {
@@ -175,6 +181,10 @@ function warningText(w: ExportWarning): string {
       return t.export.warning.linksFailed(w.title, w.error);
     case "pageNumbersFailed":
       return t.export.warning.pageNumbersFailed(w.title, w.error);
+    case "attachedPagesAtEnd":
+      return t.export.warning.attachedPagesAtEnd(w.title, w.count);
+    case "attachedPagesFailed":
+      return t.export.warning.attachedPagesFailed(w.title, w.error);
     case "svgOnly":
       return t.export.warning.svgOnly(w.title, w.description);
     case "converter":
@@ -220,6 +230,8 @@ export function createExport(hooks: ExportHooks): {
   let printing = false;
   /** This computer makes PDFs, so it can print. */
   let canPrint = false;
+  /** Whether the chosen notes show a PDF, by the notes; asked once each. */
+  const showPdfs = new Map<string, boolean>();
   /** Says Word and EPUB need Pandoc, outside print mode. */
   let pandocNote = false;
 
@@ -337,6 +349,34 @@ export function createExport(hooks: ExportHooks): {
     }
   }
 
+  /** The chosen notes as the exporters take them. */
+  function chosenInput(): { notes: string[]; name: string | null; book: boolean } {
+    const notes = chosenNotes();
+    return asBook()
+      ? { notes: notes.slice(0, 1), name: null, book: true }
+      : { notes, name: whatList.checked ? (selection.list?.name ?? null) : null, book: false };
+  }
+
+  /** Whether to ask about the pages of attached PDFs: only for notes that show
+   * one. Finds out in the background, and shows the choice then. */
+  function attachedPossible(): boolean {
+    if (!WITH_ATTACHED.includes(format()) || chosenNotes().length === 0) return false;
+    const input = chosenInput();
+    const key = JSON.stringify([input.book, input.notes]);
+    const known = showPdfs.get(key);
+    if (known === undefined) {
+      showPdfs.set(key, false);
+      void invoke<boolean>("export_shows_pdfs", { input }).then(
+        (shows) => {
+          showPdfs.set(key, shows);
+          if (shows) attachedRow.hidden = !attachedPossible();
+        },
+        () => undefined, // without the choice, the pages are added
+      );
+    }
+    return known === true;
+  }
+
   /** Brings the form in line with the current selection and choices. */
   function update(): void {
     const { note, list } = selection;
@@ -383,6 +423,7 @@ export function createExport(hooks: ExportHooks): {
     // Checked and fixed while a table of contents needs them.
     pageNumbersBox.checked = withContents() || pageNumbersChosen;
     pageNumbersBox.disabled = busy || withContents();
+    attachedRow.hidden = !attachedPossible();
     keepTagsRow.hidden = archiving();
     abcSourceRow.hidden = archiving();
     archiveBox.hidden = !archiving();
@@ -423,6 +464,7 @@ export function createExport(hooks: ExportHooks): {
       abcSource: abcSource.checked,
       contents: contentsChosen,
       pageNumbers: pageNumbersChosen,
+      attachedPages: attachedBox.checked,
     };
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -451,6 +493,7 @@ export function createExport(hooks: ExportHooks): {
     sharing = false;
     selection = { note: null, list: null };
     book = null;
+    showPdfs.clear();
     busy = false;
     printing = mode === "print";
     whatNote.checked = start === "note";
@@ -505,6 +548,7 @@ export function createExport(hooks: ExportHooks): {
       abcSource.checked = settings.abcSource === true;
       contentsChosen = settings.contents === true;
       pageNumbersChosen = settings.pageNumbers === true;
+      attachedBox.checked = settings.attachedPages !== false;
       layoutMany.checked = settings.layout === "filePerNote";
       layoutZip.checked = settings.layout === "zip";
       layoutOne.checked = !layoutMany.checked && !layoutZip.checked;
@@ -539,6 +583,7 @@ export function createExport(hooks: ExportHooks): {
     saveSettings();
     setBusy(true);
     let done = false;
+    let unlisten: (() => void) | null = null;
     try {
       const chosenLayout = layout();
       const picked = await invoke<string | null>("pick_export", {
@@ -558,18 +603,21 @@ export function createExport(hooks: ExportHooks): {
         showError(t.export.notesGone);
         return false;
       }
-      const input = asBook()
-        ? { notes: notes.slice(0, 1), name: null, book: true }
-        : { notes, name: whatList.checked ? (selection.list?.name ?? null) : null };
+      const input = chosenInput();
       // Scores are engraved here, by the editor's code, for the export (ADR-0033).
       const blocks = await invoke<ExportScore[]>("export_scores", { input });
       progressBox.hidden = false;
       const scores = await engraveForExport(blocks, (done) => {
         progressText.textContent = t.export.engraving(done, blocks.length);
       });
-      progressText.textContent = printing
+      const working = printing
         ? t.export.preparing(notes.length)
         : t.export.exporting(notes.length);
+      progressText.textContent = working;
+      // PDFs the notes show are downloaded first (ADR-0071 rule 9).
+      unlisten = await listen<{ left: number }>("export-downloading", ({ payload }) => {
+        progressText.textContent = payload.left > 0 ? t.export.downloading(payload.left) : working;
+      });
       const result = await invoke<ExportReport>("export_notes", {
         format: format(),
         input: { ...input, scores },
@@ -580,6 +628,8 @@ export function createExport(hooks: ExportHooks): {
           paper: paperSelect.value,
           contents: withContents(),
           pageNumbers: WITH_PAGES.includes(format()) && pageNumbersBox.checked,
+          attachedPages: attachedBox.checked,
+          forPrint: printing,
         },
         to: picked,
       });
@@ -611,6 +661,7 @@ export function createExport(hooks: ExportHooks): {
       showError(err.kind === "insideVault" ? err.message : t.export.failed(err.message));
       return false;
     } finally {
+      unlisten?.();
       progressBox.hidden = true;
       setBusy(false);
       if (done) dialog.close();

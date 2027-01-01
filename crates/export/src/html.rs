@@ -17,9 +17,11 @@ use schnipsle_core::tags::parse_options;
 use schnipsle_core::vault::{Result, Vault, VaultError};
 
 use crate::anchors::{self, Anchor};
+use crate::attached::{Documents, Following};
 use crate::document::{self, Collected, Rules, Source};
 use crate::music::{Music, Output};
 use crate::output::{self, Names};
+use crate::pdf_insert::Mark;
 use crate::{Exporter, Format, Input, Layout, Options, Paper, Problem, ProblemKind, Report};
 
 const THEME: &str = include_str!("theme.css");
@@ -56,6 +58,20 @@ nav.contents a.end {
   }
 }
 ";
+
+/// The line at the end of a note that names the PDFs whose pages follow it
+/// (ADR-0071), added only to a page that has one.
+const FOLLOWING_CSS: &str = "
+p.following-pdfs {
+  margin-top: 2em;
+  font-size: 0.85em;
+  color: #6e6e73;
+  break-before: avoid;
+}
+";
+
+/// What that line starts with.
+const FOLLOWING: &str = "On the following pages:";
 
 comrak::create_formatter!(NoteHtml, {
     // The ☐ or ☑ is in the text (ADR-0021 rule 10), not a form control.
@@ -127,7 +143,16 @@ fn one_document(
     collected: &mut Collected,
 ) -> Result<()> {
     let single_file = options.layout == Layout::SingleFile;
-    let one = one_page(vault, notes, input, options, !single_file, true, collected)?;
+    let one = one_page(
+        vault,
+        notes,
+        input,
+        options,
+        !single_file,
+        true,
+        Documents::FirstPage,
+        collected,
+    )?;
     if single_file {
         output::replace_file(to, one.page.as_bytes())?;
         let name = to.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -154,6 +179,7 @@ pub(crate) struct OnePage<'n> {
 }
 
 /// One page of all `notes`, with an anchor per note.
+#[allow(clippy::too_many_arguments)] // the parts of an export, and what the format needs
 pub(crate) fn one_page<'n>(
     vault: &Vault,
     notes: &'n [Source],
@@ -161,9 +187,10 @@ pub(crate) fn one_page<'n>(
     options: Options,
     copy_attachments: bool,
     web_pictures: bool,
+    documents: Documents,
     collected: &mut Collected,
 ) -> Result<OnePage<'n>> {
-    let (anchors, rules) = document::rules_of_one_document(
+    let (anchors, mut rules) = document::rules_of_one_document(
         vault,
         notes,
         options,
@@ -171,6 +198,7 @@ pub(crate) fn one_page<'n>(
         web_pictures,
         Music::of(&input.scores, Output::Html, options.abc_source),
     );
+    rules.documents = documents;
     let contents = document::has_contents(options, notes);
     let book = document::is_book(notes) && rules.sections;
     let mut body = String::new();
@@ -236,6 +264,7 @@ fn file_per_note(
         keep_tag_line: options.keep_tag_line,
         sections: false,
         upright_pictures: false,
+        documents: Documents::FirstPage,
         music: Music::of(&input.scores, Output::Html, options.abc_source),
     };
     for (note, name) in notes.iter().zip(files) {
@@ -285,8 +314,38 @@ fn section(
     let root = document::prepare(&arena, note, anchor, rules, collected);
     let mut out = format!("<section id=\"{}\">\n", escape(anchor));
     render(root, &mut out)?;
+    let mut anchors = anchors::of_section(root, anchor);
+    let following = std::mem::take(&mut collected.attached.following);
+    if !following.is_empty() {
+        out.push_str(&following_line(&following));
+        anchors.extend(anchors::of_line(
+            FOLLOWING,
+            following
+                .iter()
+                .map(|pdf| (pdf.name.as_str(), Mark::End(pdf.number).address())),
+        ));
+    }
     out.push_str("</section>\n");
-    Ok((out, anchors::of_section(root, anchor)))
+    Ok((out, anchors))
+}
+
+/// The last line of a note, which names the PDFs whose pages follow it. Its
+/// links tell on which page the note ends ([`crate::pdf_insert`]).
+fn following_line(following: &[Following]) -> String {
+    let links: Vec<String> = following
+        .iter()
+        .map(|pdf| {
+            format!(
+                "<a href=\"{}\">{}</a>",
+                Mark::End(pdf.number).address(),
+                escape(&pdf.name)
+            )
+        })
+        .collect();
+    format!(
+        "<p class=\"following-pdfs\">{FOLLOWING} {}</p>\n",
+        links.join(", ")
+    )
 }
 
 fn render<'a>(root: &'a AstNode<'a>, out: &mut String) -> Result<()> {
@@ -328,7 +387,15 @@ fn page(
     } else {
         ""
     };
-    let _ = writeln!(out, "<style>\n{THEME}{css}{title_css}{songs}</style>");
+    let following = if body.contains("<p class=\"following-pdfs\">") {
+        FOLLOWING_CSS
+    } else {
+        ""
+    };
+    let _ = writeln!(
+        out,
+        "<style>\n{THEME}{css}{title_css}{songs}{following}</style>"
+    );
     let _ = writeln!(
         out,
         "</head>\n<body>\n<main>\n{body}</main>\n</body>\n</html>"

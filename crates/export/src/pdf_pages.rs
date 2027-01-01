@@ -36,6 +36,15 @@ pub(crate) struct Numbering {
     pub title_page: bool,
 }
 
+/// How many pages are added after a page, counted from 1, once the pages are
+/// numbered: those of attached PDFs count, but show no number (ADR-0071 rule 4).
+pub(crate) type Added = BTreeMap<u32, u32>;
+
+/// The number page `page` has once `added` are in.
+fn final_number(page: u32, added: &Added) -> u32 {
+    page + added.range(..page).map(|(_, count)| count).sum::<u32>()
+}
+
 /// A number to draw: its baseline starts at `x`, `y`.
 #[derive(Debug, Clone, PartialEq)]
 struct Label {
@@ -47,13 +56,13 @@ struct Label {
     dots_from: Option<f32>,
 }
 
-/// `pdf` with its pages numbered.
+/// `pdf` with its pages numbered, as they are once `added` are in.
 ///
 /// # Errors
 /// If the file cannot be read as a PDF; the caller keeps it without numbers.
-pub(crate) fn number_pages(pdf: &[u8], numbering: Numbering) -> io::Result<Vec<u8>> {
+pub(crate) fn number_pages(pdf: &[u8], numbering: Numbering, added: &Added) -> io::Result<Vec<u8>> {
     let mut document: IncrementalDocument = pdf.try_into().map_err(io::Error::other)?;
-    let texts = texts(document.get_prev_documents(), numbering);
+    let texts = texts(document.get_prev_documents(), numbering, added);
     if texts.is_empty() {
         return Ok(pdf.to_vec());
     }
@@ -99,7 +108,11 @@ pub(crate) fn number_pages(pdf: &[u8], numbering: Numbering) -> io::Result<Vec<u
 }
 
 /// The numbers to draw, by page.
-fn texts(document: &Document, numbering: Numbering) -> BTreeMap<ObjectId, Vec<Label>> {
+fn texts(
+    document: &Document,
+    numbering: Numbering,
+    added: &Added,
+) -> BTreeMap<ObjectId, Vec<Label>> {
     let pages = document.get_pages();
     let mut texts: BTreeMap<ObjectId, Vec<Label>> = BTreeMap::new();
     if numbering.footer {
@@ -108,7 +121,7 @@ fn texts(document: &Document, numbering: Numbering) -> BTreeMap<ObjectId, Vec<La
                 continue;
             }
             let (width, _) = page_size(document, page);
-            let text = number.to_string();
+            let text = final_number(number, added).to_string();
             texts.entry(page).or_default().push(Label {
                 x: (width - text_width(&text, FOOTER_SIZE)) / 2.0,
                 y: numbering.margin * 0.45,
@@ -125,7 +138,7 @@ fn texts(document: &Document, numbering: Numbering) -> BTreeMap<ObjectId, Vec<La
             let (width, _) = page_size(document, page);
             let height = rect[3] - rect[1];
             let size = (height / 1.2).clamp(8.0, 14.0);
-            let text = target.to_string();
+            let text = final_number(target, added).to_string();
             texts.entry(page).or_default().push(Label {
                 x: width - numbering.margin - text_width(&text, size),
                 y: rect[1] + height * 0.22,
@@ -439,7 +452,7 @@ mod tests {
             title_page: true,
             ..BOTH
         };
-        let texts = texts(&document, book);
+        let texts = texts(&document, book, &Added::new());
         let pages = document.get_pages();
         assert!(!texts.contains_key(&pages[&1]), "{texts:?}");
         let contents: Vec<&str> = texts[&pages[&2]].iter().map(|t| t.text.as_str()).collect();
@@ -451,7 +464,7 @@ mod tests {
     fn every_page_and_every_entry_gets_its_number() {
         let pdf = printed();
         let document = Document::load_mem(&pdf).unwrap();
-        let texts = texts(&document, BOTH);
+        let texts = texts(&document, BOTH, &Added::new());
         let pages = document.get_pages();
         let first: Vec<&str> = texts[&pages[&1]].iter().map(|t| t.text.as_str()).collect();
         assert_eq!(first, ["1", "2", "3"]);
@@ -469,7 +482,7 @@ mod tests {
     #[test]
     fn the_numbers_are_added_after_what_was_printed() {
         let pdf = printed();
-        let numbered = number_pages(&pdf, BOTH).unwrap();
+        let numbered = number_pages(&pdf, BOTH, &Added::new()).unwrap();
         assert!(numbered.starts_with(&pdf));
         assert!(numbered.len() > pdf.len());
         let document = Document::load_mem(&numbered).unwrap();
@@ -499,17 +512,21 @@ mod tests {
             contents: false,
             ..BOTH
         };
-        assert!(texts(&document, footer).values().all(|t| t.len() == 1));
+        assert!(
+            texts(&document, footer, &Added::new())
+                .values()
+                .all(|t| t.len() == 1)
+        );
         let nothing = Numbering {
             footer: false,
             contents: false,
             ..BOTH
         };
-        assert_eq!(number_pages(&pdf, nothing).unwrap(), pdf);
+        assert_eq!(number_pages(&pdf, nothing, &Added::new()).unwrap(), pdf);
     }
 
     #[test]
     fn what_is_no_pdf_is_an_error() {
-        assert!(number_pages(b"no pdf", BOTH).is_err());
+        assert!(number_pages(b"no pdf", BOTH, &Added::new()).is_err());
     }
 }

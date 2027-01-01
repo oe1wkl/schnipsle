@@ -18,12 +18,14 @@ use comrak::{Arena, parse_document};
 use schnipsle_core::attachments::LinkTarget;
 use schnipsle_core::book::{LeftOut, LeftOutReason};
 use schnipsle_core::dates::parse_rfc3339;
+use schnipsle_core::documents::is_document_link;
 use schnipsle_core::front_matter;
 use schnipsle_core::names::slug;
 use schnipsle_core::tags::{extract_tags, normalize, parse_options};
 use schnipsle_core::vault::{Vault, VaultError};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::attached::{Attached, Documents, OfNote};
 use crate::music::{self, Music, Output};
 use crate::output;
 use crate::raw_html;
@@ -163,6 +165,8 @@ pub(crate) struct Rules<'r> {
     /// Pictures that only their orientation turns upright are turned in the
     /// file, for formats whose programs ignore it (ADR-0028).
     pub upright_pictures: bool,
+    /// What becomes of the PDFs a note shows (ADR-0071).
+    pub documents: Documents,
     /// The engraved `abc` blocks (ADR-0033).
     pub music: Music<'r>,
 }
@@ -218,6 +222,7 @@ pub(crate) fn rules_of_one_document<'r>(
         keep_tag_line: options.keep_tag_line,
         sections: notes.len() > 1,
         upright_pictures: false,
+        documents: Documents::FirstPage,
         music,
     };
     (anchors, rules)
@@ -279,6 +284,8 @@ pub(crate) struct Collected {
     /// Files to copy, by where they go: relative to the document's folder, the
     /// same as relative to the vault.
     pub copies: BTreeMap<String, Copy>,
+    /// The attached PDFs of the document being made (ADR-0071).
+    pub attached: Attached,
 }
 
 /// The syntax tree of `note` for an export. `anchor` makes the names of its
@@ -306,18 +313,39 @@ pub(crate) fn prepare<'a>(
     if rules.sections && note.title_page {
         leave_out_book_links(root, note, rules);
     }
+    // It becomes text, but was none: no title of the note.
+    let pdf_first = root.first_child().is_some_and(shows_pdf);
     let mut preparer = Preparer {
         arena,
         note,
+        anchor,
         rules,
         collected,
+        of_note: OfNote::default(),
     };
     preparer.walk(root);
+    let OfNote { pictures, .. } = preparer.of_note;
     name_footnotes(root, anchor);
     if rules.sections {
-        start_with_title(arena, root, &note.title);
+        start_with_title(arena, root, &note.title, pdf_first);
+    }
+    let footnotes = root
+        .children()
+        .find(|c| matches!(c.data().value, NodeValue::FootnoteDefinition(_)));
+    for picture in pictures {
+        match footnotes {
+            Some(footnotes) => footnotes.insert_before(picture),
+            None => root.append(picture),
+        }
     }
     root
+}
+
+/// Whether `block` holds an image that shows a PDF.
+fn shows_pdf<'a>(block: &'a AstNode<'a>) -> bool {
+    block.descendants().any(
+        |node| matches!(&node.data().value, NodeValue::Image(link) if is_document_link(&link.url)),
+    )
 }
 
 /// On the title page of a book, the paragraphs and list items that hold
@@ -479,7 +507,8 @@ fn name_footnotes<'a>(root: &'a AstNode<'a>, anchor: &str) {
 /// Makes the note start with a level-1 heading with its title (ADR-0021 rule
 /// 3). A first heading of any level or a first paragraph of one line is the
 /// title (format.md §5.2), so it becomes that heading rather than repeating it.
-fn start_with_title<'a>(arena: &'a Arena<'a>, root: &'a AstNode<'a>, title: &str) {
+/// A first paragraph that shows a PDF is no title.
+fn start_with_title<'a>(arena: &'a Arena<'a>, root: &'a AstNode<'a>, title: &str, pdf_first: bool) {
     let heading = NodeValue::Heading(NodeHeading::new(1));
     if let Some(first) = root.first_child()
         && let NodeValue::Heading(existing) = &mut first.data_mut().value
@@ -488,6 +517,7 @@ fn start_with_title<'a>(arena: &'a Arena<'a>, root: &'a AstNode<'a>, title: &str
         return;
     }
     if let Some(first) = root.first_child()
+        && !pdf_first
         && is_one_line_title(first)
     {
         first.data_mut().value = heading;
@@ -526,7 +556,7 @@ pub(crate) fn plain_text<'a>(node: &'a AstNode<'a>) -> String {
 }
 
 /// Replaces `node` by its children.
-fn unwrap<'a>(node: &'a AstNode<'a>) {
+pub(crate) fn unwrap<'a>(node: &'a AstNode<'a>) {
     for child in node.children().collect::<Vec<_>>() {
         node.insert_before(child);
     }
@@ -557,11 +587,14 @@ enum Target {
     Other,
 }
 
-struct Preparer<'a, 'r> {
-    arena: &'a Arena<'a>,
-    note: &'r Source,
-    rules: &'r Rules<'r>,
-    collected: &'r mut Collected,
+pub(crate) struct Preparer<'a, 'r> {
+    pub arena: &'a Arena<'a>,
+    pub note: &'r Source,
+    /// Makes names of the note unique in a document.
+    pub anchor: &'r str,
+    pub rules: &'r Rules<'r>,
+    pub collected: &'r mut Collected,
+    pub of_note: OfNote<'a>,
 }
 
 impl<'a> Preparer<'a, '_> {
@@ -609,7 +642,7 @@ impl<'a> Preparer<'a, '_> {
         }
     }
 
-    fn problem(&mut self, kind: ProblemKind, target: &str) {
+    pub(crate) fn problem(&mut self, kind: ProblemKind, target: &str) {
         self.collected.problems.push(Problem {
             path: self.note.path.clone(),
             title: self.note.title.clone(),
@@ -670,7 +703,7 @@ impl<'a> Preparer<'a, '_> {
         }
     }
 
-    fn link_to_file(&mut self, node: &'a AstNode<'a>, path: &str, url: &str) {
+    pub(crate) fn link_to_file(&mut self, node: &'a AstNode<'a>, path: &str, url: &str) {
         if self.rules.copy_attachments {
             self.copy(path, url);
             set_url(node, &href_of(path));
@@ -680,7 +713,7 @@ impl<'a> Preparer<'a, '_> {
         }
     }
 
-    fn copy(&mut self, path: &str, url: &str) {
+    pub(crate) fn copy(&mut self, path: &str, url: &str) {
         self.collected
             .copies
             .entry(path.to_owned())
@@ -719,6 +752,12 @@ impl<'a> Preparer<'a, '_> {
                 self.replace_children(node, text);
                 let link = NodeLink::new(url, String::new());
                 node.data_mut().value = NodeValue::Link(Box::new(link));
+            }
+            _ if is_document_link(url) && self.pdf_only_in_icloud(url) => {
+                self.pdf_missing(node, url, &description);
+            }
+            Target::File(path) if is_document_link(url) => {
+                self.pdf(node, &path, url, &description);
             }
             Target::File(path) => self.picture_in_vault(node, &path, url, &description),
             Target::Note(_) | Target::Missing | Target::Other => {
@@ -796,7 +835,7 @@ impl<'a> Preparer<'a, '_> {
         node.detach();
     }
 
-    fn replace_children(&self, node: &'a AstNode<'a>, text: &str) {
+    pub(crate) fn replace_children(&self, node: &'a AstNode<'a>, text: &str) {
         for child in node.children().collect::<Vec<_>>() {
             child.detach();
         }
@@ -879,7 +918,7 @@ impl<'a> Preparer<'a, '_> {
     }
 }
 
-fn set_data_url<'a>(node: &'a AstNode<'a>, mime: &str, bytes: &[u8]) {
+pub(crate) fn set_data_url<'a>(node: &'a AstNode<'a>, mime: &str, bytes: &[u8]) {
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     set_url(node, &format!("data:{mime};base64,{data}"));
 }
@@ -1049,6 +1088,8 @@ mod tests {
                 paper: crate::Paper::A4,
                 contents: false,
                 page_numbers: false,
+                attached_pages: true,
+                for_print: false,
             },
             false,
             false,
@@ -1115,6 +1156,7 @@ mod tests {
             keep_tag_line: false,
             sections: false,
             upright_pictures: false,
+            documents: Documents::FirstPage,
             music,
         };
         let mut collected = Collected::default();

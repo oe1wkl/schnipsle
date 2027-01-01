@@ -96,6 +96,8 @@ fn options(layout: Layout) -> Options {
         paper: Paper::A4,
         contents: false,
         page_numbers: false,
+        attached_pages: true,
+        for_print: false,
     }
 }
 

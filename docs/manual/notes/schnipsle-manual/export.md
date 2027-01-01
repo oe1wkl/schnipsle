@@ -1,7 +1,7 @@
 ---
 id: 01M8EAJZW0RG5YX4GV23M7X05W
 created: 2026-11-27T23:00:00+01:00
-modified: 2026-12-29T10:30:00+01:00
+modified: 2026-12-31T16:35:00+01:00
 ---
 
 # Export
@@ -82,6 +82,7 @@ To bring the notes into another vault, or back into this one, import the archive
 - **Page size:** A4 or Letter, for PDF, ODT and Word.
 - **Start with a table of contents:** lists the notes at the start of one document, each with the page it starts on and a link to it. It turns on page numbers.
 - **Page numbers:** for PDF, ODT and Word.
+- **Pages of attached PDFs:** for PDF, EPUB and printing, if a note shows a PDF; on at first. See “PDFs in an export” below.
 - **Keep the line of tags at the end of a note:** without it, the last line of tags is left out, as it is meant for Schnipsle, not for readers.
 - **Add the ABC source under each score:** for musicians who want the notation as text, too.
 
@@ -103,6 +104,23 @@ The documents show your notes as Schnipsle shows them:
 
 The front matter is left out. Formulas are shown as written, as code.
 
+## PDFs in an export
+
+A note can show a PDF ([Notes and pictures](notes-and-pictures.md)). What becomes of it depends on the format:
+
+- **PDF and printing:** the pages of the PDF follow the note, as they are, so their text can still be selected and searched. Where the note shows the PDF there is its name and page count, a link to the first of its pages. They count for the page numbers, but show no number of their own.
+- **EPUB:** the pages follow the note as pictures. Their text cannot be selected or made larger, but VoiceOver can read it if the PDF has any.
+- **HTML with copies of attachments:** the first page as a picture; click it to open the PDF.
+- **A single HTML file, ODT and Word:** the first page as a picture, with the name and page count.
+
+Turn off **Pages of attached PDFs** to get only the first page as a picture in PDF, EPUB and print too, for example when a note shows a long manual you do not want to print. A PDF that a note only links to, without the exclamation mark, is not added.
+
+Some PDFs cannot be added: those that need a password, damaged ones, and those that would bring one document over 1 GB of PDFs, or 200 MB on the iPhone and iPad. The report names them and why. PDFs only in iCloud are downloaded first; if one does not arrive, the export goes on without it, and the report says so.
+
+Some PDFs open without a password but forbid copying. Of those, a PDF file or an EPUB gets only the first page, as anyone could copy the pages from there. A printout gets all pages if the PDF allows printing.
+
+Web links in the PDF still work, and what was filled into a form is shown. Links from page to page inside the PDF, bookmarks and scripts are left out.
+
 ## The report
 
 After an export, Schnipsle lists what is different in the export from the notes, each with the note it is in, which a click opens:
@@ -110,6 +128,7 @@ After an export, Schnipsle lists what is different in the export from the notes,
 - a picture that was not found, of which the description is shown instead;
 - a picture on the web, shown as a link (except in HTML);
 - an attachment that is not a picture, of which only its link's text is in the document, except in HTML with copies of attachments;
+- a PDF of which only the first page or the name is in the document, and why;
 - a link to a note that is not in the export, which becomes plain text;
 - a link of a book note that the book leaves out, and why;
 - a score that could not be engraved, which is shown as its ABC source.
