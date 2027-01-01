@@ -80,6 +80,8 @@ fn options(layout: Layout) -> Options {
         paper: Paper::A4,
         contents: false,
         page_numbers: false,
+        attached_pages: true,
+        for_print: false,
     }
 }
 
@@ -286,6 +288,8 @@ fn letter_paper_and_a_folder_with_a_free_name() {
                 paper: Paper::Letter,
                 contents: false,
                 page_numbers: false,
+                attached_pages: true,
+                for_print: false,
             },
             dir.path(),
         )

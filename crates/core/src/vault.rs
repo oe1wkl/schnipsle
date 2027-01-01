@@ -1277,6 +1277,24 @@ impl TempFile {
         Ok(tmp)
     }
 
+    /// As [`TempFile::write`], for content that `f` writes piece by piece
+    /// instead of holding it in memory.
+    ///
+    /// # Errors
+    /// I/O errors and those of `f`; nothing is left behind.
+    pub fn write_with(
+        target: &Path,
+        f: impl FnOnce(&mut dyn io::Write) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let (tmp, file) = Self::create(target)?;
+        let mut out = io::BufWriter::new(file);
+        f(&mut out)?;
+        out.into_inner()
+            .map_err(io::IntoInnerError::into_error)?
+            .sync_all()?;
+        Ok(tmp)
+    }
+
     /// Copies everything `source` yields to a new temporary file in the folder
     /// of `target`, without holding it in memory; returns it with the SHA-256
     /// of its content as hex.

@@ -334,6 +334,16 @@ mod macos {
     ) -> (Vec<u8>, Report) {
         let vault =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/export/vault");
+        export_from(vault, input, contents, ios)
+    }
+
+    /// As [`export_input`], of the vault at `vault`.
+    fn export_from(
+        vault: PathBuf,
+        input: Input,
+        contents: bool,
+        ios: Option<mpsc::Sender<Vec<Link>>>,
+    ) -> (Vec<u8>, Report) {
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("out.pdf");
         let target = to.clone();
@@ -347,6 +357,8 @@ mod macos {
                 paper: Paper::A4,
                 contents,
                 page_numbers: contents,
+                attached_pages: true,
+                for_print: false,
             };
             PdfExporter::new(printer)
                 .export(&Vault::open(vault).unwrap(), &input, &options, &target)
@@ -569,6 +581,75 @@ mod macos {
         }
     }
 
+    /// The pages of a PDF a note shows come after the note's last page, on macOS
+    /// and as on iOS, and the page numbers count them (ADR-0071).
+    fn attached_pdfs_follow_their_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("vault");
+        std::fs::create_dir(&root).unwrap();
+        let vault = Vault::create(&root).unwrap();
+        let attached = "<html><body><p>Attached alpha</p>\
+            <p style='break-before: page'>Attached beta</p></body></html>";
+        let attached = print(page(attached)).unwrap();
+        assert_eq!(texts(&attached).len(), 2);
+        std::fs::write(root.join("notes/plan.pdf"), attached).unwrap();
+        // Longer than a page, so that the pages follow the second.
+        let long = "A line of the first note.\n\n".repeat(60);
+        let first = format!("# First\n\n![Grüße & Plan](plan.pdf)\n\n{long}Last line.\n");
+        vault.create_note("first.md", &first).unwrap();
+        vault
+            .create_note("second.md", "# Second\n\nThe end.\n")
+            .unwrap();
+        for ios in [false, true] {
+            let input = Input {
+                notes: vec!["first.md".to_owned(), "second.md".to_owned()],
+                name: Some("Both".to_owned()),
+                scores: Vec::new(),
+                book: false,
+            };
+            let (sender, _taken) = mpsc::channel();
+            let (bytes, report) = export_from(root.clone(), input, true, ios.then_some(sender));
+            if let Some(keep) = std::env::var_os("SCHNIPSLE_PDF_KEEP") {
+                let name = format!("attached-ios-{ios}.pdf");
+                std::fs::write(PathBuf::from(keep).join(name), &bytes).unwrap();
+            }
+            assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+            assert!(report.problems.is_empty(), "{:?}", report.problems);
+            let texts = texts(&bytes);
+            let at = |text: &str| texts.iter().position(|t| t.contains(text)).unwrap();
+            let last = at("Last line.");
+            assert!(last >= 2, "the note has several pages: {last}");
+            assert!(texts[1].contains("Grüße & Plan (2 pages)"), "{}", texts[1]);
+            assert!(texts[last].contains("On the following pages: Grüße & Plan"));
+            assert_eq!(texts[last + 1].trim(), "Attached alpha");
+            assert_eq!(texts[last + 2].trim(), "Attached beta");
+            assert!(texts[last + 3].contains("The end."));
+            assert_eq!(texts.len(), last + 4);
+            let number = (last + 4).to_string();
+            for page in [0, last + 3] {
+                let words: Vec<&str> = texts[page].split_whitespace().collect();
+                assert!(words.contains(&number.as_str()), "{words:?}");
+            }
+            for (_, _, web) in links_of(&document(&bytes)) {
+                assert!(!format!("{web:?}").contains("invalid"), "{web:?}");
+            }
+        }
+    }
+
+    /// The text of every page.
+    fn texts(pdf: &[u8]) -> Vec<String> {
+        let document = document(pdf);
+        // SAFETY: plain getters on a valid document.
+        unsafe {
+            (0..document.pageCount())
+                .map(|index| {
+                    let page = document.pageAtIndex(index).unwrap();
+                    page.string().map(|t| t.to_string()).unwrap_or_default()
+                })
+                .collect()
+        }
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("main thread");
         let app = NSApplication::sharedApplication(mtm);
@@ -581,8 +662,9 @@ mod macos {
         contents_and_page_numbers();
         a_book_starts_with_its_title_page();
         links_put_back_as_on_ios();
+        attached_pdfs_follow_their_note();
         a_web_archive_prints_only_what_it_holds();
-        println!("pdf: 8 checks passed");
+        println!("pdf: 9 checks passed");
     }
 }
 

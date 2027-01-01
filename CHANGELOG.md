@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **The pages of attached PDFs in exports**: if a note shows a PDF, a PDF export and a printout now hold its pages after the note, as they are, with text that can be selected, and an EPUB holds them as pictures. A book so comes with the invoices, scores or manuals its notes show. The page numbers and the table of contents count them. **Pages of attached PDFs** in the dialog turns it off. HTML, ODT and Word show the first page as a picture, as the note does; in HTML with copies of attachments, a click on it opens the PDF. PDFs only in iCloud are downloaded first, and the report names those that could not be added, such as protected ones. A PDF that forbids copying but allows printing comes along completely when you print.
+
 ## [0.9.8] - 2026-12-30
 
 Make a book of your notes: collect the notes of a tag or smart folder with their links in one note, and drag them into order.

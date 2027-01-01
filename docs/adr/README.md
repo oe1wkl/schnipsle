@@ -84,3 +84,4 @@ This folder records every significant architectural decision of the project, one
 | [0068](0068-three-columns-on-wide-windows.md) | Three columns on wide windows | Accepted | 2026-12-22 |
 | [0069](0069-smart-folders-by-creation-date-oldest-first.md) | Smart folders by creation date, oldest first | Accepted | 2026-12-22 |
 | [0070](0070-collecting-notes-into-a-book.md) | Collecting notes into a book, and arranging them | Accepted | 2026-12-28 |
+| [0071](0071-attached-pdfs-in-exports.md) | Attached PDFs in exports | Accepted | 2026-12-31 |

@@ -159,6 +159,25 @@ pub(crate) fn replace_file(target: &Path, bytes: &[u8]) -> io::Result<()> {
     TempFile::write(target, bytes)?.replace(target)
 }
 
+/// As [`replace_file`], for content that `f` writes piece by piece.
+pub(crate) fn replace_file_with(
+    target: &Path,
+    f: impl FnOnce(&mut dyn io::Write) -> io::Result<()>,
+) -> io::Result<()> {
+    TempFile::write_with(target, f)?.replace(target)
+}
+
+/// As [`write_new`], for content that `f` writes piece by piece.
+pub(crate) fn write_new_with(
+    target: &Path,
+    f: impl FnOnce(&mut dyn io::Write) -> io::Result<()>,
+) -> io::Result<()> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    TempFile::write_with(target, f)?.place_new(target)
+}
+
 /// Writes the new file `target`, with the folders it needs.
 pub(crate) fn write_new(target: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = target.parent() {

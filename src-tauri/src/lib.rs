@@ -1540,6 +1540,7 @@ pub fn run() {
             exporting::export_archive,
             exporting::export_scores,
             exporting::book_of,
+            exporting::export_shows_pdfs,
             collecting::make_book,
             collecting::missing_in_book,
             collecting::add_to_book,

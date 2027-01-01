@@ -987,6 +987,7 @@ export const en = {
     paperLetter: "Letter",
     contents: "Start with a table of contents",
     pageNumbers: "Page numbers",
+    attachedPages: "Pages of attached PDFs",
     keepTags: "Keep the line of tags at the end of a note",
     abcSource: "Add the ABC source under each score",
     differentColumn: "What is different in the export",
@@ -1011,6 +1012,17 @@ export const en = {
         `Picture left as it is, which many programs cannot show: ${target}`,
       attachmentNotIncluded: (target: string) =>
         `Attachment not included, only the text of its link: ${target}`,
+      pdfFirstPageOnly: (target: string) => `PDF with only its first page: ${target}`,
+      pdfNotDownloaded: (target: string) =>
+        `PDF not in the export, as iCloud has not downloaded it yet: ${target}`,
+      pdfNeedsPassword: (target: string) =>
+        `PDF without its pages, as it needs a password: ${target}`,
+      pdfProtected: (target: string) =>
+        `Only the first page of this PDF, as its protection does not allow more: ${target}`,
+      pdfDamaged: (target: string) =>
+        `PDF whose pages could not be added, as it could not be read: ${target}`,
+      pdfTooLarge: (target: string) =>
+        `Only the first page of this PDF, as the attached PDFs are too large together: ${target}`,
       noteNotExported: (target: string) =>
         `Link to a note not in this export; only its text stays: ${target}`,
       noteInOtherFile: (target: string) =>
@@ -1079,6 +1091,11 @@ export const en = {
       linksFailed: (title: string, error: string) => `${title}: links could not be added: ${error}`,
       pageNumbersFailed: (title: string, error: string) =>
         `${title}: page numbers could not be added: ${error}`,
+      attachedPagesAtEnd: (title: string, n: number) =>
+        `${title}: the pages of ${count(n, "attached PDF", "attached PDFs")} are at the end of ` +
+        `the document, as the end of the note was not found`,
+      attachedPagesFailed: (title: string, error: string) =>
+        `${title}: the pages of the attached PDFs could not be added: ${error}`,
       svgOnly: (title: string, description: string | null) =>
         `${title}: ${description === null ? "An SVG drawing" : `The SVG drawing ${q(description)}`} ` +
         `is in the document as SVG only, which Word before 2016 and some other programs do not ` +

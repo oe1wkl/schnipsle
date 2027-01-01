@@ -12,6 +12,8 @@
 // engraved for the export are kept in `window.engravedScores`, what the export was asked
 // for in `window.lastExport`. `?print` opens it as File › Print… does (ADR-0059);
 // `?cancelprint` cancels in the print panel; what was printed is in `window.lastPrint`.
+// The notes show PDFs, so the pages can be added (ADR-0071), but with `?nopdfs`; with
+// `?icloud` one is downloaded first.
 // A Schnipsle archive (ADR-0061) waits for files from iCloud with `?icloud`, fails
 // waiting with `?stalled`, and reports a symbolic link it left out with `?leftout`;
 // what it was asked for is in `window.lastArchive`.
@@ -43,6 +45,7 @@ const PROBLEMS = [
   problem("Bread rolls", "bread-rolls.md", "pictureMissing", "attachments/ab/crumb.jpg"),
   problem("Antenna tuner", "antenna-tuner.md", "webPictureAsLink", "https://example.org/kit.png"),
   problem("Antenna tuner", "antenna-tuner.md", "attachmentNotIncluded", "attachments/cd/kit.pdf"),
+  problem("Antenna tuner", "antenna-tuner.md", "pdfProtected", "attachments/ef/statement.pdf"),
   problem("Club history", "club-history.md", "noteNotExported", "founders.md"),
   problem("Morning song", "morning-song.md", "noteNotRead", ""),
   problem("Antenna tuner", "antenna-tuner.md", "bookNoteNotThere", "logbook.md"),
@@ -109,7 +112,16 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
           };
     case "export_scores":
       return params.has("noscores") ? [] : SCORES;
+    case "export_shows_pdfs":
+      await wait(300);
+      return !params.has("nopdfs");
     case "export_notes": {
+      if (params.has("icloud")) {
+        for (const left of [2, 1, 0]) {
+          emit("export-downloading", { left });
+          await wait(600);
+        }
+      }
       await wait(1200);
       Object.assign(window, { lastExport: { input: args?.input, options: args?.options } });
       if (params.has("failed")) throw new Error("The disk is full");
@@ -126,13 +138,14 @@ async function answer(cmd: string, args?: Record<string, unknown>): Promise<unkn
           ),
         );
       const report: ExportReport = params.has("nothing")
-        ? { files: [], numbered: [], warnings: [], problems: PROBLEMS.slice(4, 5) }
+        ? { files: [], numbered: [], warnings: [], problems: PROBLEMS.slice(5, 6) }
         : {
             files: ["one-2.pdf", "two-2.pdf"],
             numbered: params.has("numbered") ? ["one-2.pdf", "two-2.pdf"] : [],
             warnings: params.has("warnings")
               ? [
                   { kind: "linksMissed", title: "Welcome", count: 2 },
+                  { kind: "attachedPagesAtEnd", title: "Welcome", count: 1 },
                   { kind: "svgOnly", title: "Bread rolls", description: "A plan" },
                   {
                     kind: "converter",

@@ -15,6 +15,7 @@ use schnipsle_core::vault::{Result, Vault};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use crate::attached::Documents;
 use crate::document::{self, Collected, Rules, Source};
 use crate::music::{Music, Output};
 use crate::odt_content::{Content, Picture, escape};
@@ -164,6 +165,7 @@ fn file_per_note(
         keep_tag_line: options.keep_tag_line,
         sections: false,
         upright_pictures: true,
+        documents: Documents::FirstPage,
         music: Music::of(&input.scores, Output::Odt, options.abc_source),
     };
     let pages = Pages {

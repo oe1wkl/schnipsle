@@ -23,6 +23,7 @@ use schnipsle_core::stamp::rfc3339_utc;
 use schnipsle_core::tags::parse_options;
 use schnipsle_core::vault::{Result, Vault, VaultError};
 
+use crate::attached::{Attached, Documents};
 use crate::document::{self, Collected, Rules, Source};
 use crate::music::{Music, Output};
 use crate::odt_content::escape;
@@ -403,6 +404,12 @@ impl<C: Converter> PandocExporter<C> {
         }
     }
 
+    /// An e-book can hold the pages of attached PDFs as pictures (ADR-0071).
+    fn documents(&self, options: Options) -> Documents {
+        let asked = self.format == Format::Epub && options.attached_pages;
+        Documents::of(asked, Documents::Pictures)
+    }
+
     /// One document of all `notes`, and its file name.
     fn one_document(
         &self,
@@ -422,6 +429,7 @@ impl<C: Converter> PandocExporter<C> {
             Music::of(&input.scores, self.output(), options.abc_source),
         );
         rules.upright_pictures = self.format == Format::Docx;
+        rules.documents = self.documents(options);
         let book = document::is_book(notes) && rules.sections;
         let pages = Pages {
             paper: options.paper,
@@ -520,9 +528,11 @@ impl<C: Converter> PandocExporter<C> {
             keep_tag_line: options.keep_tag_line,
             sections: false,
             upright_pictures: self.format == Format::Docx,
+            documents: self.documents(options),
             music: Music::of(&input.scores, self.output(), options.abc_source),
         };
         for (note, name) in notes.iter().zip(files) {
+            collected.attached = Attached::default();
             let arena = Arena::new();
             let anchor = format!("note-{}", schnipsle_core::names::slug(&note.title));
             let root = document::prepare(&arena, note, &anchor, &rules, collected);

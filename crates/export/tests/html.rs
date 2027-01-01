@@ -67,6 +67,8 @@ fn options(layout: Layout) -> Options {
         paper: Paper::A4,
         contents: false,
         page_numbers: false,
+        attached_pages: true,
+        for_print: false,
     }
 }
 
@@ -301,6 +303,8 @@ fn the_final_tag_line_is_left_out_unless_kept() {
         paper: Paper::A4,
         contents: false,
         page_numbers: false,
+        attached_pages: true,
+        for_print: false,
     };
     let (html, _) = export_note(&one("welcome.md"), keep);
     assert!(html.contains("#schnipsle #demo"));
